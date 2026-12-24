@@ -107,6 +107,8 @@ pub enum Msg {
     Peeked(Option<(PathBuf, PathBuf)>, Arc<AtomicBool>),
     Changed([bool; 2]),
     Theme,
+    /// Polices qui ont les caractères manquants.
+    Fonts(Vec<(PathBuf, u32)>),
     /// settings.json a changé sur le disque.
     Settings,
     Toast(String, bool),
@@ -296,6 +298,9 @@ pub struct App {
     last_seek: String,
     drag: Option<(usize, Vec<PathBuf>)>,
     fonts: egui::FontDefinitions,
+    /// Polices de secours trouvées par fontconfig, et caractères déjà cherchés.
+    spare: Vec<(PathBuf, u32)>,
+    sought: rustc_hash::FxHashSet<char>,
     cjk: bool,
     title: String,
     quitting: bool,
@@ -338,6 +343,7 @@ impl App {
         let mut st = prep.st;
         st.scale = cc.egui_ctx.native_pixels_per_point().unwrap_or(st.scale);
         ctx.set_fonts(fonts.clone());
+        crate::emoji::install(&ctx);
         th.apply(&ctx, cfg.taille_police);
         let _ = std::fs::create_dir_all(crate::config::cache_dir());
         let ix = Index::start(prep.map.join().unwrap_or_default(), crate::config::cache_dir().join("tailles.bin"), home(), {
@@ -448,6 +454,8 @@ impl App {
             last_seek: String::new(),
             drag: None,
             fonts,
+            spare: vec![],
+            sought: Default::default(),
             cjk: false,
             title: String::new(),
             quitting: false,
@@ -755,6 +763,9 @@ impl App {
         if self.cjk {
             theme::add_cjk(&mut self.fonts);
         }
+        for (f, i) in &self.spare {
+            theme::add_spare(&mut self.fonts, f, *i);
+        }
         self.ctx.set_fonts(self.fonts.clone());
         for t in self.panels.iter_mut().flat_map(|p| &mut p.tabs) {
             if let Some(s) = t.term_mut() {
@@ -945,6 +956,10 @@ impl App {
                 if let Some(d) = &mut self.diff {
                     d.restyle(&self.ctx, &self.th);
                 }
+            }
+            Msg::Fonts(v) => {
+                self.spare.extend(v);
+                self.refont();
             }
             Msg::Settings => self.read_settings(),
             Msg::Toast(s, bad) => self.toast = Some((s, Instant::now(), bad)),
@@ -1171,6 +1186,18 @@ impl App {
     fn terms(&mut self, focused: bool) {
         if self.panels.iter().any(|p| p.tab().term().is_some_and(|s| s.cjk)) {
             self.load_cjk();
+        }
+        let lost = self.panels.iter_mut().flat_map(|p| &mut p.tabs).filter_map(Tab::term_mut).flat_map(|s| s.missing.drain(..));
+        let lost: Vec<char> = lost.filter(|c| self.sought.insert(*c)).collect();
+        if !lost.is_empty() {
+            let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+            std::thread::spawn(move || {
+                let v = theme::seek_fonts(&lost);
+                if !v.is_empty() {
+                    let _ = tx.send(Msg::Fonts(v));
+                    ctx.request_repaint();
+                }
+            });
         }
         let mut over = vec![];
         let read = Duration::from_secs_f32(self.cfg.lecture_claude);

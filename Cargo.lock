@@ -234,6 +234,7 @@ dependencies = [
  "rustix 1.1.7",
  "serde",
  "serde_json",
+ "skrifa 0.49.0",
  "syntect",
  "toml",
  "trash",

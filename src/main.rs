@@ -8,6 +8,7 @@ mod code;
 mod config;
 mod dialogs;
 mod diff;
+mod emoji;
 mod find;
 mod flair;
 mod fuzzy;

@@ -173,6 +173,8 @@ pub struct Shell {
     last: Option<Last>,
     /// Des caractères chinois, japonais ou coréens attendent leur police.
     pub cjk: bool,
+    /// Caractères qu'aucune police chargée ne contient.
+    pub missing: Vec<char>,
     /// Une frappe vient de partir : son écho mérite cette image-ci.
     typed: bool,
     /// Sélection à la souris en cours.
@@ -276,7 +278,7 @@ impl Shell {
         let term = Arc::new(FairMutex::new(Term::new(conf, &Size(size.0, size.1), Proxy(sh.clone()))));
         let (t, s) = (term.clone(), sh.clone());
         let pump = std::thread::Builder::new().name("terminal".into()).stack_size(192 << 10).spawn(move || pump(&t, &s, screen))?;
-        Ok(Shell { term, sh, pump: Some(pump), id, name: None, size, focused: false, wheel: 0.0, want_paste: false, mouse: None, plain: Default::default(), metrics: None, known: Default::default(), last: None, cjk: false, typed: false, picking: false, told: None, since: None })
+        Ok(Shell { term, sh, pump: Some(pump), id, name: None, size, focused: false, wheel: 0.0, want_paste: false, mouse: None, plain: Default::default(), metrics: None, known: Default::default(), last: None, cjk: false, missing: vec![], typed: false, picking: false, told: None, since: None })
     }
 
     /// L'application se ferme : le gardien prend la suite.
@@ -645,7 +647,14 @@ impl Shell {
                     boxes.push((x.c, r, fg));
                     continue;
                 }
-                fresh |= if strict { !self.known.contains(&(x.c, f & (Flags::BOLD | Flags::ITALIC))) } else { self.known.insert((x.c, f & (Flags::BOLD | Flags::ITALIC))) };
+                let new = if strict { !self.known.contains(&(x.c, f & (Flags::BOLD | Flags::ITALIC))) } else { self.known.insert((x.c, f & (Flags::BOLD | Flags::ITALIC))) };
+                fresh |= new;
+                // Une seule fois par caractère ; les idéogrammes ont leur police,
+                // et les emojis leurs images en couleur.
+                if new && !strict && !x.c.is_ascii() && !crate::theme::needs_cjk(x.c.encode_utf8(&mut [0; 4])) && !p.ctx().fonts_mut(|k| k.has_glyph(&font(size, false, false), x.c)) && !(wide && crate::emoji::has(x.c)) {
+                    self.missing.push(x.c);
+                    p.ctx().request_repaint();
+                }
                 cjk |= wide && crate::theme::needs_cjk(x.c.encode_utf8(&mut [0; 4]));
                 let zero = x.zerowidth();
                 let plain = zero.is_none() && !wide && (x.c.is_ascii() || *self.plain.entry(x.c).or_insert_with(|| {

@@ -299,6 +299,53 @@ pub fn add_cjk(d: &mut FontDefinitions) -> bool {
     true
 }
 
+/// Polices installées qui ont ces caractères, dans l'ordre de fontconfig, comme
+/// le fait foot. Une centaine de millisecondes : jamais dans le fil d'affichage.
+pub fn seek_fonts(want: &[char]) -> Vec<(PathBuf, u32)> {
+    let out = std::process::Command::new("fc-match").args(["-s", "monospace", "--format", "%{file}|%{index}|%{color}|%{outline}|%{charset}\n"]).output();
+    out.map(|o| pick_fonts(&String::from_utf8_lossy(&o.stdout), want)).unwrap_or_default().into_iter().filter(|f| is_font(&f.0)).collect()
+}
+
+fn pick_fonts(list: &str, want: &[char]) -> Vec<(PathBuf, u32)> {
+    let mut left: Vec<u32> = want.iter().map(|c| *c as u32).collect();
+    let mut v = vec![];
+    for l in list.lines() {
+        let f: Vec<&str> = l.splitn(5, '|').collect();
+        // Ni bitmaps ni emojis en couleur : egui ne dessine que des contours.
+        let [file, index, color, outline, set] = f[..] else { continue };
+        if left.is_empty() || color == "True" || outline == "False" {
+            continue;
+        }
+        let has: Vec<(u32, u32)> = set
+            .split_whitespace()
+            .filter_map(|r| {
+                let (a, b) = r.split_once('-').unwrap_or((r, r));
+                Some((u32::from_str_radix(a, 16).ok()?, u32::from_str_radix(b, 16).ok()?))
+            })
+            .collect();
+        let n = left.len();
+        left.retain(|c| !has.iter().any(|(a, b)| (a..=b).contains(&c)));
+        if left.len() < n {
+            // Les 16 bits du haut désignent une variante d'une police variable.
+            v.push((file.into(), index.parse::<u32>().unwrap_or(0) & 0xffff));
+        }
+    }
+    v
+}
+
+/// Ajoute une police de secours, après toutes les autres.
+pub fn add_spare(d: &mut FontDefinitions, file: &std::path::Path, index: u32) {
+    let name = format!("secours {} {index}", file.display());
+    if d.font_data.contains_key(&name) {
+        return;
+    }
+    let Some(b) = Map::open(file) else { return };
+    d.font_data.insert(name.clone(), Arc::new(FontData::from_blob(Arc::new(b), index)));
+    for l in d.families.values_mut() {
+        l.push(name.clone());
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Kind {
     Folder,
@@ -360,6 +407,36 @@ pub fn check(p: &Painter, c: Pos2, on: bool, col: Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn polices_de_secours() {
+        let l = "/a.ttf|0|False|True|20-7e e01\n/emoji.ttf|0|True|True|1f680\n/b.ttc|65538|False|True|905-939 e01-e3a\n/c.pcf|0|False|False|5d0\n";
+        assert_eq!(pick_fonts(l, &['ก']), [("/a.ttf".into(), 0)]);
+        assert_eq!(pick_fonts(l, &['ह', '🚀', 'א']), [("/b.ttc".into(), 2)]);
+        assert!(pick_fonts("", &['x']).is_empty());
+    }
+
+    /// Un caractère que la liste fixe n'a pas, trouvé puis affichable.
+    #[test]
+    fn secours_reel() {
+        let c = 'ก';
+        let found = seek_fonts(&[c]);
+        if found.is_empty() {
+            return; // pas de police thaïe sur cette machine
+        }
+        let mut d = fonts(&Config::default());
+        let has = |d: &FontDefinitions| {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(d.clone());
+            let mut yes = false;
+            let mut out = ctx.run_ui(Default::default(), |ui| yes = ui.fonts_mut(|x| x.has_glyph(&egui::FontId::monospace(12.0), c)));
+            out.textures_delta.clear();
+            yes
+        };
+        assert!(!has(&d));
+        found.iter().for_each(|f| add_spare(&mut d, &f.0, f.1));
+        assert!(has(&d));
+    }
 
     /// Ce qu'affiche Claude, et un échantillon de chaque famille de symboles.
     #[test]

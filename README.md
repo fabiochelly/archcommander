@@ -81,6 +81,9 @@ lui écrit. Au survol de l'onglet : la permission demandée, ou ce qui tourne en
 Claude annonce lui-même son état (OSC 7501, Claude Code 2.1.295 ou plus) ; pour
 une version plus ancienne, il est déduit de l'écran.
 
+Un caractère absent des polices habituelles est cherché une fois, par fontconfig,
+dans toutes les polices installées. Les emojis viennent de Noto Color Emoji.
+
 Fermer la fenêtre laisse les terminaux en marche : un petit processus
 (`archcmd-guard`) les tient, et ils reviennent à la réouverture.
 Fermer un onglet arrête son terminal.
