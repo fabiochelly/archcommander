@@ -1,0 +1,220 @@
+//! Dossiers spéciaux : la corbeille et les volumes amovibles.
+
+use crate::app::Msg;
+use std::fs;
+use std::io;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+// --------------------------------------------------------------- corbeille
+/// Racine de la corbeille (le parent de « files ») qui contient ce chemin :
+/// celle du dossier personnel, ou « .Trash-1000 » à la racine d'un volume.
+pub fn trash_root(dir: &Path) -> Option<&Path> {
+    dir.ancestors().filter(|a| a.file_name().is_some_and(|n| n == "files")).filter_map(Path::parent).find(|r| {
+        let n = r.file_name().unwrap_or_default().as_bytes();
+        n == b"Trash" || n.starts_with(b".Trash-") || r.parent().and_then(Path::file_name).is_some_and(|p| p == ".Trash")
+    })
+}
+
+/// Fiche qui dit d'où vient un élément placé directement dans la corbeille.
+pub fn info_of(p: &Path) -> Option<PathBuf> {
+    let root = trash_root(p.parent()?)?;
+    if p.parent()? != root.join("files") {
+        return None;
+    }
+    let mut n = p.file_name()?.to_os_string();
+    n.push(".trashinfo");
+    Some(root.join("info").join(n))
+}
+
+pub fn origin(p: &Path) -> io::Result<PathBuf> {
+    let none = || io::Error::new(io::ErrorKind::NotFound, "emplacement d'origine inconnu");
+    let s = fs::read(info_of(p).ok_or_else(none)?).map_err(|_| none())?;
+    let l = s.split(|b| *b == b'\n').find_map(|l| l.strip_prefix(b"Path=")).ok_or_else(none)?;
+    let to = PathBuf::from(std::ffi::OsString::from_vec(crate::util::percent(l.trim_ascii_end())));
+    if to.is_absolute() {
+        return Ok(to);
+    }
+    // Corbeille d'un volume : le chemin part de la racine du volume.
+    let root = trash_root(p).ok_or_else(none)?;
+    let top = root.ancestors().find(|a| !a.file_name().is_some_and(|n| n.as_bytes().starts_with(b".Trash")) && *a != root).ok_or_else(none)?;
+    if to.components().any(|c| c == std::path::Component::ParentDir) {
+        return Err(none());
+    }
+    Ok(top.join(to))
+}
+
+/// Disque à plateaux ou clé USB : y lire ou écrire de front ralentit tout.
+pub fn is_slow(p: &Path) -> bool {
+    let p = fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    let all = fs::read("/proc/self/mountinfo").map_or(vec![], |s| parse(&s));
+    let Some(m) = all.iter().filter(|m| p.starts_with(&m.at)).max_by_key(|m| m.at.as_os_str().len()) else { return false };
+    let dev = fs::canonicalize(&m.dev).unwrap_or_else(|_| m.dev.clone().into());
+    let dev = slave(&dev).unwrap_or(dev);
+    disk_of(&dev).is_some_and(|(d, usb)| usb || sys(&d).and_then(|s| fs::read_to_string(s.join("queue/rotational")).ok()).is_some_and(|r| r.trim() == "1"))
+}
+
+// ---------------------------------------------------------------- volumes
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mount {
+    pub dev: String,
+    pub at: PathBuf,
+}
+
+impl Mount {
+    pub fn name(&self) -> String {
+        self.at.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
+}
+
+pub fn is_media(dir: &Path) -> bool {
+    ["/run/media", "/media", "/mnt"].iter().any(|m| dir.starts_with(m))
+}
+
+/// Volumes montés là où se montent les médias. Lit une table du noyau, sans
+/// toucher aux disques : quelques dizaines de microsecondes.
+pub fn mounts() -> Vec<Mount> {
+    fs::read("/proc/self/mountinfo").map_or(vec![], |s| parse(&s)).into_iter().filter(|m| is_media(&m.at)).collect()
+}
+
+fn parse(s: &[u8]) -> Vec<Mount> {
+    s.split(|b| *b == b'\n')
+        .filter_map(|l| {
+            let mut f = l.split(|b| *b == b' ');
+            let at = PathBuf::from(std::ffi::OsString::from_vec(octal(f.nth(4)?)));
+            let dev = octal(f.skip_while(|x| *x != b"-").nth(2)?);
+            dev.starts_with(b"/dev/").then(|| Mount { dev: String::from_utf8_lossy(&dev).into_owned(), at })
+        })
+        .collect()
+}
+
+/// Le noyau écrit « \040 » pour une espace.
+fn octal(b: &[u8]) -> Vec<u8> {
+    let (mut o, mut i) = (Vec::with_capacity(b.len()), 0);
+    while i < b.len() {
+        let n = b.get(i + 1..i + 4).filter(|d| b[i] == b'\\' && d.iter().all(|c| (b'0'..b'8').contains(c)));
+        o.push(n.map_or(b[i], |d| d.iter().fold(0u8, |a, c| a.wrapping_mul(8) + (c - b'0'))));
+        i += if n.is_some() { 4 } else { 1 };
+    }
+    o
+}
+
+/// Volume à éjecter depuis ce dossier : celui où l'on est, sinon celui sous
+/// le curseur, sinon le seul monté dessous.
+pub fn target(all: &[Mount], dir: &Path, under: Option<&Path>) -> Option<Mount> {
+    let holds = |p: &Path| all.iter().filter(|m| p.starts_with(&m.at)).max_by_key(|m| m.at.as_os_str().len());
+    let below = |p: &Path| {
+        let mut v = all.iter().filter(|m| m.at.starts_with(p));
+        v.next().filter(|_| v.next().is_none())
+    };
+    holds(dir).or_else(|| under.and_then(|u| holds(u).or_else(|| below(u)))).or_else(|| below(dir)).cloned()
+}
+
+/// Démonte, puis coupe l'alimentation d'un disque USB dont plus rien n'est
+/// monté : il peut alors être débranché.
+pub fn eject(m: Mount, tx: Sender<Msg>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let (s, bad) = match try_eject(&m) {
+            Ok(s) => (s, false),
+            Err(s) => (s, true),
+        };
+        let _ = tx.send(Msg::Toast(s, bad));
+        ctx.request_repaint();
+    });
+}
+
+fn udisks(verb: &str, dev: &str) -> Result<(), String> {
+    match Command::new("udisksctl").args([verb, "-b", dev]).output() {
+        Ok(o) if o.status.success() => Ok(()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("échec").into()),
+        Err(_) => Err("udisksctl est introuvable (paquet udisks2)".into()),
+    }
+}
+
+fn try_eject(m: &Mount) -> Result<String, String> {
+    let name = m.name();
+    let mut tries = 0;
+    while let Err(e) = udisks("unmount", &m.dev) {
+        if !e.contains("busy") {
+            return Err(e);
+        }
+        // Nos propres lectures en cours se terminent en un instant.
+        tries += 1;
+        if tries > 8 {
+            return Err(format!("« {name} » est encore utilisé par un programme"));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    let done = format!("« {name} » est démonté");
+    // Volume chiffré : refermer, puis remonter au disque qui le porte.
+    let mut dev = fs::canonicalize(&m.dev).unwrap_or_else(|_| m.dev.clone().into());
+    if let Some(s) = slave(&dev) {
+        // Jamais le disque interne, ni un volume encore monté ailleurs.
+        let used = fs::read("/proc/self/mountinfo").map_or(vec![], |t| parse(&t)).iter().any(|x| x.dev == m.dev);
+        if used || !disk_of(&s).is_some_and(|d| d.1) || udisks("lock", &s.to_string_lossy()).is_err() {
+            return Ok(done);
+        }
+        dev = s;
+    }
+    let Some((disk, usb)) = disk_of(&dev) else { return Ok(done) };
+    let all = fs::read("/proc/self/mountinfo").map_or(vec![], |s| parse(&s));
+    let shares = |d: &str| {
+        let d = fs::canonicalize(d).unwrap_or_else(|_| d.into());
+        let d = slave(&d).unwrap_or(d);
+        disk_of(&d).is_some_and(|x| x.0 == disk)
+    };
+    if all.iter().any(|x| shares(&x.dev)) {
+        return Ok(format!("{done} ; une autre partition du disque reste montée"));
+    }
+    if disk.to_string_lossy().starts_with("/dev/sr") {
+        let _ = Command::new("eject").arg(&disk).output();
+        return Ok(format!("« {name} » est éjecté"));
+    }
+    Ok(if usb && udisks("power-off", &disk.to_string_lossy()).is_ok() { format!("« {name} » peut être débranché") } else { done })
+}
+
+fn sys(dev: &Path) -> Option<PathBuf> {
+    fs::canonicalize(Path::new("/sys/class/block").join(dev.file_name()?)).ok()
+}
+
+fn slave(dev: &Path) -> Option<PathBuf> {
+    Some(Path::new("/dev").join(fs::read_dir(sys(dev)?.join("slaves")).ok()?.flatten().next()?.file_name()))
+}
+
+/// Disque entier d'une partition, et s'il est branché en USB.
+fn disk_of(dev: &Path) -> Option<(PathBuf, bool)> {
+    let s = sys(dev)?;
+    let d = if s.join("partition").exists() { s.parent()? } else { &s };
+    Some((Path::new("/dev").join(d.file_name()?), s.components().any(|c| c.as_os_str().as_bytes().starts_with(b"usb"))))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn corbeilles_reconnues() {
+        let r = |p: &'static str| trash_root(Path::new(p)).map(|p| p.to_str().unwrap());
+        assert_eq!(r("/h/.local/share/Trash/files"), Some("/h/.local/share/Trash"));
+        assert_eq!(r("/h/.local/share/Trash/files/a/files/b"), Some("/h/.local/share/Trash"));
+        assert_eq!(r("/run/media/f/CLE/.Trash-1000/files/x"), Some("/run/media/f/CLE/.Trash-1000"));
+        assert_eq!(r("/mnt/.Trash/1000/files"), Some("/mnt/.Trash/1000"));
+        assert_eq!((r("/h/files"), r("/h/Trash")), (None, None));
+        assert_eq!(info_of(Path::new("/t/Trash/files/a b")), Some("/t/Trash/info/a b.trashinfo".into()));
+        assert_eq!(info_of(Path::new("/t/Trash/files/d/x")), None);
+    }
+
+    #[test]
+    fn volumes_montes() {
+        let v = parse(b"36 25 8:1 / /run/media/f/MA\\040CLE rw - vfat /dev/sda1 rw\n40 25 0:50 / /proc rw shared:1 - proc proc rw\n41 25 8:2 / /run/media/f/B rw shared:2 - ext4 /dev/sda2 rw\n");
+        assert_eq!(v.iter().map(Mount::name).collect::<Vec<_>>(), ["MA CLE", "B"]);
+        let t = |d: &str, u: Option<&str>| target(&v, Path::new(d), u.map(Path::new)).map(|m| m.dev);
+        assert_eq!(t("/run/media/f/MA CLE/photos", None).as_deref(), Some("/dev/sda1"));
+        assert_eq!(t("/run/media/f", Some("/run/media/f/B")).as_deref(), Some("/dev/sda2"));
+        assert_eq!(t("/run/media", Some("/run/media/f")), None);
+        assert_eq!(target(&v[..1], Path::new("/run/media"), None).map(|m| m.name()).as_deref(), Some("MA CLE"));
+    }
+}

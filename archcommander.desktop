@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Arch Commander
+GenericName=File Manager
+GenericName[fr]=Gestionnaire de fichiers
+Comment=Two-panel file manager
+Comment[fr]=Gestionnaire de fichiers à deux panneaux
+Exec=archcommander %F
+Icon=archcommander
+Terminal=false
+Categories=System;FileTools;FileManager;
+Keywords=fichiers;dossiers;files;folders;commander;panneaux;
+MimeType=inode/directory;
+StartupWMClass=archcommander

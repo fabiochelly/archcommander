@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="84 82 344 344">
+  <title>ArchCommander</title>
+  <defs>
+    <linearGradient id="gauche" gradientUnits="userSpaceOnUse" x1="232" y1="104" x2="130" y2="404"><stop offset="0" stop-color="#A5E3FF"/><stop offset="1" stop-color="#4C7DFF"/></linearGradient>
+    <linearGradient id="droite" gradientUnits="userSpaceOnUse" x1="232" y1="104" x2="130" y2="404"><stop offset="0" stop-color="#D9BBFF"/><stop offset="1" stop-color="#7A52FF"/></linearGradient>
+  </defs>
+  <!-- Deux panneaux qui, ensemble, dessinent un A et son arche. -->
+  <path d="M112 388 L206 128 Q209 120 217 120 L232 120 L232 262 C204 280 188 322 184 388 Z" fill="url(#gauche)" stroke="url(#gauche)" stroke-width="24" stroke-linejoin="round"/>
+  <path transform="matrix(-1 0 0 1 512 0)" d="M112 388 L206 128 Q209 120 217 120 L232 120 L232 262 C204 280 188 322 184 388 Z" fill="url(#droite)" stroke="url(#droite)" stroke-width="24" stroke-linejoin="round"/>
+</svg>

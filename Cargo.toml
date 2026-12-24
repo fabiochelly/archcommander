@@ -1,0 +1,62 @@
+[workspace]
+members = ["crates/biomerge-core", "crates/biomerge-app", "crates/alacritty_terminal"]
+exclude = ["crates/eframe"]
+
+[package]
+name = "archcommander"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+biomerge-app = { path = "crates/biomerge-app" }
+eframe = { version = "*", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
+egui = "*"
+rustix = { version = "1", features = ["fs", "process", "thread", "event", "termios", "mm", "net", "pty"] }
+rayon = "1"
+rustc-hash = "2"
+ignore = "0.4"
+grep-searcher = "0.1"
+grep-regex = "0.1"
+globset = "0.4"
+regex = "1"
+unicode-normalization = "0.1"
+memchr = "2"
+trash = "5"
+image = { version = "*", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff"] }
+toml = "*"
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+inotify = { version = "*", default-features = false }
+mime_guess = "2"
+libc = "0.2"
+alacritty_terminal = { path = "crates/alacritty_terminal" }
+syntect = { version = "5", default-features = false, features = ["parsing", "regex-onig"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-onig"] }
+resvg = { version = "*", default-features = false }
+
+# Copies locales : l'historique des terminaux est compact, et seules les
+# parties changées de la fenêtre sont redessinées.
+[patch.crates-io]
+eframe = { path = "crates/eframe" }
+
+[features]
+verif = ["eframe/verif"]
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+panic = "unwind"
+strip = "debuginfo"
+
+# Pour itérer : optimisé mais incrémental, sans LTO.
+[profile.quick]
+inherits = "release"
+lto = "off"
+incremental = true
+codegen-units = 64
+
+[profile.dev]
+opt-level = 1
+[profile.dev.package."*"]
+opt-level = 3

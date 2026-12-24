@@ -1,0 +1,27 @@
+[package]
+name = "biomerge-app"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[lib]
+name = "biomerge"
+path = "src/lib.rs"
+
+[dependencies]
+biomerge-core = { path = "../biomerge-core" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+# Same renderer as csvfab: glow is lighter than wgpu to build and to run.
+eframe = { version = "0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11", "clipboard"] }
+egui = "0.38.1"
+egui_extras = { version = "0.38.1", default-features = false, features = ["svg"] }
+rayon = "1.12.0"
+rfd = "0.17.2"
+ttf-parser = "0.25"
+
+[dev-dependencies]
+egui_kittest = { version = "0.38.1", features = ["wgpu", "snapshot"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+tempfile = "3"
+# Builds .docx and .odt fixtures, with the features the engine already compiles.
+zip = { version = "9.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
