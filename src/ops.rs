@@ -161,7 +161,7 @@ impl Job {
         std::thread::Builder::new()
             .name("tache".into())
             .spawn(move || {
-                let mut r = Runner { j: &j, sticky: None, skipped: false, many: false, wake: &wake, woke: Mutex::new(None), refused: Default::default() };
+                let mut r = Runner { j: &j, sticky: None, skipped: false, many: false, wake: &wake, woke: Mutex::new(None), refused: Default::default(), slow: vec![] };
                 // Un groupe de fils par tâche : l'affichage garde les siens.
                 // Quatre : au-delà, les verrous de btrfs ralentissent tout (mesuré).
                 match rayon::ThreadPoolBuilder::new().num_threads(crate::util::cores().clamp(1, 4)).build() {
@@ -212,6 +212,8 @@ struct Runner<'a> {
     woke: Mutex<Option<Instant>>,
     /// Couples de disques qui refusent (clone, copie par le noyau).
     refused: Mutex<[Vec<(u64, u64)>; 2]>,
+    /// Disques déjà examinés : lent ou non.
+    slow: Vec<(u64, bool)>,
 }
 
 type Res<T = ()> = io::Result<T>;
@@ -776,6 +778,17 @@ impl Runner<'_> {
         Ok(())
     }
 
+    /// Une seule recherche par disque : elle coûte autant que copier un fichier.
+    fn is_slow(&mut self, p: &Path) -> bool {
+        let Ok(dev) = fs::metadata(p).map(|m| m.dev()) else { return crate::special::is_slow(p) };
+        if let Some(x) = self.slow.iter().find(|x| x.0 == dev) {
+            return x.1;
+        }
+        let slow = crate::special::is_slow(p);
+        self.slow.push((dev, slow));
+        slow
+    }
+
     fn label(&self, p: &Path) {
         *self.j.current.lock().unwrap() = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
         // Mille petits fichiers par seconde ne valent pas mille images.
@@ -945,7 +958,7 @@ impl Runner<'_> {
         if sm.is_dir() {
             // Dossier neuf : aucune question possible, les fichiers se copient de front.
             // Sauf sur un disque que des accès simultanés ralentiraient.
-            if crate::special::is_slow(s) || crate::special::is_slow(d.parent().unwrap_or(&d)) {
+            if self.is_slow(s) || self.is_slow(d.parent().unwrap_or(&d)) {
                 return self.tree(s, &d, &sm, mv, false);
             }
             if mv {

@@ -447,6 +447,9 @@ impl<T: GridCell> Grid<T> {
     pub fn clear_history(&mut self) {
         // Explicitly purge all lines from history.
         self.raw.shrink_lines(self.history_size());
+        // Arch Commander : leur mémoire est rendue tout de suite.
+        self.raw.truncate();
+        self.fresh = 0;
 
         // Reset display offset.
         self.display_offset = 0;

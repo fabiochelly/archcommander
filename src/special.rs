@@ -74,8 +74,19 @@ pub fn is_media(dir: &Path) -> bool {
     ["/run/media", "/media", "/mnt"].iter().any(|m| dir.starts_with(m))
 }
 
+/// Pour l'affichage, à chaque image : relus deux fois par seconde au plus.
+pub fn mounts_shown() -> Vec<Mount> {
+    use std::time::{Duration, Instant};
+    static LAST: std::sync::Mutex<Option<(Instant, Vec<Mount>)>> = std::sync::Mutex::new(None);
+    let mut l = LAST.lock().unwrap();
+    if l.as_ref().is_none_or(|x| x.0.elapsed() > Duration::from_millis(500)) {
+        *l = Some((Instant::now(), mounts()));
+    }
+    l.as_ref().map(|x| x.1.clone()).unwrap_or_default()
+}
+
 /// Volumes montés là où se montent les médias. Lit une table du noyau, sans
-/// toucher aux disques : quelques dizaines de microsecondes.
+/// toucher aux disques : jusqu'à une demi-milliseconde.
 pub fn mounts() -> Vec<Mount> {
     fs::read("/proc/self/mountinfo").map_or(vec![], |s| parse(&s)).into_iter().filter(|m| is_media(&m.at)).collect()
 }

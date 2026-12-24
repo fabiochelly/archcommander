@@ -423,6 +423,15 @@ impl Shell {
     pub fn event(&mut self, e: Event, alt: bool) {
         // Appelé avant le dessin, dans la même image.
         self.sh.hoping.store(true, SeqCst);
+        self.handle(e, alt);
+        // Rien d'envoyé (touche relâchée…) : il n'y aura peut-être pas d'image,
+        // et la prochaine sortie doit en demander une.
+        if !self.typed {
+            self.sh.hoping.store(false, SeqCst);
+        }
+    }
+
+    fn handle(&mut self, e: Event, alt: bool) {
         match e {
             Event::Text(t) => {
                 let b = if alt { format!("\x1b{t}") } else { t };

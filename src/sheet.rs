@@ -25,7 +25,8 @@ const UPLOAD: usize = 900_000;
 
 enum Source {
     Pdf(PathBuf),
-    Image(image::RgbaImage),
+    /// Dans son format d'origine, sur 8 bits : une photo n'a pas de transparence.
+    Image(image::DynamicImage),
 }
 
 /// Rendu voulu : page, largeur en pixels de la page entière, partie (x, y, l, h).
@@ -117,7 +118,13 @@ pub fn pdf(path: &Path, ctx: &egui::Context) -> Result<Sheet, String> {
     Ok(Sheet::new(Source::Pdf(path.into()), sizes, ctx))
 }
 
-pub fn image(i: image::RgbaImage, ctx: &egui::Context) -> Sheet {
+pub fn image(i: image::DynamicImage, ctx: &egui::Context) -> Sheet {
+    use image::DynamicImage::*;
+    let i = match i {
+        ImageLuma8(_) | ImageRgb8(_) | ImageRgba8(_) => i,
+        _ if i.color().has_alpha() => i.into_rgba8().into(),
+        _ => i.into_rgb8().into(),
+    };
     let size = vec2(i.width() as f32, i.height() as f32);
     Sheet::new(Source::Image(i), vec![size], ctx)
 }
@@ -159,6 +166,21 @@ fn ppm(b: &[u8]) -> Option<ColorImage> {
     (b.starts_with(b"P6") && n[2] == 255 && !px.is_empty()).then(|| ColorImage::new([n[0], n[1]], px.as_chunks::<3>().0.iter().map(|c| Color32::from_rgb(c[0], c[1], c[2])).collect()))
 }
 
+/// Image entière ramenée à `size`, ou une partie telle quelle.
+fn picture<P: image::Pixel<Subpixel = u8> + 'static>(i: &image::ImageBuffer<P, Vec<u8>>, part: Option<[u32; 4]>, [w, h]: [u32; 2]) -> ColorImage {
+    use image::GenericImageView;
+    let ink = |p: P| {
+        let [r, g, b, a] = p.to_rgba().0;
+        Color32::from_rgba_unmultiplied(r, g, b, a)
+    };
+    if part.is_none() && w < i.width() {
+        let r = image::imageops::thumbnail(i, w, h);
+        return ColorImage::new([w as usize, h as usize], r.pixels().map(|p| ink(*p)).collect());
+    }
+    let [x, y, w, h] = part.unwrap_or([0, 0, i.width(), i.height()]);
+    ColorImage::new([w as usize, h as usize], i.view(x, y, w, h).pixels().map(|p| ink(p.2)).collect())
+}
+
 impl Shared {
     fn pixels(&self, (page, width, _): Key) -> [u32; 2] {
         let s = self.sizes[page];
@@ -193,10 +215,13 @@ impl Shared {
                 ppm(&b)
             }
             Source::Image(i) => {
-                let [x, y, cw, ch] = key.2.unwrap_or([0, 0, i.width(), i.height()]);
-                let part = image::imageops::crop_imm(i, x, y, cw, ch);
-                let r = if key.2.is_some() || w >= i.width() { part.to_image() } else { image::imageops::thumbnail(&*part, w, h) };
-                Some(ColorImage::new([r.width() as usize, r.height() as usize], r.pixels().map(|p| Color32::from_rgba_unmultiplied(p[0], p[1], p[2], p[3])).collect()))
+                use image::DynamicImage::*;
+                match i {
+                    ImageLuma8(i) => Some(picture(i, key.2, [w, h])),
+                    ImageRgb8(i) => Some(picture(i, key.2, [w, h])),
+                    ImageRgba8(i) => Some(picture(i, key.2, [w, h])),
+                    _ => None,
+                }
             }
         }
     }
@@ -586,6 +611,18 @@ mod tests {
         let i = ppm(b"P6\n2 1\n255\n\x01\x02\x03\x0a\x0b\x0c").unwrap();
         assert_eq!((i.resolution(), i.pixels()[1]), ([2, 1], Color32::from_rgb(10, 11, 12)));
         assert!(ppm(b"P6\n2 2\n255\n\x01").is_none() && ppm(b"").is_none());
+    }
+
+    /// Garder le format d'origine ne change aucun pixel.
+    #[test]
+    fn formats_d_image() {
+        let rgb = image::RgbImage::from_fn(90, 60, |x, y| image::Rgb([x as u8 * 2, y as u8 * 3, (x * y) as u8]));
+        let rgba = image::DynamicImage::from(rgb.clone()).into_rgba8();
+        for (part, size) in [(None, [90, 60]), (None, [31, 20]), (Some([10, 5, 40, 30]), [900, 600])] {
+            let (a, b) = (picture(&rgb, part, size), picture(&rgba, part, size));
+            assert!(a.resolution() == b.resolution() && a.pixels() == b.pixels(), "{part:?}");
+        }
+        assert_eq!(picture(&rgb, Some([10, 5, 40, 30]), [900, 600]).pixels()[41], Color32::from_rgb(22, 18, 66));
     }
 
     #[test]

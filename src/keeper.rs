@@ -150,8 +150,18 @@ pub fn orphans() -> Vec<String> {
 
 /// Laisse le terminal au gardien, avec l'écran tel qu'il est.
 pub fn leave(s: &UnixStream, size: (usize, usize), agent: u8, unseen: bool, screen: &[u8]) {
+    let screen = recent(screen, 2 * MAX);
     let head = format!("K {} {} {agent} {} {}\n", size.0, size.1, unseen as u8, screen.len());
     let _ = (&*s).write_all(head.as_bytes()).and_then(|()| (&*s).write_all(screen));
+}
+
+/// La fin de l'écran, si tout ne tient pas : c'est le début qu'on oublie.
+fn recent(screen: &[u8], max: usize) -> &[u8] {
+    let rest = &screen[screen.len().saturating_sub(max)..];
+    if rest.len() == screen.len() {
+        return screen;
+    }
+    rest.iter().position(|c| *c == b'\n').map_or(rest, |i| &rest[i + 1..])
 }
 
 pub fn end(s: &UnixStream) {
@@ -291,5 +301,16 @@ fn greet(s: UnixStream, v: &mut Vec<Kept>) {
             let _ = send(&s, &format!("{}\n", l.join(" ")), None);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn historique_trop_long() {
+        let r = |s: &str, n| String::from_utf8(super::recent(s.as_bytes(), n).to_vec()).unwrap();
+        assert_eq!(r("un\ndeux\ntrois", 20), "un\ndeux\ntrois");
+        assert_eq!(r("un\ndeux\ntrois", 9), "trois");
+        assert_eq!(r("un\ndeux\ntrois", 11), "deux\ntrois");
     }
 }

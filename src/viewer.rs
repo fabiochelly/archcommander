@@ -276,7 +276,7 @@ fn load(p: &Path, plain: bool, ctx: &egui::Context) -> Body {
             image::load_from_memory(&b).ok()
         });
         if let Some(i) = img {
-            return Body::Sheet(Box::new(sheet::image(i.to_rgba8(), ctx)));
+            return Body::Sheet(Box::new(sheet::image(i, ctx)));
         }
     }
     if ext == "pdf" && !plain {

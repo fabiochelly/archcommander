@@ -642,7 +642,7 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
             v.push((Icon::Restore, if n > 1 { format!("Restaurer ({n})") } else { "Restaurer".into() }, "Remet la sélection à son emplacement d'origine", th.accent, n > 0 || tab.current().is_some(), Cmd::Restore));
         }
     } else if crate::special::is_media(&tab.dir) {
-        let m = crate::special::target(&crate::special::mounts(), &tab.dir, tab.current_path().as_deref());
+        let m = crate::special::target(&crate::special::mounts_shown(), &tab.dir, tab.current_path().as_deref());
         match m {
             Some(m) => {
                 let s = if tab.dir.starts_with(&m.at) { "Éjecter".into() } else { format!("Éjecter {}", m.name()) };
