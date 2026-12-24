@@ -916,7 +916,7 @@ pub fn ask_root(ctx: &Context, th_job: &Arc<Job>, th: &Theme, secret: &mut Strin
     ctx.request_repaint();
 }
 
-fn wipe(s: &mut String) {
+pub fn wipe(s: &mut String) {
     let mut b = std::mem::take(s).into_bytes();
     b.fill(0);
     std::hint::black_box(&b);
@@ -1270,7 +1270,8 @@ impl App {
             drop(hits);
             if running {
                 flair::sweep(ui, Rect::from_min_size(area.min + vec2(10.0, 0.0), vec2(area.width() - 20.0, 2.0)), hue, th);
-                ctx.request_repaint();
+                // Les cœurs sont à la recherche : trente images par seconde suffisent.
+                ctx.request_repaint_after(std::time::Duration::from_millis(33));
             }
 
             // --------------------------------------------------- pied

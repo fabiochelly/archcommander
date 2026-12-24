@@ -494,6 +494,13 @@ impl<T: GridCell> Grid<T> {
         self.display_offset
     }
 
+    /// Le curseur et la case où il est, ensemble.
+    #[inline]
+    pub fn pen(&mut self) -> (&mut Cursor<T>, &mut T) {
+        let at = self.cursor.point;
+        (&mut self.cursor, &mut self.raw[at.line][at.column])
+    }
+
     #[inline]
     pub fn cursor_cell(&mut self) -> &mut T {
         let point = self.cursor.point;

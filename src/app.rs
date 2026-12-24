@@ -1875,7 +1875,7 @@ impl App {
                 }
                 self.st.bookmarks.retain(|b| b.path != dir);
                 self.st.bookmarks.push(Bookmark { key: k.into(), name: rest.into(), path: dir });
-                self.st.save();
+                self.write_state();
                 self.say(format!("★ « {rest} » ajouté aux favoris : g puis {k}"));
             }
             PromptKind::Seek => self.last_seek = t.into(),
@@ -2095,7 +2095,7 @@ impl App {
             }
             Do::Forget(i) => {
                 let b = self.st.bookmarks.remove(i);
-                self.st.save();
+                self.write_state();
                 self.say(format!("« {} » retiré des favoris", b.name));
             }
             Do::Sync(cmd) => {
@@ -2572,7 +2572,7 @@ impl App {
     }
 
     /// Le disque peut faire attendre : jamais dans le fil d'affichage.
-    fn write_state(&mut self) {
+    pub fn write_state(&mut self) {
         self.save_at = None;
         if let Some(h) = self.saver.take() {
             let _ = h.join();
@@ -2854,7 +2854,7 @@ impl App {
         let key = crate::config::free_key(&name, &self.st.bookmarks);
         self.say(format!("★ « {name} » ajouté aux favoris{}", hint(&key)));
         self.st.bookmarks.push(Bookmark { key, name, path });
-        self.st.save();
+        self.write_state();
     }
 
     /// Flèches et Entrée dans la liste des favoris ; ses lettres passent par `letter`.
@@ -3497,26 +3497,6 @@ impl eframe::App for App {
                 println!("focus perdu à l'image {} : {old:?} → {f:?}", self.frames);
             }
             self.typing = f;
-        }
-        // Dessiner d'avance les caractères des menus et boîtes, une police par
-        // image : tout d'un coup prendrait plus que le temps d'une image.
-        let (n, p) = (self.cfg.taille_police, ui.painter());
-        let text: String = (' '..='~').chain("àâäçéèêëîïôöùûüœÀÉÈÊÇ«»…→↑↓·—✔".chars()).collect();
-        let fonts = [
-            FontId::proportional(n),
-            FontId::proportional(n - 1.5),
-            FontId::proportional(n - 2.0),
-            egui::TextStyle::Heading.resolve(ui.style()),
-            crate::flair::semi(17.0),
-            crate::flair::semi(13.5),
-            crate::flair::bold(16.0),
-            FontId::proportional(11.5),
-            FontId::monospace(n),
-            egui::TextStyle::Monospace.resolve(ui.style()),
-        ];
-        if let Some(f) = (self.frames as usize).checked_sub(3).and_then(|i| fonts.get(i)) {
-            let _ = p.layout_no_wrap(text, f.clone(), self.th.text);
-            self.ctx.request_repaint();
         }
         if self.probe && self.frames == 2 {
             println!("deuxième image à {:?}, {} dossiers en cache", self.started.elapsed(), self.ix.len());

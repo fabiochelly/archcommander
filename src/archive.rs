@@ -315,10 +315,16 @@ pub fn verify(file: &Path) -> Result<(), String> {
         let o = seven_cmd("t").args(["-bso0", "--"]).arg(file).output().map_err(|_| "7z est introuvable (paquet 7zip)".to_string())?;
         return if o.status.success() { Ok(()) } else { Err("l'archive obtenue est illisible".into()) };
     }
-    Archive::open(file).map(drop)
+    if is_solo(&file.file_name().unwrap_or_default().to_string_lossy()) {
+        let ok = Command::new("sh").arg("-c").arg(format!("exec {} \"$1\"", unpacker(file))).arg("sh").arg(file).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
+        return if ok { Ok(()) } else { Err("l'archive obtenue est illisible".into()) };
+    }
+    // Pour afficher une archive abîmée, ce qui s'en lit suffit ; pas ici.
+    let (o, _) = mtree(file)?;
+    if o.status.success() { Archive::open(file).map(drop) } else { Err("l'archive obtenue est illisible".into()) }
 }
 
-fn tar(file: &Path) -> Result<Members, String> {
+fn mtree(file: &Path) -> Result<(std::process::Output, Members), String> {
     // Le format mtree donne des champs nets, noms compris (échappés en octal).
     let mut arg = std::ffi::OsString::from("@");
     arg.push(file);
@@ -329,6 +335,11 @@ fn tar(file: &Path) -> Result<Members, String> {
         .output()
         .map_err(|_| "bsdtar est introuvable (paquet libarchive)".to_string())?;
     let m = parse_mtree(&String::from_utf8_lossy(&o.stdout));
+    Ok((o, m))
+}
+
+fn tar(file: &Path) -> Result<Members, String> {
+    let (o, m) = mtree(file)?;
     if m.is_empty() && !o.status.success() {
         let e = String::from_utf8_lossy(&o.stderr);
         return Err(format!("archive illisible : {}", e.lines().next().unwrap_or("format inconnu")));
@@ -589,6 +600,29 @@ mod tests {
         }
         let e = j.errors.lock().unwrap().clone();
         e
+    }
+
+    /// Coupée en route, une archive se lit en partie : ne pas la croire bonne,
+    /// les originaux partiraient à la corbeille.
+    #[test]
+    fn archive_tronquee() {
+        let d = std::env::temp_dir().join(format!("ac-coupe-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("src")).unwrap();
+        for i in 0..3000 {
+            std::fs::write(d.join(format!("src/un-fichier-{i}.txt")), format!("{}", i * 7919)).unwrap();
+        }
+        std::fs::write(d.join("seul"), (0..90_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect::<Vec<_>>()).unwrap();
+        for name in ["a.tar", "a.tar.gz", "a.tar.zst", "a.zip", "a.7z", "seul.gz", "seul.zst"] {
+            let (f, cut) = (d.join(name), d.join(format!("coupe-{name}")));
+            let what = if name.starts_with("seul") { "seul" } else { "src" };
+            let o = compression(format(name).unwrap(), &f, &[what.into()], 1).current_dir(&d).output().unwrap();
+            assert!(o.status.success(), "{name}");
+            assert_eq!(verify(&f), Ok(()), "{name}");
+            let b = std::fs::read(&f).unwrap();
+            std::fs::write(&cut, &b[..b.len() * 9 / 10]).unwrap();
+            assert!(verify(&cut).is_err(), "{name} coupée");
+        }
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

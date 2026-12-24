@@ -1061,6 +1061,32 @@ impl<T: EventListener> Handler for Term<T> {
     /// A character to be displayed.
     #[inline(never)]
     fn input(&mut self, c: char) {
+        // Arch Commander : presque tout est de l'ASCII posé sur une case simple.
+        if matches!(c, ' '..='~') && !self.mode.contains(TermMode::INSERT) {
+            let last = self.last_column();
+            let active = self.active_charset;
+            let (cursor, cell) = self.grid.pen();
+            if !cursor.input_needs_wrap
+                && cursor.charsets[active] == StandardCharset::Ascii
+                && cursor.template.extra.is_none()
+                && !cell.flags.intersects(Flags::WIDE_CHAR | Flags::WIDE_CHAR_SPACER)
+            {
+                cell.c = c;
+                cell.fg = cursor.template.fg;
+                cell.bg = cursor.template.bg;
+                cell.flags = cursor.template.flags;
+                if cell.extra.is_some() {
+                    cell.extra = None;
+                }
+                if cursor.point.column < last {
+                    cursor.point.column += 1;
+                } else {
+                    cursor.input_needs_wrap = true;
+                }
+                return;
+            }
+        }
+
         // Number of cells the char will occupy.
         let width = match c.width() {
             Some(width) => width,

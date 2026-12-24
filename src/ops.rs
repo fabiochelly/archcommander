@@ -241,15 +241,25 @@ fn other(s: impl Into<String>) -> io::Error {
     io::Error::other(s.into())
 }
 
+/// Mot de passe effacé de la mémoire dès qu'il ne sert plus.
+struct Secret(String);
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        crate::dialogs::wipe(&mut self.0);
+    }
+}
+
 pub fn rename_noreplace(a: &Path, b: &Path) -> Res {
     match rustix::fs::renameat_with(CWD, a, CWD, b, RenameFlags::NOREPLACE) {
         Ok(()) => Ok(()),
         // Système de fichiers sans RENAME_NOREPLACE (réseau, vieux FUSE).
         Err(rustix::io::Errno::INVAL | rustix::io::Errno::NOSYS) => {
-            if fs::symlink_metadata(b).is_ok() {
-                Err(io::ErrorKind::AlreadyExists.into())
-            } else {
-                fs::rename(a, b)
+            match fs::symlink_metadata(b) {
+                Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => fs::rename(a, b),
+                // Illisible n'est pas libre.
+                Err(e) => Err(e),
             }
         }
         Err(e) => Err(e.into()),
@@ -307,10 +317,13 @@ impl Runner<'_> {
                     self.j.done.fetch_add(root.len() as u64, Relaxed);
                     return mine;
                 }
-                RootAnswer::Password(w) => match sudo(&w, &[OsStr::new("true")]) {
-                    Ok(()) => break w,
-                    Err(e) => refused = Some(e.to_string()),
-                },
+                RootAnswer::Password(w) => {
+                    let w = Secret(w);
+                    match sudo(&w.0, &[OsStr::new("true")]) {
+                        Ok(()) => break w,
+                        Err(e) => refused = Some(e.to_string()),
+                    }
+                }
             }
         };
         for lot in root.chunks(400) {
@@ -320,7 +333,7 @@ impl Runner<'_> {
             self.label(&lot[0]);
             let mut a = vec![OsStr::new("rm"), OsStr::new("-rf"), OsStr::new("--one-file-system"), OsStr::new("--")];
             a.extend(lot.iter().map(|p| p.as_os_str()));
-            let r = sudo(&password, &a);
+            let r = sudo(&password.0, &a);
             for p in lot {
                 if fs::symlink_metadata(p).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
                     let _ = crate::special::info_of(p).map(fs::remove_file);
@@ -453,7 +466,8 @@ impl Runner<'_> {
                 // 7-Zip et zstd occupent déjà plusieurs cœurs chacun.
                 self.each(&list, 3, |me, (names, out)| {
                     // Relue en entier avant de se séparer des originaux.
-                    let check = |_| if trash { crate::archive::verify(out).map_err(other) } else { Ok(()) };
+                    // Et sur le disque pour de bon : une coupure de courant n'y change rien.
+                    let check = |_| if trash { crate::archive::verify(out).map_err(other).and_then(|()| File::open(out)?.sync_all()) } else { Ok(()) };
                     if let Err(e) = me.pack(&base, names, out, level).and_then(check) {
                         me.fail(out, &e);
                     }

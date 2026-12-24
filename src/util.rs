@@ -127,10 +127,10 @@ pub fn natural(a: &str, b: &str) -> Ordering {
             _ => {
                 // Hors ASCII : on compare caractère par caractère, accents repliés.
                 let next = |s: &[u8]| {
-                    let t = String::from_utf8_lossy(&s[..s.len().min(4)]);
-                    let c = t.chars().next().unwrap_or('\u{fffd}');
-                    let len = if std::str::from_utf8(&s[..c.len_utf8().min(s.len())]).is_ok() { c.len_utf8().min(s.len()) } else { 1 };
-                    (fold(c), len)
+                    // Toujours au début d'un caractère : son premier octet dit sa longueur.
+                    let len = match s[0] { 0..0x80 => 1, 0x80..0xe0 => 2, 0xe0..0xf0 => 3, _ => 4 }.min(s.len());
+                    let c = std::str::from_utf8(&s[..len]).ok().and_then(|t| t.chars().next());
+                    (fold(c.unwrap_or('\u{fffd}')), len)
                 };
                 let ((ca, la), (cb, lb)) = (next(x), next(y));
                 if ca != cb {

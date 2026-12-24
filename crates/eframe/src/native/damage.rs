@@ -249,7 +249,9 @@ impl Diff {
     /// Aligne les deux suites de triangles ; ceux qui restent sans pareil
     /// marquent la zone.
     fn mesh(&mut self, m: &Mesh, n: &Mesh, clip: Rect) {
-        let (na, nb) = (m.indices.len() / 3, n.indices.len() / 3);
+        // Presque tout est pareil au début et à la fin : vite passé.
+        let (head, tail) = alike(m, n);
+        let (na, nb) = (m.indices.len() / 3 - tail, n.indices.len() / 3 - tail);
         let tri = |m: &Mesh, t: usize| [0, 1, 2].map(|k| m.vertices[m.indices[3 * t + k] as usize]);
         let eq = |i: usize, j: usize| tri(m, i) == tri(n, j);
         // Quatre d'affilée : assez pour ne pas se recaler sur un hasard.
@@ -262,7 +264,7 @@ impl Diff {
                 }
             }
         };
-        let (mut i, mut j, mut tries) = (0, 0, 0);
+        let (mut i, mut j, mut tries) = (head, head, 0);
         while i < na && j < nb {
             if eq(i, j) {
                 (i, j) = (i + 1, j + 1);
@@ -285,6 +287,30 @@ impl Diff {
             self.add(zone.expand(0.01), clip);
         }
     }
+}
+
+/// Combien de triangles sont les mêmes au début, puis à la fin, des deux listes.
+fn alike(m: &Mesh, n: &Mesh) -> (usize, usize) {
+    const LOT: usize = 32;
+    let (a, b) = (&m.vertices[..], &n.vertices[..]);
+    let most = a.len().min(b.len());
+    let mut v = a.chunks_exact(LOT).zip(b.chunks_exact(LOT)).take_while(|(x, y)| x == y).count() * LOT;
+    v += a[v..].iter().zip(&b[v..]).take_while(|(x, y)| x == y).count();
+    let mut w = a.rchunks_exact(LOT).zip(b.rchunks_exact(LOT)).take_while(|(x, y)| x == y).count() * LOT;
+    w += a[..a.len() - w].iter().rev().zip(b[..b.len() - w].iter().rev()).take_while(|(x, y)| x == y).count();
+    debug_assert!(v <= most && w <= most);
+
+    // Mêmes sommets, dans le même ordre : les indices doivent y rester.
+    let (k, l) = (&m.indices[..], &n.indices[..]);
+    let head = k.iter().zip(l).take_while(|(x, y)| x == y && (**x as usize) < v).count() / 3;
+    let (from, to) = (a.len() - w, b.len() - w);
+    let end = |(x, y): &(&u32, &u32)| {
+        let (x, y) = (**x as usize, **y as usize);
+        x >= from && y >= to && x - from == y - to
+    };
+    let tail = k.iter().rev().zip(l.iter().rev()).take_while(end).count() / 3;
+    // Les deux ne se recouvrent pas.
+    (head, tail.min(k.len() / 3 - head).min(l.len() / 3 - head))
 }
 
 fn bounds(m: &Mesh) -> Rect {

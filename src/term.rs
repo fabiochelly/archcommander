@@ -934,13 +934,13 @@ struct Run {
 }
 
 fn font(size: f32, bold: bool, italic: bool) -> FontId {
-    let f = match (bold, italic) {
-        (false, false) => return FontId::new(size, FontFamily::Monospace),
-        (true, false) => "mono-gras",
-        (false, true) => "mono-italique",
-        (true, true) => "mono-gras-italique",
-    };
-    FontId::new(size, FontFamily::Name(f.into()))
+    static STYLES: std::sync::LazyLock<[FontFamily; 3]> = std::sync::LazyLock::new(|| ["mono-gras", "mono-italique", "mono-gras-italique"].map(|f| FontFamily::Name(f.into())));
+    FontId::new(size, match (bold, italic) {
+        (false, false) => FontFamily::Monospace,
+        (true, false) => STYLES[0].clone(),
+        (false, true) => STYLES[1].clone(),
+        (true, true) => STYLES[2].clone(),
+    })
 }
 
 fn agent_of(n: u8) -> Agent {
@@ -1564,6 +1564,35 @@ fn draw(p: &Painter, c: char, r: Rect, k: Color32, ppp: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Débit du moteur seul. À lancer avec --release --ignored --nocapture.
+    #[test]
+    #[ignore]
+    fn debit_terminal() {
+        struct Mute;
+        impl EventListener for Mute {}
+        let log: String = (0..300_000).map(|i| format!("\x1b[3{}m{i:06}\x1b[0m ligne de journal avec du texte ordinaire /usr/share/exemple/{}\r\n", i % 8, i * 7)).collect();
+        let text: String = (0..300_000).map(|i| format!("{i:06} ligne de journal avec du texte ordinaire, déjà vue /usr/share/exemple/{}\r\n", i * 7)).collect();
+        for (name, v) in [("couleurs", &log), ("texte", &text)] {
+            for (cols, history) in [(80, 10_000), (200, 10_000), (80, 100)] {
+                let mut best = f64::MAX;
+                let mut weight = (0, 0);
+                for _ in 0..5 {
+                    let conf = Config { scrolling_history: history, ..Default::default() };
+                    let mut term = Term::new(conf, &Size(cols, 50), Mute);
+                    let mut parser: Processor = Processor::new();
+                    let t = Instant::now();
+                    v.as_bytes().chunks(4096).for_each(|b| parser.advance(&mut term, b));
+                    best = best.min(t.elapsed().as_secs_f64());
+                    let g = term.grid_mut();
+                    let before = g.weight();
+                    g.pack(usize::MAX);
+                    weight = (before >> 10, g.weight() >> 10);
+                }
+                println!("{name}, {cols} colonnes, historique {history} : {:.0} Mo/s, {weight:?} Ko avant et après rangement", v.len() as f64 / 1e6 / best);
+            }
+        }
+    }
 
     #[test]
     fn touches() {

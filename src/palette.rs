@@ -390,7 +390,7 @@ impl App {
             f.note = "Ajouté. Taper une autre lettre pour changer celle proposée".into();
         }
         if saved {
-            self.st.save();
+            self.write_state();
         }
         // Échap abandonne d'abord le choix de la lettre.
         if close && was_waiting && esc {
