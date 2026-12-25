@@ -111,8 +111,8 @@ cmds! {
     BookmarkEdit "Gérer les favoris…" "b e",
     BookmarkDel "Supprimer un favori…" "b d",
 
-    Palette "Palette de commandes…" "Ctrl+P",
-    Help "Raccourcis clavier" "F1 · ?",
+    Palette "Palette de commandes…" "F1 · Ctrl+P",
+    Help "Raccourcis clavier" "?",
     About "À propos" "",
 }
 

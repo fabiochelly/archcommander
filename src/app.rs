@@ -2230,6 +2230,10 @@ impl App {
 
     /// Dans un terminal, tout va au programme, sauf ces quelques raccourcis.
     fn term_key(&mut self, e: Event, alt: bool) {
+        // Ctrl+P reste au programme (historique du shell) : F1 ouvre la palette.
+        if matches!(&e, Event::Key { key: Key::F1, pressed: true, modifiers: m, .. } if m.is_none()) {
+            return self.run(Cmd::Palette);
+        }
         if let Event::Key { key, pressed: true, modifiers: m, .. } = &e
             && m.ctrl
             && !m.alt
@@ -2465,7 +2469,7 @@ impl App {
             (false, false, _, Key::Tab) => return self.set_focus(1 - self.focus),
             (false, false, false, Key::Delete | Key::F8) => Trash,
             (false, false, true, Key::Delete | Key::F8) => Delete,
-            (false, false, false, Key::F1) => Help,
+            (false, false, false, Key::F1) => Palette,
             (false, false, false, Key::F2) => Rename,
             (false, false, true, Key::F2) => CompareDirs,
             (false, false, false, Key::F3) => View,
@@ -3100,7 +3104,7 @@ impl App {
             }
         }
         self.menu_sub = sub;
-        re.on_hover_text(if sweeping { "Menu  (toutes les commandes : Ctrl+P)\nVérification des tailles en arrière-plan" } else { "Menu  (toutes les commandes : Ctrl+P)" });
+        re.on_hover_text(if sweeping { "Menu  (toutes les commandes : F1)\nVérification des tailles en arrière-plan" } else { "Menu  (toutes les commandes : F1)" });
         if let Some(c) = pick {
             egui::Popup::close_id(ui.ctx(), id);
             self.run(c);
@@ -3300,7 +3304,7 @@ impl eframe::App for App {
         // le chemin ordinaire.
         let simple = |e: &Event| match e {
             Event::Text(_) => typing,
-            Event::Key { key: Key::Escape | Key::Insert, .. } => false,
+            Event::Key { key: Key::Escape | Key::Insert | Key::F1, .. } => false,
             // Le relâché d'une touche qu'egui croit enfoncée lui revient.
             Event::Key { key, pressed: false, .. } => !ctx.input(|i| i.key_down(*key)),
             Event::Key { modifiers: m, .. } => typing && !m.ctrl && !m.alt && !m.command,

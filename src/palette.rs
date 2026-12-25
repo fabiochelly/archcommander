@@ -1,4 +1,4 @@
-//! Palette de commandes (Ctrl+P) et gestion des dossiers favoris.
+//! Palette de commandes (F1, Ctrl+P) et gestion des dossiers favoris.
 
 use crate::app::{App, Do};
 use crate::cmd::{Cmd, MENUS};
@@ -197,7 +197,7 @@ impl App {
             self.act(x.run.clone());
             return false;
         }
-        let again = !fresh && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(Key::P));
+        let again = !fresh && ctx.input(|i| i.modifiers.ctrl && i.key_pressed(Key::P) || i.key_pressed(Key::F1));
         !(re.should_close() || again)
     }
 }

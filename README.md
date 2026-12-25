@@ -12,7 +12,7 @@ Installation pour l'utilisateur courant :
 
 ## Touches
 
-`?` ou F1 affiche tout, avec un filtre. L'essentiel :
+`?` affiche tout, avec un filtre. L'essentiel :
 
 | | |
 |---|---|
@@ -33,7 +33,7 @@ Installation pour l'utilisateur courant :
 | `B`, Ctrl+Maj+D | ajouter le dossier affiché aux favoris |
 | `b e` | gérer les favoris : changer la lettre, retirer |
 | Icône en haut à gauche | tous les menus |
-| Ctrl+P | palette : toute commande, favori, emplacement ou onglet, en recherche approchée |
+| F1, Ctrl+P | palette : toute commande, favori, emplacement ou onglet, en recherche approchée |
 | `1`–`9` | emplacements : y aller en relâchant, maintenir pour mémoriser |
 | `o`, `M`, `R` | trier, volumes, rsync |
 | `t` | nouvel onglet terminal, dans le dossier affiché |
@@ -67,7 +67,7 @@ Dans F3 : `+` `-` `0` pour le zoom, `t` pour le texte d'un PDF.
 | Super+C | copier la sélection |
 | Ctrl+V, Super+V | coller ; une image est laissée au programme (Claude) |
 | Ctrl+Maj+C, Ctrl+Maj+V | copier, coller ; sélectionner à la souris copie aussi |
-| Ctrl+Maj+P | palette |
+| F1, Ctrl+Maj+P | palette (Ctrl+P va au programme) |
 | Maj+Page haut / bas | remonter dans l'historique |
 
 Quand Claude tourne, l'icône devient la sienne, et sa couleur dit s'il faut y aller :
