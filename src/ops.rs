@@ -1274,7 +1274,7 @@ fn needs_root(p: &Path, moving: bool) -> bool {
 }
 
 /// `sudo` lit le mot de passe dans un tube : il n'apparaît nulle part.
-fn sudo(password: &str, args: &[&OsStr]) -> io::Result<()> {
+pub fn sudo(password: &str, args: &[&OsStr]) -> io::Result<()> {
     // sudo-rs s'il est installé, sinon l'ancien : mêmes options.
     static RS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("sudo-rs").is_file())));
     let mut c = Command::new(if *RS { "sudo-rs" } else { "sudo" })

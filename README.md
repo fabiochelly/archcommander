@@ -123,6 +123,23 @@ lecture seule. Outils : bsdtar et bsdcat (libarchive), 7z, brotli.
 archive par élément (`*.7z`). `E` extrait sur place, chaque archive dans son
 dossier, sans rien écraser ; `u`, `U` ou Alt+F9 extrait vers l'autre panneau.
 
+## Mémoire du système
+
+Ctrl+Maj+M, la palette ou le menu Commandes. La fenêtre donne la RAM totale, utilisée,
+réellement utilisée, réservée au système et disponible, puis la partage en groupes sans
+rien compter deux fois : applications, Omarchy (dont la barre Quickshell), bureau, Docker,
+services, fichiers temporaires, swap, mémoire vidéo, noyau, cache disque. Entrée ou un clic
+ouvre un groupe ; le bouton au bout d'une ligne libère, toujours après confirmation :
+
+- applications : les fenêtres se ferment comme à la main ; « Forcer » si l'une résiste ;
+- barre d'Omarchy, services personnels et quelques services système : relancés ;
+- Docker : un conteneur, ou tout le moteur ;
+- `/tmp` : ce qui est à toi, que rien n'utilise et que rien n'a touché depuis un jour ;
+- swap et cache disque : vidés.
+
+Ce qui touche au système demande le mot de passe (`sudo`, non conservé). Fermée, la fenêtre
+ne coûte rien : aucun processus ni aucune mesure en fond ; à l'arrière-plan, elle s'arrête de mesurer.
+
 ## Tailles des dossiers
 
 Pas de résident. Un cache (`~/.cache/archcommander`), lu à la demande sans être

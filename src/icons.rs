@@ -17,7 +17,7 @@ icons! {
     Sheet = "tableur", Slides = "diapos", Plain = "fichier", Code = "code", Program = "programme", Config = "config", Css = "css",
     Csv = "csv", Docker = "docker", EditorConfig = "editorConfig", Font = "font", Html = "html", Ignored = "ignored", Js = "javaScript",
     Json = "json", Markdown = "markdown", Patch = "patch", Php = "php", Properties = "properties", Python = "python", Shell = "shell",
-    Terminal = "terminal", Claude = "claude", Eject = "ejecter", EmptyTrash = "vider", Restore = "restaurer", Extract = "extraire", Disk = "disque",
+    Terminal = "terminal", Claude = "claude", Eject = "ejecter", EmptyTrash = "vider", Restore = "restaurer", Extract = "extraire", Disk = "disque", Memory = "memoire",
     CopyTo = "copier", MoveTo = "deplacer", Lock = "cadenas", Compress = "compresser", Search = "loupe", Lines = "lignes", Place = "dossier",
     Sql = "sql", Text = "text", Toml = "toml", Ts = "typeScript", Xml = "xml", Yaml = "yaml",
 }

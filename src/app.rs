@@ -1694,6 +1694,7 @@ impl App {
                 self.dialog = Some(Dialog::Volumes(None, 0));
                 crate::dialogs::list_volumes(self.tx.clone(), self.ctx.clone());
             }
+            Memory => self.dialog = Some(Dialog::Memory(Box::new(crate::ram_ui::Ram::open(&self.ctx)))),
             Jobs => self.dialog = Some(Dialog::Jobs),
             Settings => self.dialog = Some(Dialog::Settings(Default::default())),
             EditConfig => match crate::config::ensure_config() {
@@ -2241,6 +2242,7 @@ impl App {
                 (true, Key::W) => return self.run(Cmd::CloseTab),
                 (true, Key::T) => return self.run(Cmd::Terminal),
                 (true, Key::P) => return self.run(Cmd::Palette),
+                (true, Key::M) => return self.run(Cmd::Memory),
                 (false, Key::Comma) => return self.run(Cmd::Settings),
                 (true, Key::R) => return self.run(Cmd::RenameTab),
                 _ => {}
@@ -2509,6 +2511,7 @@ impl App {
             (true, _, _, Key::U) => Swap,
             (true, _, true, Key::D) => BookmarkHere,
             (true, _, _, Key::D) => Bookmarks,
+            (true, _, true, Key::M) => Memory,
             (true, _, _, Key::M) => MultiRename,
             (true, _, _, Key::P) => Palette,
             (true, _, _, Key::Q) => Quick,

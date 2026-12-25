@@ -21,6 +21,8 @@ mod ops;
 mod palette;
 mod panel;
 mod prefs;
+mod ram;
+mod ram_ui;
 mod rename;
 mod sheet;
 mod special;

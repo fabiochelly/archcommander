@@ -177,6 +177,7 @@ pub enum Dialog {
     Props(Box<Props>),
     Errors { title: String, list: Vec<String>, denied: Vec<PathBuf>, sudo: bool },
     Volumes(Option<Vec<Volume>>, usize),
+    Memory(Box<crate::ram_ui::Ram>),
     Help(String),
     Palette(Box<crate::palette::Palette>),
     Favs(crate::palette::Favs),
@@ -503,6 +504,7 @@ impl App {
                 }
                 pick.is_none() && eject.is_none() && !close
             }
+            Dialog::Memory(m) => self.ram_ui(&ctx, &th, m),
             Dialog::Help(q) => {
                 let mut fresh = q.is_empty() && ctx.memory(|m| m.focused().is_none());
                 let close = modal(&ctx, &th, 860.0, "Raccourcis clavier", |ui| {
