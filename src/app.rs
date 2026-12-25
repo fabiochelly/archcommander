@@ -2185,7 +2185,13 @@ impl App {
                 // Une touche qui écrit n'est que son caractère, quel que soit
                 // le nom que lui donne un clavier inhabituel.
                 let writes = matches!(e, Event::Key { pressed: true, .. }) && matches!(keys.peek(), Some(Event::Text(_)));
-                if !writes {
+                // Super+C : `eframe` le signale par ce relâché, juste après.
+                let copy = matches!(e, Event::Copy) && keys.next_if(|e| matches!(e, Event::Key { key: Key::Copy, pressed: false, .. })).is_some();
+                if copy {
+                    if let Some(t) = self.tab().term() {
+                        t.copy();
+                    }
+                } else if !writes {
                     self.term_key(e, alt);
                 }
                 continue;

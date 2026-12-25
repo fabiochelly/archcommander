@@ -193,6 +193,12 @@ pub struct EpiIntegration {
     close: bool,
 
     can_drag_window: bool,
+
+    /// Modificateurs en cours, et : viennent-ils du compositeur ?
+    /// Voir [`Self::on_window_event`].
+    mods: winit::keyboard::ModifiersState,
+    injected: bool,
+
     #[cfg(feature = "persistence")]
     persist_window: bool,
 
@@ -283,6 +289,8 @@ impl EpiIntegration {
             pending_full_output: Default::default(),
             close: false,
             can_drag_window: false,
+            mods: Default::default(),
+            injected: false,
             #[cfg(feature = "persistence")]
             persist_window: native_options.persist_window,
             restored_window_settings,
@@ -321,7 +329,31 @@ impl EpiIntegration {
             self.can_drag_window = true;
         }
 
-        egui_winit.on_window_event(window, event)
+        // Super+C d'Omarchy arrive en Ctrl+C. Mais Super y devient Ctrl d'un
+        // seul coup ; au clavier, on passe par les deux, ou par aucun.
+        if let WindowEvent::ModifiersChanged(m) = event {
+            let m = m.state();
+            self.injected = self.mods.super_key() && !self.mods.control_key() && m.control_key() && !m.super_key();
+            self.mods = m;
+        }
+        let response = egui_winit.on_window_event(window, event);
+        // Dit à l'application par un relâché de la touche Copier, juste après.
+        if self.injected
+            && let WindowEvent::KeyboardInput { event: k, .. } = event
+            && k.state == ElementState::Pressed
+        {
+            let events = &mut egui_winit.egui_input_mut().events;
+            if matches!(events.last(), Some(egui::Event::Copy)) {
+                events.push(egui::Event::Key {
+                    key: egui::Key::Copy,
+                    physical_key: None,
+                    pressed: false,
+                    repeat: false,
+                    modifiers: Default::default(),
+                });
+            }
+        }
+        response
     }
 
     pub fn pre_update(&mut self) {

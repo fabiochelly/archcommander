@@ -63,6 +63,9 @@ Dans F3 : `+` `-` `0` pour le zoom, `t` pour le texte d'un PDF.
 | Ctrl+Maj+← → | changer de panneau |
 | Ctrl+Maj+T, Ctrl+Maj+W | nouveau terminal, fermer celui-ci |
 | Ctrl+Maj+R, ou double-clic sur l'onglet | renommer (vide : titre automatique) |
+| Ctrl+C | interrompre |
+| Super+C | copier la sélection |
+| Ctrl+V, Super+V | coller ; une image est laissée au programme (Claude) |
 | Ctrl+Maj+C, Ctrl+Maj+V | copier, coller ; sélectionner à la souris copie aussi |
 | Ctrl+Maj+P | palette |
 | Maj+Page haut / bas | remonter dans l'historique |

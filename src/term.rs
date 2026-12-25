@@ -161,7 +161,6 @@ pub struct Shell {
     /// Le programme au premier plan croit avoir la main.
     focused: bool,
     wheel: f32,
-    want_paste: bool,
     /// Dernier point signalé à un programme qui suit la souris.
     mouse: Option<(Point, u8)>,
     /// Caractères à la largeur d'une case dans la police : ils s'écrivent en ligne.
@@ -278,7 +277,7 @@ impl Shell {
         let term = Arc::new(FairMutex::new(Term::new(conf, &Size(size.0, size.1), Proxy(sh.clone()))));
         let (t, s) = (term.clone(), sh.clone());
         let pump = std::thread::Builder::new().name("terminal".into()).stack_size(192 << 10).spawn(move || pump(&t, &s, screen))?;
-        Ok(Shell { term, sh, pump: Some(pump), id, name: None, size, focused: false, wheel: 0.0, want_paste: false, mouse: None, plain: Default::default(), metrics: None, known: Default::default(), last: None, cjk: false, missing: vec![], typed: false, picking: false, told: None, since: None })
+        Ok(Shell { term, sh, pump: Some(pump), id, name: None, size, focused: false, wheel: 0.0, mouse: None, plain: Default::default(), metrics: None, known: Default::default(), last: None, cjk: false, missing: vec![], typed: false, picking: false, told: None, since: None })
     }
 
     /// L'application se ferme : le gardien prend la suite.
@@ -409,6 +408,14 @@ impl Shell {
         self.typed = true;
     }
 
+    /// Copie la sélection, s'il y en a une.
+    pub fn copy(&self) {
+        let s = copied(&mut self.term.lock(), &self.sh);
+        if let Some(s) = s.filter(|s| !s.is_empty()) {
+            self.sh.ctx.copy_text(s);
+        }
+    }
+
     pub fn paste(&mut self, s: &str) {
         let b = if self.term.lock().mode().contains(TermMode::BRACKETED_PASTE) {
             // Sans échappement : le texte collé ne peut pas clore le collage.
@@ -437,24 +444,17 @@ impl Shell {
                 let b = if alt { format!("\x1b{t}") } else { t };
                 self.type_in(b.as_bytes());
             }
+            // Ctrl+C interrompt toujours ; Super+C passe par `copy`.
             Event::Copy => self.type_in(b"\x03"),
             Event::Cut => self.type_in(b"\x18"),
-            Event::Paste(t) if std::mem::take(&mut self.want_paste) => self.paste(&t),
-            // Ctrl+V : le programme lit lui-même le presse-papiers (images).
-            Event::Paste(_) | Event::PasteImage(_) => {
-                self.want_paste = false;
-                self.type_in(b"\x16");
-            }
+            Event::Paste(t) => self.paste(&t),
+            // Une image : le programme la lit lui-même dans le presse-papiers.
+            Event::PasteImage(_) => self.type_in(b"\x16"),
             Event::Key { key, pressed: true, modifiers: m, .. } => {
                 if ((m.ctrl && m.shift && key == Key::C) || (m.ctrl && !m.shift && key == Key::Insert)) && !m.alt {
-                    let s = copied(&mut self.term.lock(), &self.sh);
-                    if let Some(s) = s.filter(|s| !s.is_empty()) {
-                        self.sh.ctx.copy_text(s);
-                    }
-                    return;
+                    return self.copy();
                 }
                 if ((m.ctrl && m.shift && key == Key::V) || (m.shift && !m.ctrl && key == Key::Insert)) && !m.alt {
-                    self.want_paste = true;
                     self.sh.ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaste);
                     return;
                 }
@@ -1684,6 +1684,52 @@ mod tests {
         assert_eq!(full, see(&b));
         feed(&mut b, "\x1b[?1049l");
         assert_eq!(see(&a), see(&b));
+    }
+
+    #[test]
+    fn copier_coller() {
+        use rustix::pty::OpenptFlags;
+        let pty = rustix::pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        rustix::pty::unlockpt(&pty).unwrap();
+        let user = rustix::pty::ioctl_tiocgptpeer(&pty, OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        let mut t = rustix::termios::tcgetattr(&user).unwrap();
+        t.make_raw();
+        rustix::termios::tcsetattr(&user, rustix::termios::OptionalActions::Now, &t).unwrap();
+        let mut user = File::from(user);
+        let mut got = |n: usize| {
+            let mut b = vec![0; n];
+            user.read_exact(&mut b).unwrap();
+            b
+        };
+        let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+        let ctx = Context::default();
+        let mut s = Shell::start(&ctx, "essai".into(), File::from(pty), child.id() as i32, (20, 5), 100, &Theme::load(), vec![], None).unwrap();
+        let clip = || ctx.output_mut(|o| std::mem::take(&mut o.commands));
+
+        // Ctrl+V : le texte est collé ; une image est laissée au programme.
+        s.event(Event::Paste("un\ndeux".into()), false);
+        assert_eq!(got(7), b"un\rdeux");
+        s.event(Event::PasteImage(Arc::new(egui::ColorImage::filled([1, 1], Color32::RED))), false);
+        assert_eq!(got(1), b"\x16");
+
+        // Super+C copie sans rien envoyer ; Ctrl+C interrompt, sélection ou pas.
+        {
+            let mut t = s.term.lock();
+            Processor::<alacritty_terminal::vte::ansi::StdSyncHandler>::new().advance(&mut *t, b"bonjour");
+            let mut sel = Selection::new(SelectionType::Simple, Point::new(Line(0), Column(0)), Side::Left);
+            sel.update(Point::new(Line(0), Column(6)), Side::Right);
+            t.selection = Some(sel);
+        }
+        s.copy();
+        assert!(matches!(&clip()[..], [egui::OutputCommand::CopyText(t)] if t == "bonjour"));
+        s.event(Event::Copy, false);
+        assert!(clip().is_empty());
+        // Un ^C de trop, envoyé à la copie, décalerait cette lecture.
+        s.event(Event::Text("x".into()), false);
+        assert_eq!(got(2), b"\x03x");
+        drop(s);
+        let _ = child.kill();
+        let _ = child.wait();
     }
 
     #[test]
