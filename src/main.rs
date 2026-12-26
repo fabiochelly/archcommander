@@ -1,7 +1,10 @@
 //! ArchCommander : gestionnaire de fichiers à deux panneaux.
 
+mod admin;
+mod admin_ui;
 mod app;
 mod archive;
+mod card;
 mod carets;
 mod cmd;
 mod code;
@@ -16,14 +19,20 @@ mod icons;
 mod index;
 mod keeper;
 mod listing;
+mod net;
+mod net_ui;
+mod opened;
 mod openers;
 mod ops;
 mod palette;
+mod photo;
+mod places;
 mod panel;
 mod prefs;
 mod ram;
 mod ram_ui;
 mod rename;
+mod rotate;
 mod sheet;
 mod special;
 mod term;
@@ -36,6 +45,7 @@ const USAGE: &str = "archcommander [DOSSIER_GAUCHE] [DOSSIER_DROIT]
   --bench CHEMIN   mesure la vitesse de calcul des tailles
   --images         signale les images de plus de 8,3 ms (120 Hz) et les pertes de focus
   --inutiles       compte les images redessinées à l'identique, et qui les a demandées
+  --retards        note dans un fichier où une frappe perd du temps (durées seulement)
   --probe          mesure le temps de démarrage, puis quitte";
 
 fn main() -> eframe::Result {
@@ -53,8 +63,23 @@ fn main() -> eframe::Result {
                 keeper::main();
                 return Ok(());
             }
+            Some("--admin") => {
+                admin::main();
+                return Ok(());
+            }
             Some("--images") => watch = true,
             Some("--inutiles") => waste = true,
+            Some("--retards") => {
+                let f = config::state_file().with_file_name("retards.txt");
+                let _ = f.parent().map(std::fs::create_dir_all);
+                match std::fs::File::create(&f) {
+                    Ok(o) => {
+                        eprintln!("Retards notés dans {}", f.display());
+                        eframe::delays::start(o);
+                    }
+                    Err(e) => eprintln!("{} : {e}", f.display()),
+                }
+            }
             Some("--probe") => probe = true,
             Some("-h" | "--help") => {
                 println!("{USAGE}");

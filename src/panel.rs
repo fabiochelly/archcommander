@@ -18,6 +18,8 @@ pub enum Source {
     List(String, Vec<PathBuf>),
     Archive(Archive),
     Term(Box<crate::term::Shell>),
+    /// « Ordinateur », au-dessus de « / » : disques, montages, réseau.
+    Places(Arc<Vec<crate::places::Place>>),
 }
 
 /// Ligne « .. » en tête de liste.
@@ -87,6 +89,8 @@ pub struct Tab {
     pub reveal: bool,
     pub loaded: bool,
     pub remote: bool,
+    /// Lu avec les droits administrateur.
+    pub admin: bool,
     pub space: Option<(u64, u64)>,
     /// Version de l'index prise en compte par `recalc`.
     pub ver: u64,
@@ -122,6 +126,7 @@ impl Tab {
             reveal: true,
             loaded: false,
             remote: false,
+            admin: false,
             space: None,
             ver: 0,
             last_calc: std::time::Instant::now(),
@@ -165,11 +170,12 @@ impl Tab {
 
     pub fn title(&self) -> String {
         match &self.src {
-            Source::Dir => name_of(&self.dir),
+            Source::Dir => crate::net::root_label(&self.dir).unwrap_or_else(|| name_of(&self.dir)),
             Source::List(t, _) => t.clone(),
             Source::Archive(a) if a.inner.is_empty() => a.label.clone(),
             Source::Archive(a) => a.inner.rsplit('/').next().unwrap_or("").into(),
             Source::Term(s) => s.title(&self.dir),
+            Source::Places(_) => crate::places::NAME.into(),
         }
     }
 
@@ -210,6 +216,11 @@ impl Tab {
             self.numbered().filter(|(i, _)| self.marks.contains(i)).map(|(_, e)| e).collect()
         }
     }
+    /// Que des JPEG et des PNG, hors d'une archive.
+    pub fn can_rotate(&self) -> bool {
+        let t = self.targets();
+        !t.is_empty() && !matches!(self.src, Source::Archive(_)) && t.iter().all(|e| !e.is_dir && crate::rotate::can(&e.name))
+    }
     pub fn target_paths(&self) -> Vec<PathBuf> {
         self.targets().into_iter().map(|e| self.path_of(e)).collect()
     }
@@ -226,6 +237,12 @@ impl Tab {
     pub fn move_to(&mut self, row: isize) {
         self.cur = row.clamp(0, self.view.len().saturating_sub(1) as isize) as usize;
         self.reveal = true;
+    }
+
+    /// Ligne voisine ; `round` : au bout, passer à l'autre bout.
+    pub fn walk(&mut self, d: isize, round: bool) {
+        let (to, n) = (self.cur as isize + d, self.view.len() as isize);
+        self.move_to(if round && n > 0 { to.rem_euclid(n) } else { to });
     }
 
     /// Éléments affichés, sans la ligne « .. ».
@@ -281,13 +298,16 @@ impl Tab {
     }
 
     pub fn order(&self, hidden: bool) -> Order {
-        let up = !self.is_dir() || self.dir.parent().is_some();
-        Order { sort: self.sort, rev: self.rev, hidden, filter: self.filter.clone(), up }
+        // Au-dessus de « / », il y a « Ordinateur ».
+        Order { sort: self.sort, rev: self.rev, hidden, filter: self.filter.clone(), up: true }
     }
 
     /// Retrie et refiltre en gardant le curseur sur le même élément. Un gros
     /// dossier est seulement marqué : `App::sort_big` s'en charge à côté.
     pub fn rearrange(&mut self, hidden: bool, ix: &Index) {
+        if self.places().is_some() {
+            return;
+        }
         if self.entries.len() > BIG {
             self.stale = true;
         } else {
@@ -623,14 +643,20 @@ pub fn held_tab(p: &Painter, r: Rect, t: &Tab, size: f32, th: &Theme) {
         let (i, c) = term_icon(s, th, true);
         crate::icons::tinted_paint(p, at, i, th, c);
     } else {
-        icon(p, at, tab_kind(t), &title, th, 1.0);
+        tab_icon(p, at, t, &title, th, 1.0);
     }
     let g = elide(p, &title, FontId::proportional(size), th.bright, r.width() - 38.0);
     p.galley(pos2(r.left() + 29.0, mid - g.size().y / 2.0), g, th.bright);
 }
 
-fn tab_kind(t: &Tab) -> Kind {
-    if t.is_dir() { Kind::Folder } else if matches!(t.src, Source::Archive(_)) { Kind::Archive } else { Kind::Other }
+fn tab_icon(p: &Painter, at: egui::Pos2, t: &Tab, title: &str, th: &Theme, fade: f32) {
+    let k = match t.src {
+        Source::Places(_) => return crate::icons::paint(p, at, crate::icons::Icon::Computer, th, fade),
+        Source::Dir => Kind::Folder,
+        Source::Archive(_) => Kind::Archive,
+        _ => Kind::Other,
+    };
+    icon(p, at, k, title, th, fade);
 }
 
 /// Défilement qui montre l'onglet de `a` à `b` en bougeant le moins possible.
@@ -698,8 +724,6 @@ pub struct Look<'a> {
     pub dragging: bool,
     /// Onglet en cours de déplacement.
     pub pull: Option<Pull>,
-    /// Le presse-papiers interne contient quelque chose.
-    pub clip: bool,
     /// Noms coupés dans le dossier de ce panneau.
     pub cut: Option<&'a FxHashSet<std::ffi::OsString>>,
     /// Terminal : taille du texte, opacité du fond ; fenêtre au premier plan.
@@ -783,6 +807,11 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
         if a.outer.is_none() {
             v.push((Icon::Extract, "Extraire tout".into(), "Extrait l'archive entière dans un dossier à côté d'elle", th.accent, true, Cmd::UnpackAll));
         }
+    } else if let Source::Places(_) = &tab.src {
+        v.push((Icon::Network, "Réseau…".into(), "Appareils et partages à proximité, ou une adresse à taper", th.accent, true, Cmd::Network));
+        if let Some((i, s, tip, c)) = tab.place().and_then(crate::places::Place::actions) {
+            v.push((i, s.into(), tip, if c == Cmd::EmptyTrash { th.red } else { th.accent }, true, c));
+        }
     } else if !matches!(tab.src, Source::Dir) {
     } else if let Some(root) = crate::special::trash_root(&tab.dir) {
         let top = tab.dir.parent() == Some(root);
@@ -791,6 +820,8 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
             let n = tab.marks.len();
             v.push((Icon::Restore, if n > 1 { format!("Restaurer ({n})") } else { "Restaurer".into() }, "Remet la sélection à son emplacement d'origine", th.accent, n > 0 || tab.current().is_some(), Cmd::Restore));
         }
+    } else if crate::net::split(&tab.dir).is_some() {
+        v.push((Icon::Eject, "Déconnecter".into(), "Quitte ce partage réseau", th.accent, true, Cmd::Eject));
     } else if crate::special::is_media(&tab.dir) {
         let m = crate::special::target(&crate::special::mounts_shown(), &tab.dir, tab.current_path().as_deref());
         match m {
@@ -801,9 +832,12 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
             None => {
                 // Un volume tout juste branché : le dossier apparaît avant le montage.
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
-                v.push((Icon::Disk, "Volumes…".into(), "Monter ou éjecter un volume", th.accent, true, Cmd::Volumes));
+                v.push((Icon::Disk, "Volumes".into(), "Tous les disques et montages", th.accent, true, Cmd::Volumes));
             }
         }
+    }
+    if matches!(tab.src, Source::Dir) && (tab.admin || lk.focused) && crate::admin::live().is_some() {
+        v.push((Icon::Lock, "Administrateur".into(), "Droits administrateur actifs. Cliquer pour les rendre ; ils s'arrêtent seuls après 5 minutes sans servir", th.yellow, true, Cmd::AdminOff));
     }
     let mut x = r.right() - 8.0;
     if v.is_empty() {
@@ -1121,7 +1155,7 @@ impl Panel {
                     let (i, c) = term_icon(s, th, on);
                     crate::icons::tinted_paint(&p, o, i, th, c);
                 } else {
-                    icon(&p, o, tab_kind(t), &title, th, if on { 1.0 } else { 0.7 });
+                    tab_icon(&p, o, t, &title, th, if on { 1.0 } else { 0.7 });
                 }
                 let c = if on && lk.focused { th.bright } else if on { th.text } else { mix(th.dim, th.bright, 0.6 * lift) };
                 let alone = n == 1 && t.term().is_none();
@@ -1245,9 +1279,16 @@ impl Panel {
                     segs.push(("~".into(), Act::Go(a.into())));
                     break;
                 }
+                if let Some(n) = crate::net::root_label(a) {
+                    segs.push((n, Act::Go(a.into())));
+                    break;
+                }
                 segs.push((name_of(a), Act::Go(a.into())));
             }
             segs.reverse();
+            if let Source::Places(_) = &tab.src {
+                segs = vec![(crate::places::NAME.into(), Act::Focus)];
+            }
             match &tab.src {
                 Source::Archive(a) => {
                     let mut o = a.outer.as_deref();
@@ -1265,7 +1306,7 @@ impl Panel {
                     }
                 }
                 Source::List(t, _) => segs.push((t.clone(), Act::Focus)),
-                Source::Dir | Source::Term(_) => {}
+                Source::Dir | Source::Term(_) | Source::Places(_) => {}
             }
             let last = segs.len() - 1;
             let gs: Vec<_> = segs
@@ -1277,7 +1318,9 @@ impl Panel {
                 })
                 .collect();
             const GAP: f32 = 22.0;
-            let avail = right - r.left() - 24.0;
+            // Au bout de la remontée : l'ordinateur, ses volumes et le réseau.
+            const TOP: f32 = 27.0;
+            let avail = right - r.left() - 24.0 - TOP;
             let (mut first, mut w) = (last, gs[last].size().x);
             while first > 0 && w + gs[first - 1].size().x + GAP + 14.0 < avail {
                 first -= 1;
@@ -1285,11 +1328,23 @@ impl Panel {
             }
             let cp = p.with_clip_rect(Rect::from_min_max(r.min, pos2(right - 8.0, r.bottom())));
             let mut x = r.left() + 12.0;
+            let mut hit = false;
+            let here = matches!(tab.src, Source::Places(_));
+            let b = Rect::from_center_size(pos2(x + 8.0, r.center().y), vec2(24.0, 24.0));
+            let re = ui.interact(b, id.with("ordinateur"), Sense::click()).on_hover_text("Ordinateur : volumes et réseau");
+            if re.hovered() && !here {
+                cp.rect_filled(b, 6.0, mix(th.bg, th.text, 0.12));
+            }
+            crate::icons::paint(&cp, b.center(), crate::icons::Icon::Computer, th, if here || re.hovered() { 1.0 } else { 0.8 });
+            if down(&re) {
+                hit = true;
+                acts.push(if here { Act::Focus } else { Act::Cmd(crate::cmd::Cmd::Volumes) });
+            }
+            x += TOP;
             if first > 0 {
                 cp.text(pos2(x, r.center().y), Align2::LEFT_CENTER, "…", font.clone(), th.dim);
                 x += 16.0;
             }
-            let mut hit = false;
             for (i, (g, (_, act))) in gs.into_iter().zip(segs).enumerate().skip(first) {
                 let gr = Rect::from_min_size(pos2(x, r.center().y - g.size().y / 2.0), g.size());
                 let re = ui.interact(gr.expand2(vec2(7.0, 8.0)), id.with(("seg", i)), Sense::click());
@@ -1350,13 +1405,18 @@ impl Panel {
             }
         };
         let name_w = x_count - x_name;
-        head(x_name, 52.0, "Nom", Some(Sort::Name), false);
-        head(x_name + 64.0, 48.0, "Ext", Some(Sort::Ext), false);
-        if count_w > 0.0 {
-            head(x_count, count_w, "Fichiers", Some(Sort::Count), true);
+        let places = tab.places().cloned();
+        if places.is_some() {
+            head(x_name, 200.0, "Disques, montages et réseau", None, false);
+        } else {
+            head(x_name, 52.0, "Nom", Some(Sort::Name), false);
+            head(x_name + 64.0, 48.0, "Ext", Some(Sort::Ext), false);
+            if count_w > 0.0 {
+                head(x_count, count_w, "Fichiers", Some(Sort::Count), true);
+            }
+            head(x_size, size_w, "Taille", Some(Sort::Size), true);
         }
-        head(x_size, size_w, "Taille", Some(Sort::Size), true);
-        if date_w > 0.0 {
+        if date_w > 0.0 && places.is_none() {
             head(x_date, date_w, if tab.sort == Sort::Btime { "Créé" } else { "Modifié" }, Some(if tab.sort == Sort::Btime { Sort::Btime } else { Sort::Mtime }), true);
         }
         p.hline((rect.left() + PAD)..=(rect.right() - PAD), y - 0.5, Stroke::new(1.0, th.line));
@@ -1482,16 +1542,22 @@ impl Panel {
             let o = ui.input(|i| i.pointer.press_origin()).and_then(row_at);
             acts.extend(o.map(Act::DragStart));
         }
-        let can_paste = lk.clip;
         if !editing { resp.context_menu(|ui| {
-            if let Some(c) = menu_items(ui, th, crate::cmd::CONTEXT, &|c| c != crate::cmd::Cmd::ClipPaste || can_paste, &|_| None) {
+            let list = if places.is_some() {
+                crate::cmd::CONTEXT_PLACES
+            } else if tab.can_rotate() {
+                crate::cmd::CONTEXT_IMAGE
+            } else {
+                crate::cmd::CONTEXT
+            };
+            if let Some(c) = menu_items(ui, th, list, &|_| true, &|_| None) {
                 acts.push(Act::Cmd(c));
             }
         }); }
 
         let lp = ui.painter_at(area);
         let first = (tab.top / rh) as usize;
-        let drop_on = hover.filter(|q| lk.dragging && area.contains(*q)).and_then(row_at).filter(|&r| tab.is_up(r) || tab.entry(r).is_some_and(|e| e.is_dir));
+        let drop_on = hover.filter(|q| lk.dragging && area.contains(*q)).and_then(row_at).filter(|&r| (tab.is_up(r) && places.is_none()) || tab.entry(r).is_some_and(|e| e.is_dir));
         let shown_rows = first..(first + self.rows + 2).min(n);
         let row_rect = |row: usize| Rect::from_min_size(pos2(area.left() + PAD, area.top() + row as f32 * rh - tab.top), vec2(area.width() - 2.0 * PAD, rh));
         // Fonds : rayures et survol, puis la sélection, puis le curseur.
@@ -1560,6 +1626,10 @@ impl Panel {
         let mut sheet = crate::icons::Sheet::new(&lp, th);
         for row in shown_rows {
             let rr = Rect::from_min_size(pos2(area.left(), area.top() + row as f32 * rh - tab.top), vec2(area.width(), rh));
+            if let Some(p) = places.as_ref().and_then(|v| v.get(row)) {
+                crate::places::row(&lp, th, rr.shrink2(vec2(PAD, 0.0)).translate(vec2(-PAD, 0.0)).with_max_x(rr.right() - PAD), x_name, p, lk.size, row == tab.cur && lk.focused);
+                continue;
+            }
             let e = tab.entry(row);
             let marked = tab.marked(row);
             let solid = row == tab.cur && lk.focused;
@@ -1676,11 +1746,11 @@ impl Panel {
             }
         }
         lp.set(icons_at, sheet.shape());
-        if tab.loaded && !tab.stale && tab.shown().next().is_none() {
+        if places.is_none() && tab.loaded && !tab.stale && tab.shown().next().is_none() {
             let s = if !tab.filter.is_empty() { "Rien ne correspond au filtre" } else if tab.entries.is_empty() { "Dossier vide" } else { "Uniquement des éléments cachés (touche . )" };
             lp.text(area.center_top() + vec2(0.0, 60.0), Align2::CENTER_CENTER, s, font.clone(), th.dim);
         }
-        if lk.dragging && hover.is_some_and(|q| area.contains(q)) && drop_on.is_none() {
+        if lk.dragging && places.is_none() && hover.is_some_and(|q| area.contains(q)) && drop_on.is_none() {
             lp.rect_stroke(area.shrink(1.0), 0.0, Stroke::new(1.5, alpha(th.accent, 0.7)), StrokeKind::Inside);
         }
 
@@ -1707,6 +1777,11 @@ impl Panel {
         p.rect_filled(foot, 0.0, th.deep);
         p.hline(rect.x_range(), foot.top() + 0.5, Stroke::new(1.0, th.line));
         let cy = foot.center().y;
+        if places.is_some() {
+            let s = tab.place().map_or("", |p| if p.at.is_none() && p.actions().is_some_and(|a| a.3 == crate::cmd::Cmd::Enter) { "Entrée : monter ou se connecter" } else { "Entrée : ouvrir" });
+            p.text(pos2(foot.left() + 14.0, cy), Align2::LEFT_CENTER, s, small, th.dim);
+            return;
+        }
         let plus = if tab.partial { "+" } else { "" };
         let (dirs, n) = (tab.dirs, n - usize::from(tab.is_up(0)));
         // À droite, de droite à gauche : total, fichiers, dossiers, cochés.
@@ -1977,6 +2052,22 @@ mod tests {
         assert_eq!(on(&t), ["n03", "n11", "n50"]);
         t.replace(names(&["x", "y"]));
         assert!(t.marks.is_empty());
+    }
+
+    #[test]
+    fn bout_de_liste() {
+        let mut t = Tab::new("/tmp".into(), Sort::Name, false);
+        t.replace(names(&["a", "b"]));
+        t.view = vec![UP, 0, 1];
+        let mut go = |d, round| {
+            t.walk(d, round);
+            t.cur
+        };
+        // Maintenue : on s'arrête en bas. Nouvel appui : en haut, et retour.
+        assert_eq!([go(1, true), go(1, false), go(1, false), go(1, true), go(-1, false), go(-1, true)], [1, 2, 2, 0, 0, 2]);
+        t.view.clear();
+        t.walk(1, true);
+        assert_eq!(t.cur, 0);
     }
 
     #[test]

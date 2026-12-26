@@ -18,6 +18,7 @@ Installation pour l'utilisateur courant :
 |---|---|
 | Tab, Entrée, Retour | changer de panneau, ouvrir, remonter |
 | Espace, `+` `-` `*` | cocher, par motif, inverser |
+| ↑ ↓ (ou `k` `j`) | maintenue, la flèche s'arrête au bout de la liste ; un nouvel appui passe à l'autre bout |
 | F3 F4 F5 F6 F7 F8 | voir, éditer, copier, déplacer, dossier, corbeille |
 | F2 / `r` | renommer ; plusieurs éléments cochés : un curseur dans chaque nom, la frappe va partout |
 | Ctrl+M | fenêtre de renommage multiple (jetons, compteur, expressions) |
@@ -32,10 +33,10 @@ Installation pour l'utilisateur courant :
 | `g`, ou double-clic sur l'onglet | dossiers favoris : y aller, ajouter ou retirer le dossier affiché |
 | `B`, Ctrl+Maj+D | ajouter le dossier affiché aux favoris |
 | `b e` | gérer les favoris : changer la lettre, retirer |
-| Icône en haut à gauche | tous les menus |
+| Icône en haut à gauche | toutes les commandes, en menus courts : un sujet chacun |
 | F1, Ctrl+P | palette : toute commande, favori, emplacement ou onglet, en recherche approchée |
 | `1`–`9` | emplacements : y aller en relâchant, maintenir pour mémoriser |
-| `o`, `M`, `R` | trier, volumes, rsync |
+| `o`, `M`, `R` | trier, « Ordinateur » (disques, montages, réseau), rsync |
 | `t` | nouvel onglet terminal, dans le dossier affiché |
 | `q` ou Ctrl+Q, Ctrl+T, `.` | aperçu, onglet, fichiers cachés |
 | Échap deux fois de suite | quitter (le premier annule d'abord sélection, filtre ou aperçu) |
@@ -51,7 +52,21 @@ compare un fichier à sa version git, ou ouvre la fusion s'il est en conflit.
 
 `F3` et l'aperçu `q` montrent les pages des PDF (poppler) et les images :
 Ctrl+molette zoome sous le pointeur, on défile ou on tire dans les deux sens.
-Dans F3 : `+` `-` `0` pour le zoom, `t` pour le texte d'un PDF.
+D'une image à l'autre, la précédente reste affichée jusqu'à ce que la suivante soit prête ; les voisines dans la
+liste sont préparées d'avance (trois dans le sens de la marche, une derrière, 256 Mo environ au plus) et les photos sont
+redressées selon leur orientation EXIF. Un JPEG n'est décodé qu'à la finesse utile (libjpeg-turbo, si présente), puis
+réduit par Magic Kernel Sharp ; la pleine finesse n'est calculée qu'en zoomant.
+
+Clic droit sur des JPEG ou des PNG : « Faire pivoter à gauche » ou « à droite », enregistré sans perte. Un JPEG ne change
+que d'orientation notée (EXIF), sans être recompressé ; un PNG garde tous ses pixels, sa palette et ses métadonnées.
+
+Les autres fichiers ont leur fiche : vidéo (image, pellicule de six vues à survoler, pistes et sous-titres), son
+(pochette, onde, étiquettes), archive (contenu), programme (bibliothèques), police (échantillon), base SQLite (tables),
+classeur, présentation, livre. Un binaire inconnu montre son type et ses premiers octets. ffmpeg, readelf, sqlite3,
+bsdtar et `file` servent s'ils sont là. Vidéos et morceaux voisins sont préparés d'avance, comme les images.
+
+Dans F3 : `+` `-` `0` pour le zoom, `←` `→` pour les vues d'une vidéo, `t` pour le texte d'un PDF ou le détail d'une
+fiche (`t` encore pour revenir), `h` pour les octets.
 
 ## Terminaux
 
@@ -86,6 +101,7 @@ une version plus ancienne, il est déduit de l'écran.
 
 Un caractère absent des polices habituelles est cherché une fois, par fontconfig,
 dans toutes les polices installées. Les emojis viennent de Noto Color Emoji.
+Pas de ligatures : `=>` ou `!=` restent deux signes, et ce qui est tapé ne se redessine pas.
 
 Fermer la fenêtre laisse les terminaux en marche : un petit processus
 (`archcmd-guard`) les tient, et ils reviennent à la réouverture.
@@ -125,10 +141,10 @@ dossier, sans rien écraser ; `u`, `U` ou Alt+F9 extrait vers l'autre panneau.
 
 ## Mémoire du système
 
-Ctrl+Maj+M, la palette ou le menu Commandes. La fenêtre donne la RAM totale, utilisée,
+Ctrl+Maj+M, la palette ou le menu Outils. La fenêtre donne la RAM totale, utilisée,
 réellement utilisée, réservée au système et disponible, puis la partage en groupes sans
 rien compter deux fois : applications, Omarchy (dont la barre Quickshell), bureau, Docker,
-services, fichiers temporaires, swap, mémoire vidéo, noyau, cache disque. Entrée ou un clic
+services, fichiers temporaires, swap, mémoire vidéo, noyau, cache récupérable. Entrée ou un clic
 ouvre un groupe ; le bouton au bout d'une ligne libère, toujours après confirmation :
 
 - applications : les fenêtres se ferment comme à la main ; « Forcer » si l'une résiste ;
@@ -139,6 +155,22 @@ ouvre un groupe ; le bouton au bout d'une ligne libère, toujours après confirm
 
 Ce qui touche au système demande le mot de passe (`sudo`, non conservé). Fermée, la fenêtre
 ne coûte rien : aucun processus ni aucune mesure en fond ; à l'arrière-plan, elle s'arrête de mesurer.
+
+## Réseau
+
+Ctrl+Maj+N, la palette ou le menu Outils. En tête, les disques et partages (Freebox, NAS, PC Windows
+ou Samba) ; dessous, les autres appareils : nom, genre, marque, adresse, page web s'il y en a une.
+Entrée ouvre un partage ; le nom et le mot de passe ne sont demandés que s'il en faut, et vont au
+trousseau du bureau si « Se souvenir » est coché. Un clic sur un appareil copie son adresse.
+
+- Un partage ouvert est un dossier ordinaire : favoris, onglets, copie, aperçu. Un favori ou un onglet
+  sur un partage fermé s'y reconnecte seul. « Déconnecter » est au bout de la barre du chemin.
+- `smb://serveur/partage/dossier` (ou `\\serveur\partage`) s'écrit aussi dans Ctrl+L.
+- Pas de corbeille sur un partage : la suppression y est définitive, et la fenêtre le dit.
+- La recherche se fait à l'ouverture de la fenêtre, sur le réseau local seulement : annonces mDNS, un
+  paquet vide par adresse (510 au plus), puis les ports 80, 443 et 445 de ceux qui répondent.
+
+Outils : gvfs et gvfs-smb (montage, sans droit administrateur), smbclient, avahi, secret-tool, et hwdata pour les marques.
 
 ## Tailles des dossiers
 
@@ -152,7 +184,7 @@ active, d'autant moins souvent que le dossier est long à parcourir. Un fichier
 
 ## Réglages
 
-`Ctrl+,` (ou icône en haut à gauche, Commandes) ouvre l'éditeur : tous les paramètres, avec
+`Ctrl+,` (ou icône en haut à gauche, Outils) ouvre l'éditeur : tous les paramètres, avec
 recherche, explication et retour à la valeur par défaut. Chaque changement s'applique aussitôt et
 s'écrit dans `~/.config/archcommander/settings.json`, qui ne contient que ce qui a été modifié. Le
 fichier peut aussi s'éditer à la main : il est relu dès qu'il est enregistré. Un ancien
@@ -160,16 +192,36 @@ fichier peut aussi s'éditer à la main : il est relu dès qu'il est enregistré
 thème Omarchy ; les ouvreurs viennent de `yazi.toml`. Outils utilisés s'ils sont
 là : 7z, bsdtar, wl-copy, zoxide, rsync, udisksctl.
 
+## Ordinateur
+
+Le niveau au-dessus de `/` : remonter encore (`←`, Retour arrière, `..`), l'icône en tête du chemin, ou Alt+F1, Alt+F2, `M`. Le panneau montre
+le système, le dossier personnel, les disques montés ou non avec leur place libre, les partages réseau (ouverts, ou
+connus par un favori), le réseau et la corbeille. Entrée ouvre, et monte ou se connecte s'il le faut ; les boutons du
+haut suivent la ligne : « Monter », « Éjecter », « Connecter », « Déconnecter », « Vider la corbeille ». Un disque
+branché ou débranché apparaît ou disparaît seul. Aucune commande de fichier n'agit ici.
+
 ## Dossiers spéciaux et droits
 
 - Au bout de la barre du chemin : « Restaurer » et « Vider » dans la corbeille, « Éjecter » sous `/run/media`, `/media` et `/mnt`, « Extraire tout » dans une archive.
 - « Extraire ici » (`E`, ou Maj+Entrée sur une archive) crée toujours un dossier à côté de l'archive ; les zip Windows aux chemins en `\` sont remis en dossiers, accents compris.
-- Une suppression qui demande les droits administrateur les demande avant de commencer (`sudo`, mot de passe non conservé).
+- Ce qui réclame les droits administrateur les demande (`sudo`) puis reprend où il en était : ouvrir un dossier comme `/boot`, voir, éditer, copier, déplacer, renommer, créer, extraire, changer les droits, supprimer.
+- Le mot de passe n'est pas gardé : il lance un second processus, sans fenêtre, qui agit pour la première. « Administrateur », au bout de la barre du chemin, le rappelle ; un clic rend les droits, comme 5 minutes sans servir ou la fermeture de la fenêtre. Une suppression redemande toujours confirmation.
+- Un fichier protégé s'édite sur une copie ; une fois modifiée, la fenêtre propose de l'enregistrer à sa place, avec ses droits et son propriétaire. Ce qu'on sort d'un dossier protégé appartient à qui possède le dossier d'arrivée.
+
+- Un dossier où un disque est monté (même plus bas) n'est ni supprimé, ni mis à la corbeille, ni déplacé vers un autre disque : son contenu partirait avec. Le message dit lequel éjecter.
+- Un déplacement vers un autre disque garde les originaux jusqu'à ce que celui d'arrivée ait tout écrit. Un original modifié entre-temps, ou dont la copie est incomplète, reste en place.
+- La place est vérifiée avant de copier : s'il en manque, une question le dit. Un disque qui se remplit arrête la copie au premier refus, en gardant ce qui est terminé.
+- Deux copies vers la même clé USB, le même disque dur ou le même partage passent l'une après l'autre ; mettre la première en pause laisse passer la suivante.
+- Coller suit toujours le presse-papiers du système : un « couper » oublié ne déplace rien si autre chose a été copié depuis.
+- Un fichier ouvert depuis une archive et modifié après avoir quitté est retrouvé au lancement suivant, qui propose de mettre l'archive à jour.
 
 ## Mesurer
 
 - `--probe` : temps de démarrage. `--images` : images de plus de 8,3 ms et pertes de focus. `--inutiles` : images redessinées à l'identique, et par qui.
+- `--retards` : note dans `~/.local/state/archcommander/retards.txt` l'étape où une frappe dans un terminal perd du temps (attente d'une image, programme, affichage). Des durées seulement, jamais ce qui est tapé.
 - `AC_SOURCE=dossier AC_CIBLE=dossier cargo test mesure_disque -- --ignored --nocapture` : copie et suppression.
+- `AC_SOURCE=dossier AC_CIBLE=dossier1:dossier2 cargo test --release mesure_fils -- --ignored --nocapture` : copie et suppression de 1 à 16 fils. Retenu : 4 vers btrfs, 8 ailleurs, un seul vers une clé USB, une carte SD, un disque à plateaux ou un partage réseau.
+- `AC_PHOTO=image.jpg cargo test mesure_photo -- --ignored --nocapture` : décodage et réduction d'une photo.
 - `./clean.sh` : supprime les compilations de test et d'essai en gardant de quoi relancer `./run.sh` tout de suite (`-n` : montre sans rien supprimer).
 
 ## Onglets

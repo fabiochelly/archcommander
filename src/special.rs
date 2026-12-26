@@ -47,14 +47,27 @@ pub fn origin(p: &Path) -> io::Result<PathBuf> {
     Ok(top.join(to))
 }
 
-/// Disque à plateaux ou clé USB : y lire ou écrire de front ralentit tout.
-pub fn is_slow(p: &Path) -> bool {
+/// Partage monté par GVFS : tous ont le même numéro de disque.
+pub fn share(p: &Path) -> Option<String> {
+    let s = p.to_str()?;
+    Some(s.split_once("/gvfs/")?.1.split('/').next()?.into())
+}
+
+/// Disque à plateaux, clé USB, carte SD ou réseau : y lire ou écrire de front
+/// ralentit tout. Rend le nom du disque, le même pour toutes ses partitions.
+pub fn slow_disk(p: &Path) -> Option<String> {
     let p = fs::canonicalize(p).unwrap_or_else(|_| p.into());
+    if crate::index::is_remote(&p) {
+        use std::os::unix::fs::MetadataExt;
+        return share(&p).or_else(|| Some(fs::metadata(&p).map_or(String::new(), |m| m.dev().to_string())));
+    }
     let all = fs::read("/proc/self/mountinfo").map_or(vec![], |s| parse(&s));
-    let Some(m) = all.iter().filter(|m| p.starts_with(&m.at)).max_by_key(|m| m.at.as_os_str().len()) else { return false };
+    let Some(m) = all.iter().filter(|m| p.starts_with(&m.at)).max_by_key(|m| m.at.as_os_str().len()) else { return None };
     let dev = fs::canonicalize(&m.dev).unwrap_or_else(|_| m.dev.clone().into());
     let dev = slave(&dev).unwrap_or(dev);
-    disk_of(&dev).is_some_and(|(d, usb)| usb || sys(&d).and_then(|s| fs::read_to_string(s.join("queue/rotational")).ok()).is_some_and(|r| r.trim() == "1"))
+    let (d, usb) = disk_of(&dev)?;
+    let slow = usb || d.as_os_str().as_bytes().starts_with(b"/dev/mmcblk") || sys(&d).and_then(|s| fs::read_to_string(s.join("queue/rotational")).ok()).is_some_and(|r| r.trim() == "1");
+    slow.then(|| d.to_string_lossy().into_owned())
 }
 
 // ---------------------------------------------------------------- volumes

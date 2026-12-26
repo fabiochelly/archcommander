@@ -37,7 +37,7 @@ impl Palette {
     pub fn new(app: &App) -> Palette {
         let mut items = vec![];
         for c in Cmd::ALL.iter().copied().filter(|c| *c != Cmd::Palette) {
-            let menu = MENUS.iter().find(|(_, v)| v.contains(&Some(c))).map_or("Commandes", |m| m.0);
+            let menu = MENUS.iter().find(|(_, v)| v.contains(&Some(c))).map_or("", |m| m.0);
             items.push(Item { name: c.label().into(), soft: menu.into(), keys: c.keys().into(), glyph: Some(c.icon().unwrap_or('\u{ea9c}')), run: Do::Cmd(c) });
         }
         // Les dernières choisies d'abord.

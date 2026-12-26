@@ -718,6 +718,7 @@ impl GlowWinitRunning<'_> {
         };
 
         if show_ui && is_visible && viewport_id == ViewportId::ROOT {
+            super::damage::delays::frame();
             if let Some(next) = self.shortcut(&mut raw_input)? {
                 return Ok(EventResult::RepaintAt(window_id, next));
             }
@@ -1009,6 +1010,7 @@ impl GlowWinitRunning<'_> {
             }
             }
 
+            super::damage::delays::shown();
             // give it time to settle:
             #[cfg(feature = "__screenshot")]
             if integration.egui_ctx.cumulative_pass_nr() == 2
@@ -1086,6 +1088,7 @@ impl GlowWinitRunning<'_> {
             damage::swap(gl_surface, context, size, now)?;
             self.canvas.painted(prims, now);
         }
+        damage::delays::shown();
         Ok(Some(damage::settle()))
     }
 
@@ -1112,6 +1115,9 @@ impl GlowWinitRunning<'_> {
         // See: https://github.com/emilk/egui/issues/903
         let mut repaint_asap = false;
 
+        if matches!(event, winit::event::WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed()) {
+            super::damage::delays::key();
+        }
         // Taille, focus, plein écran… : le compositeur attend une image, même identique.
         {
             use winit::event::WindowEvent as E;

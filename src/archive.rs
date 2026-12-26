@@ -238,6 +238,10 @@ impl Archive {
     pub fn exists(&self, member: &str) -> bool {
         self.members.contains_key(member)
     }
+    /// Nombre de fichiers, de dossiers, et taille une fois extraits.
+    pub fn totals(&self) -> (usize, usize, u64) {
+        self.members.values().fold((0, 0, 0), |(f, d, n), m| if m.is_dir { (f, d + 1, n) } else { (f + 1, d, n + m.size) })
+    }
     /// Contenu direct du dossier courant.
     pub fn names(&self) -> Vec<String> {
         self.list().into_iter().map(|e| self.full(&e.name)).collect()

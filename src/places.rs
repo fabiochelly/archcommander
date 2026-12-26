@@ -1,0 +1,412 @@
+//! « Ordinateur » : le niveau au-dessus de « / ». Disques, montages, partages
+//! réseau et corbeille, dans le panneau même.
+//!
+//! Ses lignes ne sont pas des fichiers : l'onglet n'a aucun élément, aucune
+//! commande de fichier ne peut donc s'y tromper de cible.
+
+use crate::app::{App, Msg};
+use crate::cmd::Cmd;
+use crate::icons::Icon;
+use crate::net::{self, Share};
+use crate::panel::{elide, Source, Tab, UP};
+use crate::theme::{mix, Theme};
+use crate::util::{home, human, tilde};
+use egui::{pos2, vec2, Align2, Color32, FontId, Painter, Rect};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
+use std::sync::mpsc::Sender;
+use std::sync::Arc;
+use std::time::Duration;
+
+pub const NAME: &str = "Ordinateur";
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum What {
+    Root,
+    Home,
+    /// Périphérique, vide pour un montage réseau du système.
+    Volume(String),
+    Share(Share),
+    Network,
+    Trash,
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct Place {
+    pub what: What,
+    pub label: String,
+    /// Genre, puis emplacement ou état.
+    pub info: String,
+    /// Où c'est monté.
+    pub at: Option<PathBuf>,
+    /// Octets libres et en tout.
+    pub space: Option<(u64, u64)>,
+}
+
+impl Place {
+    fn new(what: What, label: impl Into<String>, info: impl Into<String>, at: Option<PathBuf>) -> Place {
+        let space = at.as_deref().filter(|_| matches!(what, What::Root | What::Volume(_))).and_then(space);
+        Place { what, label: label.into(), info: info.into(), at, space }
+    }
+
+    fn icon(&self) -> Icon {
+        match self.what {
+            What::Root | What::Volume(_) => Icon::Disk,
+            What::Home => Icon::Folder,
+            What::Share(_) | What::Network => Icon::Network,
+            What::Trash => Icon::EmptyTrash,
+        }
+    }
+
+    /// Volume qu'on peut démonter d'ici : jamais ceux du système.
+    fn removable(&self) -> Option<crate::special::Mount> {
+        match (&self.what, &self.at) {
+            (What::Volume(d), Some(at)) if !d.is_empty() && crate::special::is_media(at) => Some(crate::special::Mount { dev: d.clone(), at: at.clone() }),
+            _ => None,
+        }
+    }
+
+    /// Boutons du haut pour cette ligne : icône, texte, bulle, commande.
+    pub fn actions(&self) -> Option<(Icon, &'static str, &'static str, Cmd)> {
+        Some(match &self.what {
+            What::Volume(_) if self.at.is_none() => (Icon::Disk, "Monter", "Monte ce volume et l'ouvre", Cmd::Enter),
+            What::Volume(_) if self.removable().is_some() => (Icon::Eject, "Éjecter", "Démonte le volume pour pouvoir le débrancher", Cmd::Eject),
+            What::Share(_) if self.at.is_some() => (Icon::Eject, "Déconnecter", "Quitte ce partage réseau", Cmd::Eject),
+            What::Share(_) => (Icon::Network, "Connecter", "Ouvre ce partage réseau", Cmd::Enter),
+            What::Trash => (Icon::EmptyTrash, "Vider la corbeille", "Supprime définitivement tout son contenu, après confirmation", Cmd::EmptyTrash),
+            _ => return None,
+        })
+    }
+}
+
+fn space(p: &Path) -> Option<(u64, u64)> {
+    rustix::fs::statvfs(p).ok().filter(|s| s.f_blocks > 0).map(|s| (s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize))
+}
+
+/// Disques montés ou non, d'après une ligne de `lsblk -P`.
+fn volume(l: &str, root: &str) -> Option<Place> {
+    let get = |k: &str| {
+        let i = l.find(&format!("{k}=\""))? + k.len() + 2;
+        Some(l[i..].split('"').next()?.replace("\\x20", " ")).filter(|s| !s.is_empty())
+    };
+    let (fs, dev) = (get("FSTYPE")?, get("NAME")?);
+    let at = get("MOUNTPOINT");
+    // Le disque du système a déjà sa ligne, sous quelque dossier que ce soit.
+    if matches!(fs.as_str(), "swap" | "crypto_LUKS" | "LVM2_member" | "linux_raid_member") || dev == root || at.as_deref().is_some_and(|m| m == "/" || m == "[SWAP]") {
+        return None;
+    }
+    let label = get("LABEL").unwrap_or_else(|| dev.trim_start_matches("/dev/").trim_start_matches("mapper/").into());
+    let size = get("SIZE").unwrap_or_default();
+    let info = match &at {
+        Some(m) => format!("{fs}, {m}"),
+        None => format!("{fs}, {size}, non monté"),
+    };
+    Some(Place::new(What::Volume(dev), label, info, at.map(Into::into)))
+}
+
+/// Partages montés par le système lui-même (fstab), depuis `mountinfo`.
+fn remote(table: &str) -> Vec<(String, PathBuf, String)> {
+    table
+        .lines()
+        .filter_map(|l| {
+            let (a, b) = l.split_once(" - ")?;
+            let (fs, dev) = b.split_once(' ')?;
+            let at = a.split(' ').nth(4)?.replace("\\040", " ");
+            let known = matches!(fs, "nfs" | "nfs4" | "cifs" | "smb3" | "9p" | "fuse.sshfs" | "fuse.rclone");
+            known.then(|| (dev.split(' ').next().unwrap_or(dev).replace("\\040", " "), at.into(), fs.trim_start_matches("fuse.").into()))
+        })
+        .collect()
+}
+
+fn root_device(table: &str) -> String {
+    let of = |l: &str| {
+        let (a, b) = l.split_once(" - ")?;
+        (a.split(' ').nth(4)? == "/").then(|| b.split(' ').nth(1).unwrap_or("").to_string())
+    };
+    table.lines().filter_map(of).next_back().unwrap_or_default()
+}
+
+/// Tout ce qu'il y a à montrer. `marks` : partages connus par les favoris.
+fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
+    let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
+    let root = root_device(&table);
+    let mut v = vec![
+        Place::new(What::Root, "Système", "/", Some("/".into())),
+        Place::new(What::Home, "Dossier personnel", tilde(&home()), Some(home())),
+    ];
+    let o = Command::new("lsblk").args(["-Ppo", "NAME,LABEL,SIZE,FSTYPE,MOUNTPOINT,TYPE"]).output();
+    v.extend(o.iter().flat_map(|o| std::str::from_utf8(&o.stdout).unwrap_or("").lines()).filter_map(|l| volume(l, &root)));
+    // Ni place libre ni lecture : un serveur muet bloquerait tout.
+    v.extend(remote(&table).into_iter().map(|(dev, at, fs)| {
+        let info = format!("{fs}, {}", at.display());
+        Place { what: What::Volume(String::new()), label: dev, info, at: Some(at), space: None }
+    }));
+    let up = net::mounts();
+    let mut shares: Vec<Share> = up.iter().map(|m| m.0.clone()).collect();
+    for s in marks.iter().filter_map(|m| net::split(&m.1)).map(|x| x.0) {
+        if !shares.iter().any(|x| x.same(&s)) {
+            shares.push(s);
+        }
+    }
+    v.extend(shares.into_iter().map(|s| {
+        let at = up.iter().find(|m| m.0.same(&s)).map(|m| m.1.clone());
+        let state = if at.is_some() { "connecté" } else { "déconnecté" };
+        // Un favori posé sur le partage lui donne son nom.
+        let named = marks.iter().find(|m| net::split(&m.1).is_some_and(|(x, rest)| x.same(&s) && rest.as_os_str().is_empty()));
+        match named {
+            Some(m) => Place::new(What::Share(s.clone()), m.0.clone(), format!("{}, {state}", s.label()), at),
+            None => Place::new(What::Share(s.clone()), s.label(), format!("partage réseau, {state}"), at),
+        }
+    }));
+    v.push(Place::new(What::Network, "Réseau", "appareils et partages à proximité", None));
+    v.push(Place::new(What::Trash, "Corbeille", "", None));
+    v
+}
+
+/// Ce qui change quand un disque arrive, part, se monte ou se démonte.
+fn stamp() -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = rustc_hash::FxHasher::default();
+    std::fs::read("/proc/self/mountinfo").unwrap_or_default().hash(&mut h);
+    let mut d: Vec<_> = std::fs::read_dir("/sys/class/block").into_iter().flatten().flatten().map(|e| e.file_name()).collect();
+    d.sort();
+    d.hash(&mut h);
+    let mut n: Vec<_> = net::mounts().into_iter().map(|m| m.1).collect();
+    n.sort();
+    n.hash(&mut h);
+    h.finish() | 1
+}
+
+static SEEN: AtomicU64 = AtomicU64::new(0);
+
+/// Relit à côté ; `always` : même si rien n'a bougé.
+fn refresh(marks: Vec<(String, PathBuf)>, always: bool, tx: Sender<Msg>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let s = stamp();
+        if SEEN.swap(s, Relaxed) != s || always {
+            let _ = tx.send(Msg::Places(gather(&marks)));
+            ctx.request_repaint();
+        }
+    });
+}
+
+fn mount(dev: String, slot: usize, tx: Sender<Msg>, ctx: egui::Context) {
+    std::thread::spawn(move || {
+        let m = match Command::new("udisksctl").args(["mount", "-b", &dev]).output() {
+            Ok(o) if o.status.success() => {
+                let s = String::from_utf8_lossy(&o.stdout).trim().trim_end_matches('.').to_string();
+                match s.split_once(" at ") {
+                    Some((_, p)) => Msg::Go(slot, p.into()),
+                    _ => Msg::Toast(format!("{dev} est monté"), false),
+                }
+            }
+            Ok(o) => Msg::Toast(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("échec").into(), true),
+            Err(_) => Msg::Toast("udisksctl est introuvable (paquet udisks2)".into(), true),
+        };
+        let _ = tx.send(m);
+        ctx.request_repaint();
+    });
+}
+
+/// Ligne à mettre sous le curseur en venant de ce dossier.
+fn row_of(v: &[Place], from: &Path) -> usize {
+    let deep = |p: &Place| match (&p.what, &p.at) {
+        (What::Trash | What::Network, _) | (_, None) => None,
+        (_, Some(at)) => from.starts_with(at).then(|| at.as_os_str().len()),
+    };
+    (0..v.len()).filter_map(|i| Some((deep(&v[i])?, i))).max().map_or(0, |x| x.1)
+}
+
+impl Tab {
+    pub fn places(&self) -> Option<&Arc<Vec<Place>>> {
+        if let Source::Places(v) = &self.src { Some(v) } else { None }
+    }
+
+    pub fn place(&self) -> Option<&Place> {
+        self.places()?.get(self.cur)
+    }
+
+    fn set_places(&mut self, v: Arc<Vec<Place>>, cur: usize) {
+        self.view = vec![UP; v.len()];
+        self.cur = cur.min(v.len().saturating_sub(1));
+        self.src = Source::Places(v);
+    }
+}
+
+/// Commandes de fichiers : sans objet ici.
+pub fn blocked(c: Cmd) -> bool {
+    use Cmd::*;
+    matches!(
+        c,
+        OpenWith | View | Edit | EditTerm | Copy | Move | Duplicate | Mkdir | Create | Trash | Delete | Rename | MultiRename | Pack | Unpack | UnpackHere | UnpackAll | Link | Props
+            | ClipCopy | ClipCut | ClipPaste | ClipPasteForce | CopyPath | CopyDir | CopyName | CopyStem | Seek | Filter | Compare | CompareHead | CompareDirs | Sync | Restore | BookmarkHere | BookmarkAdd
+            | SelectMask | UnselectMask | RotateLeft | RotateRight
+    )
+}
+
+impl App {
+    fn shares_known(&self) -> Vec<(String, PathBuf)> {
+        self.st.bookmarks.iter().filter(|b| net::split(&b.path).is_some()).map(|b| (b.name.clone(), b.path.clone())).collect()
+    }
+
+    /// Affiche « Ordinateur » dans ce panneau.
+    pub fn computer(&mut self, slot: usize) {
+        if self.panels[slot].tab().term().is_some() {
+            // Un terminal reste un terminal : un onglet s'ouvre à côté.
+            self.new_tab_at(slot, "/".into(), None);
+        }
+        // Un instant suffit d'ordinaire : la liste arrive complète, d'un coup.
+        let (tx, rx) = std::sync::mpsc::channel();
+        refresh(self.shares_known(), true, tx, self.ctx.clone());
+        let v = match rx.recv_timeout(Duration::from_millis(80)) {
+            Ok(Msg::Places(v)) => v,
+            _ => {
+                refresh(self.shares_known(), true, self.tx.clone(), self.ctx.clone());
+                vec![Place::new(What::Root, "Système", "/", Some("/".into()))]
+            }
+        };
+        self.drop_listing(slot);
+        let p = &mut self.panels[slot];
+        (p.rename, p.multi, p.path_edit) = (None, None, None);
+        let t = p.tab_mut();
+        let row = row_of(&v, &t.dir);
+        let old = std::mem::replace(&mut t.dir, "/".into());
+        if let Some(e) = t.current().map(|e| e.name.clone()) {
+            t.mem.insert(old.clone(), e);
+        }
+        if old != t.dir {
+            t.back.push(old);
+            t.fwd.clear();
+        }
+        t.replace(Default::default());
+        t.marks.clear();
+        t.filter.clear();
+        (t.stale, t.sorting, t.loaded, t.admin, t.remote, t.space, t.top) = (false, false, true, false, false, None, 0.0);
+        t.set_places(Arc::new(v), row);
+        self.attach(slot);
+    }
+
+    pub fn on_places(&mut self, v: Vec<Place>) {
+        let v = Arc::new(v);
+        for t in self.panels.iter_mut().flat_map(|p| &mut p.tabs) {
+            let Some(was) = t.place().map(|p| p.what.clone()).or_else(|| t.places().map(|_| What::Root)) else { continue };
+            let cur = v.iter().position(|p| p.what == was).unwrap_or(t.cur);
+            t.set_places(v.clone(), cur);
+        }
+    }
+
+    pub fn reload_places(&self) {
+        refresh(self.shares_known(), true, self.tx.clone(), self.ctx.clone());
+    }
+
+    /// À chaque image : tant que la vue est affichée, un coup d'œil par seconde.
+    pub fn watch_places(&mut self) {
+        const EVERY: Duration = Duration::from_secs(1);
+        if !self.panels.iter().any(|p| p.tab().places().is_some()) {
+            return;
+        }
+        if self.places_at.elapsed() >= EVERY {
+            self.places_at = std::time::Instant::now();
+            refresh(self.shares_known(), false, self.tx.clone(), self.ctx.clone());
+        }
+        self.ctx.request_repaint_after(EVERY.saturating_sub(self.places_at.elapsed()).max(Duration::from_millis(20)));
+    }
+
+    /// Entrée sur une ligne.
+    pub fn open_place(&mut self) {
+        let s = self.focus;
+        let Some(p) = self.tab().place().cloned() else { return };
+        match (p.what, p.at) {
+            (What::Network, _) => self.run(Cmd::Network),
+            (What::Trash, _) => self.run(Cmd::GoTrash),
+            (_, Some(at)) => self.go(s, at, None),
+            (What::Share(sh), None) => self.join(s, sh, PathBuf::new(), None, false),
+            (What::Volume(dev), None) => {
+                self.say(format!("Montage de « {} »…", p.label));
+                mount(dev, s, self.tx.clone(), self.ctx.clone());
+            }
+            _ => {}
+        }
+    }
+
+    /// Éjecte ou déconnecte la ligne du curseur.
+    pub fn eject_place(&mut self) {
+        let Some(p) = self.tab().place().cloned() else { return };
+        match (p.removable(), p.what, p.at) {
+            (Some(m), ..) => self.eject(m),
+            (_, What::Share(s), Some(_)) => self.leave_share(s),
+            (_, What::Volume(_) | What::Share(_), None) => self.say(format!("« {} » n'est pas monté", p.label)),
+            _ => self.say("Rien à éjecter ici : choisir un volume amovible ou un partage"),
+        }
+    }
+}
+
+/// Une ligne : icône, nom, détail, et à droite la place occupée.
+pub fn row(p: &Painter, th: &Theme, r: Rect, x: f32, place: &Place, size: f32, solid: bool) {
+    let (cy, small) = (r.center().y, FontId::proportional(size - 1.5));
+    let soft = if solid { mix(th.dim, th.bright, 0.5) } else { th.dim };
+    let off = place.at.is_none() && matches!(place.what, What::Volume(_) | What::Share(_));
+    crate::icons::paint(p, pos2(r.left() + 25.0, cy), place.icon(), th, if off { 0.45 } else { 1.0 });
+    let mut right = r.right() - 18.0;
+    if let Some((free, all)) = place.space {
+        let used = 1.0 - free as f32 / all.max(1) as f32;
+        let g = p.layout_no_wrap(human(all), small.clone(), soft);
+        p.galley(pos2(right - g.size().x, cy - g.size().y / 2.0), g, soft);
+        right -= 5.6 * size;
+        if r.width() > 380.0 {
+            let s = format!("{} libres", human(free));
+            p.text(pos2(right, cy), Align2::RIGHT_CENTER, s, small.clone(), if solid { th.bright } else { th.text });
+            right -= 8.0 * size;
+        }
+        if r.width() > 520.0 {
+            let b = Rect::from_min_size(pos2(right - 90.0, cy - 3.0), vec2(90.0, 6.0));
+            p.rect_filled(b, 3.0, mix(th.bg, th.text, 0.16));
+            p.rect_filled(b.with_max_x(b.left() + (b.width() * used).max(4.0)), 3.0, if used > 0.92 { th.red } else { th.accent });
+            right -= 104.0;
+        }
+    }
+    let ink: Color32 = if off && !solid { th.dim } else { th.bright };
+    let g = elide(p, &place.label, FontId::proportional(size), ink, right - x);
+    let w = g.size().x;
+    p.galley(pos2(x, cy - g.size().y / 2.0), g, ink);
+    let left = x + w + 14.0;
+    if right - left > 50.0 && !place.info.is_empty() {
+        let g = elide(p, &place.info, small, soft, right - left);
+        p.galley(pos2(left, cy - g.size().y / 2.0), g, soft);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn volumes_lus() {
+        let v = volume(r#"NAME="/dev/sda1" LABEL="MA CLE" SIZE="14,9G" FSTYPE="vfat" MOUNTPOINT="/run/media/f/MA CLE" TYPE="part""#, "/dev/x").unwrap();
+        assert_eq!((v.label.as_str(), v.removable().map(|m| m.dev).as_deref(), v.actions().unwrap().1), ("MA CLE", Some("/dev/sda1"), "Éjecter"));
+        let v = volume(r#"NAME="/dev/sdb1" LABEL="" SIZE="1T" FSTYPE="ext4" MOUNTPOINT="" TYPE="part""#, "/dev/x").unwrap();
+        assert_eq!((v.label.as_str(), v.info.as_str(), v.actions().unwrap().1), ("sdb1", "ext4, 1T, non monté", "Monter"));
+        // Une partition du système ne s'éjecte pas ; son disque n'a qu'une ligne.
+        let v = volume(r#"NAME="/dev/nvme0n1p4" LABEL="EFI" SIZE="2G" FSTYPE="vfat" MOUNTPOINT="/boot" TYPE="part""#, "/dev/x").unwrap();
+        assert!(v.removable().is_none() && v.actions().is_none());
+        assert!(volume(r#"NAME="/dev/mapper/r" LABEL="R" SIZE="1T" FSTYPE="btrfs" MOUNTPOINT="/home" TYPE="crypt""#, "/dev/mapper/r").is_none());
+        assert!(volume(r#"NAME="/dev/a" LABEL="" SIZE="1G" FSTYPE="crypto_LUKS" MOUNTPOINT="" TYPE="part""#, "").is_none());
+        assert!(volume(r#"NAME="/dev/sdb" LABEL="" SIZE="1G" FSTYPE="" MOUNTPOINT="" TYPE="disk""#, "").is_none());
+    }
+
+    #[test]
+    fn table_des_montages() {
+        let t = "30 1 0:26 /@ / rw shared:1 - btrfs /dev/mapper/r rw\n40 30 0:50 / /mnt/mon\\040nas rw - nfs4 nas:/films rw\n41 30 0:51 / /proc rw - proc proc rw\n";
+        assert_eq!(root_device(t), "/dev/mapper/r");
+        assert_eq!(remote(t), [("nas:/films".to_string(), PathBuf::from("/mnt/mon nas"), "nfs4".to_string())]);
+    }
+
+    #[test]
+    fn retour_sur_la_bonne_ligne() {
+        let p = |w, at: &str| Place { what: w, label: String::new(), info: String::new(), at: Some(at.into()), space: None };
+        let v = [p(What::Root, "/"), p(What::Home, "/home/f"), p(What::Volume("/dev/s".into()), "/run/media/f/CLE")];
+        let at = |d: &str| row_of(&v, Path::new(d));
+        assert_eq!((at("/"), at("/etc"), at("/home/f/a"), at("/run/media/f/CLE/x")), (0, 0, 1, 2));
+    }
+}

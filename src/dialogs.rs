@@ -2,11 +2,11 @@
 
 use crate::flair;
 use crate::icons::Icon;
-use crate::app::{job_ui, App, Msg};
+use crate::app::{job_ui, App};
 use crate::find::{Query, Search, MAX_HITS};
 use crate::index::path_key;
 use crate::openers::Opener;
-use crate::ops::{Answer, Edit, Job, Kind};
+use crate::ops::{Answer, Edit, Job, Kind, Need};
 use crate::panel::{elide, name_of, select_text, Source};
 use crate::rename::{self, Case, Item, Rule};
 use crate::theme::{mix, Theme};
@@ -17,7 +17,6 @@ use rustc_hash::FxHashSet;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering::Relaxed;
-use std::sync::mpsc::Sender;
 use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -47,13 +46,6 @@ pub enum Mode {
     Unpack { sub: bool },
     Extract { archive: PathBuf, members: Vec<String>, strip: usize, mv: bool },
     Into { archive: PathBuf, into: String, mv: bool },
-}
-
-pub struct Volume {
-    pub dev: String,
-    pub label: String,
-    pub info: String,
-    pub mount: Option<PathBuf>,
 }
 
 pub struct Props {
@@ -168,7 +160,8 @@ pub enum Dialog {
     Transfer { src: Vec<PathBuf>, dest: String, mode: Mode, fresh: bool },
     Delete { paths: Vec<PathBuf>, perm: bool, archive: Option<PathBuf> },
     EmptyTrash { root: PathBuf, count: usize, size: Option<u64> },
-    Reinsert { archive: PathBuf, member: String, file: PathBuf },
+    Reinsert { archive: PathBuf, member: Option<String>, file: PathBuf },
+    Admin(Box<crate::admin_ui::Ask>),
     Prompt(Prompt),
     Pack(Box<Pack>),
     OpenWith { paths: Vec<PathBuf>, list: Vec<Opener>, cur: usize },
@@ -176,8 +169,8 @@ pub enum Dialog {
     Multi(Box<Multi>),
     Props(Box<Props>),
     Errors { title: String, list: Vec<String>, denied: Vec<PathBuf>, sudo: bool },
-    Volumes(Option<Vec<Volume>>, usize),
     Memory(Box<crate::ram_ui::Ram>),
+    Network(Box<crate::net_ui::Net>),
     Help(String),
     Palette(Box<crate::palette::Palette>),
     Favs(crate::palette::Favs),
@@ -310,17 +303,29 @@ impl App {
             }
             Dialog::Reinsert { archive, member, file } => {
                 let (mut ok, mut no) = (false, false);
-                let close = modal(&ctx, &th, 460.0, "Mettre à jour l'archive ?", |ui| {
-                    ui.label(format!("« {member} » a été modifié."));
+                let close = modal(&ctx, &th, 460.0, if member.is_some() { "Mettre à jour l'archive ?" } else { "Enregistrer en administrateur ?" }, |ui| {
+                    ui.label(format!("« {} » a été modifié.", member.clone().unwrap_or_else(|| name_of(archive))));
                     ui.label(RichText::new(tilde(archive)).color(th.dim));
-                    let (a, b) = buttons(ui, &th, "Mettre à jour", true, false);
+                    let (a, b) = buttons(ui, &th, if member.is_some() { "Mettre à jour" } else { "Enregistrer" }, true, false);
                     (ok, no) = (a || enter(ui), b);
                 });
-                if ok {
-                    self.start(Kind::Modify { archive: archive.clone(), edits: vec![Edit::Put { file: file.clone(), member: member.clone() }] });
+                match member {
+                    Some(m) if ok => {
+                        self.start(Kind::Modify { archive: archive.clone(), edits: vec![Edit::Put { file: file.clone(), member: m.clone() }] });
+                        let j = self.jobs.last().cloned();
+                        self.decided(file, j);
+                    }
+                    None if ok => {
+                        let say = format!("« {} » enregistré", name_of(archive));
+                        self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Put { file: file.clone(), to: archive.clone() }, say, focus: None });
+                        self.decided(file, None);
+                    }
+                    _ if no || close => self.decided(file, None),
+                    _ => {}
                 }
                 !(ok || no || close)
             }
+            Dialog::Admin(a) => self.admin_ui(&ctx, &th, a),
             Dialog::Prompt(p) if matches!(p.kind, PromptKind::Seek | PromptKind::Filter) => self.live_prompt(&ctx, p),
             Dialog::Prompt(p) => {
                 let (mut ok, mut no) = (false, false);
@@ -426,6 +431,9 @@ impl App {
                 if apply {
                     match std::fs::set_permissions(&p.path, std::fs::Permissions::from_mode(p.mode)) {
                         Ok(()) => self.say("Droits modifiés"),
+                        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                            self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Chmod(p.path.clone(), p.mode), say: "Droits modifiés".into(), focus: None });
+                        }
                         Err(e) => self.warn(crate::ops::explain(&e)),
                     }
                 }
@@ -456,55 +464,8 @@ impl App {
                 }
                 !(done || root || close)
             }
-            Dialog::Volumes(list, cur) => {
-                let mut pick = None;
-                let mut eject = None;
-                let close = modal(&ctx, &th, 560.0, "Volumes", |ui| {
-                    let Some(l) = list else {
-                        ui.label(RichText::new("Lecture…").color(th.dim));
-                        return;
-                    };
-                    arrows(ui, cur, l.len());
-                    for (i, v) in l.iter().enumerate() {
-                        let k = char::from_digit(i as u32 + 1, 10).map_or(String::new(), |c| c.to_string());
-                        let r = match &v.mount {
-                            Some(m) => tilde(m),
-                            None => "monter".into(),
-                        };
-                        let re = choice(ui, &th, i == *cur, &k, &format!("{}   {}", v.label, v.info), &r);
-                        if re.clicked() || k.chars().next().is_some_and(|k| typed(ui, k)) {
-                            pick = Some(i);
-                        }
-                    }
-                    if enter(ui) {
-                        pick = Some(*cur);
-                    }
-                    ui.add_space(4.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new("Entrée : ouvrir ou monter").color(th.dim).small());
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            let on = l.get(*cur).is_some_and(|v| v.dev.starts_with("/dev/") && v.mount.as_ref().is_some_and(|m| m.starts_with("/run/media") || m.starts_with("/media") || m.starts_with("/mnt")));
-                            if ui.add_enabled(on, egui::Button::new("Éjecter").shortcut_text("d")).clicked() || (on && typed(ui, 'd')) {
-                                eject = Some(*cur);
-                            }
-                        });
-                    });
-                });
-                let vol = |i: usize| list.as_ref().and_then(|l| l.get(i));
-                if let Some(v) = pick.and_then(vol) {
-                    match &v.mount {
-                        Some(m) => self.cd(m.clone()),
-                        None => mount(v.dev.clone(), self.focus, self.tx.clone(), ctx.clone()),
-                    }
-                }
-                if let Some(v) = eject.and_then(vol) {
-                    if let Some(at) = v.mount.clone() {
-                        self.eject(crate::special::Mount { dev: v.dev.clone(), at });
-                    }
-                }
-                pick.is_none() && eject.is_none() && !close
-            }
             Dialog::Memory(m) => self.ram_ui(&ctx, &th, m),
+            Dialog::Network(n) => self.net_ui(&ctx, &th, n),
             Dialog::Help(q) => {
                 let mut fresh = q.is_empty() && ctx.memory(|m| m.focused().is_none());
                 let close = modal(&ctx, &th, 860.0, "Raccourcis clavier", |ui| {
@@ -657,6 +618,8 @@ impl App {
                     let mk = if exact { d.parent().unwrap_or(Path::new("/")) } else { &d };
                     match std::fs::create_dir_all(mk) {
                         Ok(()) => self.start(Kind::Copy { src, dest: d, exact, mv, clobber: false }),
+                        // La tâche demandera les droits, et créera le dossier avec.
+                        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => self.start(Kind::Copy { src, dest: d, exact, mv, clobber: false }),
                         Err(e) => self.warn(format!("{} : {}", tilde(mk), crate::ops::explain(&e))),
                     }
                 }
@@ -869,6 +832,16 @@ fn choice(ui: &mut Ui, th: &Theme, on: bool, key: &str, text: &str, right: &str)
     re
 }
 
+/// Champ du mot de passe administrateur, et ce qu'il devient.
+pub fn password(ui: &mut Ui, th: &Theme, id: &str, secret: &mut String, refused: Option<&str>, more: &str) {
+    let r = ui.add(TextEdit::singleline(secret).id(egui::Id::unique(id)).return_key(None).password(true).hint_text("Mot de passe").desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
+    if ui.memory(|m| m.focused().is_none()) {
+        r.request_focus();
+    }
+    let t = refused.map_or_else(|| format!("{more}Le mot de passe n'est pas gardé ; les droits s'arrêtent après 5 minutes sans servir."), Into::into);
+    ui.label(RichText::new(t).color(if refused.is_some() { th.red } else { th.dim }).small());
+}
+
 /// Droits administrateur, demandés avant de commencer.
 pub fn ask_root(ctx: &Context, th_job: &Arc<Job>, th: &Theme, secret: &mut String) {
     use crate::ops::RootAnswer;
@@ -878,7 +851,12 @@ pub fn ask_root(ctx: &Context, th_job: &Arc<Job>, th: &Theme, secret: &mut Strin
     let (mut ok, mut skip, mut stop) = (false, false, false);
     let n = q.paths.len();
     let close = modal(ctx, th, 500.0, "#droits", |ui| {
-        let sub = if n > 1 { format!("{} sont protégés contre la suppression", plural(n)) } else { "Un élément est protégé contre la suppression".into() };
+        let copy = q.need == Need::Copy;
+        let sub = match (copy, n > 1) {
+            (true, _) => "Lire ou écrire ici les demande".into(),
+            (_, true) => format!("{} sont protégés contre la suppression", plural(n)),
+            _ => "Un élément est protégé contre la suppression".into(),
+        };
         flair::hero(ui, th, Icon::Lock, th.yellow, "Droits administrateur nécessaires", &sub);
         for p in q.paths.iter().take(6) {
             ui.add(egui::Label::new(RichText::new(tilde(p)).color(th.text)).truncate());
@@ -886,26 +864,31 @@ pub fn ask_root(ctx: &Context, th_job: &Arc<Job>, th: &Theme, secret: &mut Strin
         if n > 6 {
             ui.label(RichText::new(format!("… et {} autres", n - 6)).color(th.dim));
         }
-        if q.from_trash {
+        if q.need == Need::Trash {
             ui.label(RichText::new("La corbeille ne peut pas les recevoir : ils seront supprimés définitivement.").color(th.yellow));
         }
         ui.add_space(4.0);
-        let id = egui::Id::unique("mot de passe");
-        let r = ui.add(TextEdit::singleline(secret).id(id).password(true).hint_text("Mot de passe").desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
-        if ui.memory(|m| m.focused().is_none()) {
-            r.request_focus();
+        if !q.live {
+            password(ui, th, "mot de passe", secret, q.refused.as_deref(), "Rien n'a encore été touché. ");
         }
-        ui.label(RichText::new(q.refused.as_deref().unwrap_or("Rien n'a encore été touché. Il sert une fois, et n'est pas gardé.")).color(if q.refused.is_some() { th.red } else { th.dim }).small());
         ui.add_space(8.0);
+        let ready = q.live || !secret.is_empty();
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-            ok = flair::primary(ui, th, "Supprimer", th.red, !secret.is_empty()).clicked() || (enter(ui) && !secret.is_empty());
+            let (t, c) = if copy { ("Continuer", th.accent) } else { ("Supprimer", th.red) };
+            // Garder Entrée appuyée ouvre la question, sans jamais y répondre.
+            ok = flair::primary(ui, th, t, c, ready).clicked() || (ready && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: false, .. }))));
+            if copy {
+                stop = flair::quiet(ui, th, "Annuler").clicked();
+                return;
+            }
             skip = flair::quiet(ui, th, if n > 1 { "Les laisser" } else { "Le laisser" }).clicked();
             stop = flair::quiet(ui, th, "Tout annuler").clicked();
         });
     });
+    let live = q.live;
     drop(g);
     if ok {
-        j.reply_root(RootAnswer::Password(std::mem::take(secret)));
+        j.reply_root(if live { RootAnswer::Go } else { RootAnswer::Password(std::mem::take(secret)) });
     } else if skip || close {
         j.reply_root(RootAnswer::Skip);
     } else if stop {
@@ -922,6 +905,23 @@ pub fn wipe(s: &mut String) {
     let mut b = std::mem::take(s).into_bytes();
     b.fill(0);
     std::hint::black_box(&b);
+}
+
+/// La copie ne tiendra sans doute pas sur le disque d'arrivée.
+pub fn short(ctx: &Context, j: &Arc<Job>, th: &Theme) {
+    let Some((need, free)) = *j.short.lock().unwrap() else { return };
+    let (mut go, mut no) = (false, false);
+    let close = modal(ctx, th, 520.0, "Place insuffisante", |ui| {
+        ui.add(egui::Label::new(RichText::new(&j.title).color(th.dim)).truncate());
+        ui.add_space(6.0);
+        ui.label(RichText::new(format!("{} à copier, {} libres : il manque {}.", human(need), human(free), human(need - free))).color(th.bright));
+        ui.label("Des fichiers déjà présents, ignorés ou remplacés, en demanderaient moins. Si le disque se remplit, la copie s'arrêtera en gardant ce qui est terminé.");
+        (go, no) = buttons(ui, th, "Copier quand même", true, true);
+    });
+    if go || no || close {
+        j.reply(if go { Answer::Overwrite } else { Answer::Cancel }, false);
+        ctx.request_repaint();
+    }
 }
 
 pub fn conflict(ctx: &Context, j: &Arc<Job>, th: &Theme) {
@@ -991,12 +991,16 @@ fn help(ui: &mut Ui, th: &Theme, q: &str) {
     }
     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 220.0).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
         ui.columns(2, |cols| {
-            for (i, (name, v)) in groups.into_iter().enumerate() {
+            // Chaque groupe va dans la colonne la plus courte.
+            let mut rows = [0; 2];
+            for (name, v) in groups {
                 let v: Vec<_> = v.into_iter().filter(|(a, b)| q.is_empty() || crate::util::folded(a).contains(&q) || crate::util::folded(b).contains(&q)).collect();
                 if v.is_empty() {
                     continue;
                 }
-                let ui = &mut cols[usize::from(i % 2 == 1)];
+                let side = usize::from(rows[1] < rows[0]);
+                rows[side] += v.len() + 2;
+                let ui = &mut cols[side];
                 ui.spacing_mut().item_spacing.y = 3.0;
                 ui.add_space(6.0);
                 ui.label(RichText::new(name).color(th.accent).strong());
@@ -1036,64 +1040,6 @@ pub fn props(app: &mut App, path: PathBuf) -> Option<Dialog> {
         meta,
         path,
     })))
-}
-
-// ----------------------------------------------------------------- volumes
-pub fn list_volumes(tx: Sender<Msg>, ctx: Context) {
-    std::thread::spawn(move || {
-        let mut v = vec![
-            Volume { dev: String::new(), label: "Racine".into(), info: String::new(), mount: Some("/".into()) },
-            Volume { dev: String::new(), label: "Dossier personnel".into(), info: String::new(), mount: Some(crate::util::home()) },
-        ];
-        let o = std::process::Command::new("lsblk").args(["-Ppo", "NAME,LABEL,SIZE,FSTYPE,MOUNTPOINT,TYPE"]).output();
-        for l in o.iter().flat_map(|o| std::str::from_utf8(&o.stdout).unwrap_or("").lines()) {
-            v.extend(parse_lsblk(l));
-        }
-        // Partages montés par gvfs (gio mount smb://…).
-        let g = PathBuf::from(format!("/run/user/{}/gvfs", rustix::process::getuid().as_raw()));
-        for e in std::fs::read_dir(g).into_iter().flatten().flatten() {
-            v.push(Volume { dev: String::new(), label: e.file_name().to_string_lossy().replace("%20", " "), info: String::new(), mount: Some(e.path()) });
-        }
-        let _ = tx.send(Msg::Volumes(v));
-        ctx.request_repaint();
-    });
-}
-
-fn parse_lsblk(l: &str) -> Option<Volume> {
-    let get = |k: &str| {
-        let i = l.find(&format!("{k}=\""))? + k.len() + 2;
-        Some(l[i..].split('"').next()?.replace("\\x20", " ")).filter(|s| !s.is_empty())
-    };
-    let fs = get("FSTYPE")?;
-    if matches!(fs.as_str(), "swap" | "crypto_LUKS" | "LVM2_member") || get("MOUNTPOINT").is_some_and(|m| m == "/" || m == "[SWAP]") {
-        return None;
-    }
-    let dev = get("NAME")?;
-    Some(Volume {
-        label: get("LABEL").unwrap_or_else(|| dev.trim_start_matches("/dev/").into()),
-        info: format!("{} {}", get("SIZE").unwrap_or_default(), fs),
-        mount: get("MOUNTPOINT").map(Into::into),
-        dev,
-    })
-}
-
-fn mount(dev: String, slot: usize, tx: Sender<Msg>, ctx: Context) {
-    std::thread::spawn(move || {
-        let o = std::process::Command::new("udisksctl").args(["mount", "-b", &dev]).output();
-        let m = match o {
-            Ok(o) if o.status.success() => {
-                let s = String::from_utf8_lossy(&o.stdout).trim().trim_end_matches('.').to_string();
-                match s.split_once(" at ") {
-                    Some((_, p)) => Msg::Go(slot, p.into()),
-                    _ => Msg::Toast(format!("{dev} est monté"), false),
-                }
-            }
-            Ok(o) => Msg::Toast(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("échec").into(), true),
-            Err(_) => Msg::Toast("udisksctl est introuvable (paquet udisks2)".into(), true),
-        };
-        let _ = tx.send(m);
-        ctx.request_repaint();
-    });
 }
 
 // --------------------------------------------------------------- recherche
@@ -1613,7 +1559,7 @@ impl App {
                 let s = |p: PathBuf| p.to_string_lossy().into_owned();
                 self.start(Kind::Modify { archive: archive.clone(), edits: vec![Edit::Rename(plan.into_iter().map(|(a, b)| (s(a), s(b))).collect())] });
             } else {
-                let (done, err) = rename::apply(plan);
+                let Some((done, err)) = self.rename_plan(plan) else { return false };
                 match err {
                     Some(e) => self.warn(format!("{e} ({} renommé(s) avant l'arrêt)", done.len())),
                     None => self.say(format!("{} renommé(s)", done.len())),
@@ -1696,13 +1642,5 @@ mod tests {
         assert_eq!(outs(&p).unwrap(), ["a_1.7z"]);
         assert_eq!(p.plan().unwrap().1, 0);
         std::fs::remove_dir_all(d).unwrap();
-    }
-
-    #[test]
-    fn lsblk() {
-        let v = parse_lsblk(r#"NAME="/dev/sda1" LABEL="MA CLE" SIZE="14,9G" FSTYPE="vfat" MOUNTPOINT="/run/media/f/MA CLE" TYPE="part""#).unwrap();
-        assert_eq!((v.label.as_str(), v.info.as_str(), v.mount), ("MA CLE", "14,9G vfat", Some("/run/media/f/MA CLE".into())));
-        assert!(parse_lsblk(r#"NAME="/dev/nvme0n1p1" LABEL="" SIZE="1G" FSTYPE="crypto_LUKS" MOUNTPOINT="" TYPE="part""#).is_none());
-        assert!(parse_lsblk(r#"NAME="/dev/sdb" LABEL="" SIZE="1G" FSTYPE="" MOUNTPOINT="" TYPE="disk""#).is_none());
     }
 }

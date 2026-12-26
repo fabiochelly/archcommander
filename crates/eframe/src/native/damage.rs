@@ -37,6 +37,109 @@ pub fn set_proxy(p: EventLoopProxy<UserEvent>) {
     *PROXY.lock() = Some(p);
 }
 
+/// Où une frappe perd du temps : jamais ce qui est tapé, seulement des durées.
+pub mod delays {
+    use std::io::Write as _;
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+    use std::sync::{LazyLock, Mutex};
+    use std::time::Instant;
+
+    static ON: AtomicBool = AtomicBool::new(false);
+    static T0: LazyLock<Instant> = LazyLock::new(Instant::now);
+    static LOG: Mutex<Option<std::fs::File>> = Mutex::new(None);
+    /// Débuts en cours, en microsecondes : touche reçue, touche transmise,
+    /// sortie lue, sortie reprise dans l'image en préparation.
+    static AT: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+    /// Pire durée de chaque étape, et nombre de touches.
+    static WORST: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+    static KEYS: AtomicU64 = AtomicU64::new(0);
+
+    /// Note désormais les retards dans ce fichier.
+    pub fn start(f: std::fs::File) {
+        LazyLock::force(&T0);
+        *LOG.lock().unwrap() = Some(f);
+        ON.store(true, Relaxed);
+    }
+
+    fn now() -> u64 {
+        T0.elapsed().as_micros() as u64 + 1
+    }
+
+    fn write(s: &str) {
+        if let Some(f) = &mut *LOG.lock().unwrap() {
+            let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+            writeln!(f, "{t} {s}").ok();
+        }
+    }
+
+    fn begin(i: usize) {
+        AT[i].compare_exchange(0, now(), Relaxed, Relaxed).ok();
+    }
+
+    fn end(from: usize, step: usize, limit: u64, what: &str) {
+        let t = AT[from].swap(0, Relaxed);
+        let d = now().saturating_sub(t);
+        // Au-delà de trois secondes, ce n'est plus la réponse à cette touche.
+        if t == 0 || d > 3_000_000 {
+            return;
+        }
+        WORST[step].fetch_max(d, Relaxed);
+        if d > limit * 1000 {
+            write(&format!("{} ms : {what}", d / 1000));
+        }
+    }
+
+    /// Touche reçue du compositeur.
+    pub fn key() {
+        if ON.load(Relaxed) {
+            begin(0);
+            if KEYS.fetch_add(1, Relaxed) % 100 == 99 {
+                let w = WORST.each_ref().map(|w| w.swap(0, Relaxed) as f32 / 1000.0);
+                write(&format!("100 touches ; au pire : attente d'une image {:.1} ms, réponse du programme {:.1} ms, affichage {:.1} ms", w[0], w[1], w[2]));
+            }
+        }
+    }
+
+    /// Une image commence : les touches reçues partent.
+    pub fn frame() {
+        if ON.load(Relaxed) {
+            end(0, 0, 30, "touche retenue avant l'image suivante (compositeur, ou fenêtre occupée)");
+        }
+    }
+
+    /// Une touche part vers le programme.
+    pub fn sent() {
+        if ON.load(Relaxed) {
+            begin(1);
+        }
+    }
+
+    /// Le programme a écrit quelque chose.
+    pub fn output() {
+        if ON.load(Relaxed) {
+            end(1, 1, 50, "programme du terminal lent à répondre");
+            begin(2);
+        }
+    }
+
+    /// L'image en préparation contient tout ce qui a été lu.
+    pub fn taken() {
+        if ON.load(Relaxed) {
+            let t = AT[2].swap(0, Relaxed);
+            if t != 0 {
+                AT[3].compare_exchange(0, t, Relaxed, Relaxed).ok();
+            }
+        }
+    }
+
+    /// Image remise au compositeur.
+    pub fn shown() {
+        if ON.load(Relaxed) {
+            end(3, 2, 30, "sortie lue mais affichée en retard");
+        }
+    }
+}
+
 /// Demande une image, si possible par le raccourci de l'application.
 pub fn wake() {
     if let Some(p) = &*PROXY.lock() {

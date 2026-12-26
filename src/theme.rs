@@ -181,6 +181,28 @@ impl Map {
         let _ = unsafe { rustix::mm::madvise(self.0, self.1, rustix::mm::Advice::Random) };
         self
     }
+    /// Sans ligatures, comme foot : elles redessinent ce qu'on vient de taper.
+    /// La table des substitutions change de nom, dans cette copie en mémoire
+    /// seulement ; le nouveau garde l'ordre alphabétique que les lecteurs exigent.
+    fn unligated(self) -> Map {
+        use rustix::mm::{mprotect, MprotectFlags};
+        let b = self.as_ref();
+        let int = |at: usize, n: usize| b.get(at..at + n).map(|v| v.iter().fold(0usize, |a, x| a << 8 | *x as usize));
+        // Un recueil de polices : la première.
+        let base = if b.starts_with(b"ttcf") { int(12, 4) } else { Some(0) };
+        let at = base.and_then(|o| Some((0..int(o + 4, 2)?).map(|i| o + 12 + 16 * i).find(|i| b.get(*i..i + 4) == Some(b"GSUB"))? + 3));
+        let Some(at) = at else { return self };
+        const PAGE: usize = 4096;
+        // SAFETY : `at` est dans le fichier ; copie privée, encore à nous seuls.
+        unsafe {
+            let page = self.0.cast::<u8>().add(at / PAGE * PAGE).cast();
+            if mprotect(page, PAGE, MprotectFlags::READ | MprotectFlags::WRITE).is_ok() {
+                self.0.cast::<u8>().add(at).write(b'X');
+                let _ = mprotect(page, PAGE, MprotectFlags::READ);
+            }
+        }
+        self
+    }
     /// Oublie les pages lues ; elles reviendront du cache disque au besoin.
     pub fn forget(&self) {
         let _ = unsafe { rustix::mm::madvise(self.0, self.1, rustix::mm::Advice::LinuxDontNeed) };
@@ -204,15 +226,18 @@ pub fn is_font(f: &std::path::Path) -> bool {
 }
 
 pub fn fonts(cfg: &Config) -> FontDefinitions {
-    let mut maps: std::collections::HashMap<PathBuf, Arc<Map>> = Default::default();
+    let mut maps: std::collections::HashMap<(PathBuf, bool), Arc<Map>> = Default::default();
     let mut d = FontDefinitions::default();
     let mut ui = None;
     let mut add = |file: Option<PathBuf>, name: &str, fams: &[(FontFamily, bool)]| {
         let Some(f) = file else { return };
+        // Le terminal et les textes à chasse fixe.
+        let mono = name.starts_with("mono");
+        let f = (f, mono);
         let b = match maps.get(&f) {
             Some(b) => b.clone(),
             None => {
-                let Some(b) = Map::open(&f).map(Arc::new) else { return };
+                let Some(b) = Map::open(&f.0).map(|b| Arc::new(if mono { b.unligated() } else { b })) else { return };
                 maps.insert(f, b.clone());
                 b
             }
@@ -454,5 +479,21 @@ mod tests {
         out.textures_delta.clear();
         assert!(none.is_empty(), "absents : {none}");
         assert!(!is_font(std::path::Path::new("/etc/passwd")));
+    }
+
+    #[test]
+    fn sans_ligatures() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(fonts(&Config::default()));
+        let _ = ctx.run_ui(Default::default(), |ui| {
+            let f = egui::FontId::monospace(20.0);
+            // Dans le mot ou tout seul, chaque signe garde le même dessin.
+            let looks = |s: &str| ui.painter().layout_no_wrap(s.into(), f.clone(), Color32::WHITE).rows[0].glyphs.iter().map(|g| g.uv_rect.size).collect::<Vec<_>>();
+            for s in ["=>", "!=", "->", "==", "fi"] {
+                let alone: Vec<_> = s.chars().flat_map(|c| looks(&c.to_string())).collect();
+                // Un pixel d'écart au plus : le décalage du signe sur la grille.
+                assert!(looks(s).iter().zip(&alone).all(|(a, b)| (*a - *b).abs().max_elem() <= 1.0), "{s} : {:?} {alone:?}", looks(s));
+            }
+        });
     }
 }

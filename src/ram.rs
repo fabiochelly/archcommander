@@ -48,7 +48,7 @@ impl G {
             G::Swap => "Swap",
             G::Gpu => "Mémoire vidéo",
             G::Kernel => "Noyau et pilotes",
-            G::Cache => "Cache disque",
+            G::Cache => "Cache récupérable",
         }
     }
 }
@@ -107,6 +107,10 @@ pub struct Snap {
     pub installed: u64,
     pub total: u64,
     pub free: u64,
+    /// Rendu par le noyau sans rien fermer.
+    pub spare: u64,
+    /// Libre et récupérable. Plus que `MemAvailable`, qui retire une marge de
+    /// prudence : elle n'est pas utilisée pour autant.
     pub avail: u64,
     pub kernel: u64,
     pub swap: (u64, u64),
@@ -610,6 +614,13 @@ pub fn size(n: u64) -> String {
     if n >= 1 << 30 { format!("{:.1} Go", n as f64 / (1u64 << 30) as f64).replace('.', ",") } else { crate::util::human(n) }
 }
 
+/// Ce que les programmes peuvent prendre. Le noyau oublie d'y mettre la mémoire
+/// que le pilote vidéo garde en réserve, alors qu'il la reprend au besoin.
+fn avail(t: &Table) -> u64 {
+    let m = |k: &str| t.get(k).copied().unwrap_or(0);
+    m("MemAvailable") + m("GPUReclaim")
+}
+
 fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, files: &Files) -> Snap {
     let me = rustix::process::getuid().as_raw();
     let mut seen = FxHashSet::default();
@@ -736,7 +747,7 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
     let line = |k: &str, sub: &str, ram| Item { key: k.into(), name: k.into(), sub: sub.into(), ram, ..Default::default() };
     let (busy, spare) = (m("GPUActive").saturating_sub(vid), m("GPUReclaim"));
     if gpu {
-        out.push(Group { id: G::Gpu, ram: busy + spare, sub: "Hors de celle déjà comptée dans chaque programme".into(), items: vec![line("Partagée", "images des fenêtres, écran", busy), line("Réserve du pilote", "rendue avec le cache disque", spare)], act: None });
+        out.push(Group { id: G::Gpu, ram: busy, sub: "Hors de celle déjà comptée dans chaque programme".into(), items: vec![line("Partagée", "images des fenêtres, écran", busy)], act: None });
     }
 
     let mut items = vec![
@@ -744,15 +755,19 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
         line("Tables de pages", "adresses de chaque programme", m("PageTables") + m("SecPageTables")),
         line("Piles et données par cœur", "", m("KernelStack") + m("Percpu")),
     ];
-    let cache = m("Cached").saturating_sub(m("Shmem")) + m("Buffers") + m("SwapCached") + m("KReclaimable").max(m("SReclaimable"));
+    let cache = m("Cached").saturating_sub(m("Shmem")) + m("Buffers") + m("SwapCached") + m("KReclaimable").max(m("SReclaimable")) + spare;
     let known = out.iter().map(|g| g.ram).sum::<u64>() + items.iter().map(|i| i.ram).sum::<u64>() + cache;
     let rest = (m("MemTotal") - m("MemFree")).saturating_sub(known);
     items.push(line("Pilotes et tampons", "Wi-Fi, caméra… : le noyau n'en donne pas le détail", rest));
     let kernel = items.iter().map(|i| i.ram).sum();
     out.push(Group { id: G::Kernel, ram: kernel, sub: "Indispensable, géré par Linux".into(), items, act: None });
 
-    let items = vec![line("Fichiers lus récemment", "", cache - m("KReclaimable").max(m("SReclaimable"))), line("Noms et dossiers", "", m("KReclaimable").max(m("SReclaimable")))];
-    out.push(Group { id: G::Cache, ram: cache, sub: "Accélère le disque ; rendu tout seul dès qu'un programme en a besoin".into(), items, act: Some(Act::Cache) });
+    let names = m("KReclaimable").max(m("SReclaimable"));
+    let mut items = vec![line("Fichiers lus récemment", "", cache - names - spare), line("Noms et dossiers", "", names)];
+    if gpu {
+        items.push(line("Réserve du pilote vidéo", "libérée par les programmes, gardée pour resservir", spare));
+    }
+    out.push(Group { id: G::Cache, ram: cache, sub: "Accélère le disque et la vidéo ; rendu tout seul dès qu'un programme en a besoin".into(), items, act: Some(Act::Cache) });
 
     for g in &mut out {
         // Les détails du noyau et du cache gardent leur ordre.
@@ -768,7 +783,7 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
         }
     }
     let total = m("MemTotal");
-    Snap { installed: installed(total), total, free: m("MemFree"), avail: m("MemAvailable"), kernel, swap: (sused, stotal), groups: out }
+    Snap { installed: installed(total), total, free: m("MemFree"), spare: cache, avail: m("MemFree") + cache, kernel, swap: (sused, stotal), groups: out }
 }
 
 /// La mesure en continu. S'arrête quand on la lâche.
@@ -888,7 +903,7 @@ fn run(act: &Act, name: &str, mut password: String) -> Outcome {
     let after = meminfo();
     let d = |k: &str| after.get(k).copied().unwrap_or(0).saturating_sub(before.get(k).copied().unwrap_or(0));
     // Vider le cache ne rend rien de plus disponible : on dit ce qui est libre.
-    let won = if *act == Act::Cache { d("MemFree") } else { d("MemAvailable") };
+    let won = if *act == Act::Cache { d("MemFree") } else { avail(&after).saturating_sub(avail(&before)) };
     let what = match act {
         Act::Close(..) => "fermé",
         Act::Bar | Act::Unit(..) => "relancé",
@@ -984,7 +999,7 @@ fn sweep(v: &[PathBuf], old: bool) -> Result<(), String> {
             bad.push(format!("{} vient de servir", p.display()));
             continue;
         }
-        if let Err(e) = if m.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) } {
+        if let Err(e) = if m.is_dir() { crate::ops::no_mounts(std::slice::from_ref(p)).and_then(|()| fs::remove_dir_all(p)) } else { fs::remove_file(p) } {
             bad.push(format!("{} : {}", p.display(), crate::ops::explain(&e)));
         }
     }
@@ -1006,6 +1021,8 @@ mod tests {
     #[test]
     fn lectures() {
         assert_eq!(table("A:   12 kB\nB: 3\n")["A"], 12 << 10);
+        assert_eq!(avail(&table("MemAvailable: 5 kB\nGPUActive: 9 kB\nGPUReclaim: 2 kB\n")), 7 << 10);
+        assert_eq!(avail(&table("MemAvailable: 5 kB\n")), 5 << 10);
         let s = "12 (a (b) c) S 7 1 1 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 99 5";
         assert_eq!(stat(s), Some(("a (b) c", 7, 99)));
         assert_eq!(stat("2 (kthreadd) S 0 0 0 0 -1 2129984 0 0 0 0 0 0 0 0 20 0 1 0 1 5"), None);
@@ -1114,5 +1131,8 @@ mod tests {
         let sum = s.free + s.groups.iter().map(|g| g.ram).sum::<u64>();
         println!("somme {} écart {}", size(sum), sum as i64 - s.total as i64);
         assert!(sum.abs_diff(s.total) < s.total / 20);
+        let real = s.groups.iter().filter(|g| g.id != G::Cache).map(|g| g.ram).sum::<u64>();
+        println!("réellement utilisée {} récupérable {}", size(s.total - s.avail), size(s.spare));
+        assert!(real.abs_diff(s.total - s.avail) < s.total / 20);
     }
 }

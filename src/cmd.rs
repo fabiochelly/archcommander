@@ -29,6 +29,8 @@ cmds! {
     Rename "Renommer" "F2 · r",
     MultiRename "Renommage multiple…" "Ctrl+M",
     UndoRename "Annuler le dernier renommage" "",
+    RotateLeft "Faire pivoter à gauche" "",
+    RotateRight "Faire pivoter à droite" "",
     Pack "Compresser…" "Alt+F5 · C",
     UnpackHere "Extraire ici, dans un dossier" "E",
     Unpack "Extraire vers l'autre panneau…" "Alt+F9 · u",
@@ -65,7 +67,9 @@ cmds! {
     Shell "Commande dans un terminal…" ":",
     ShellBg "Commande en arrière-plan…" ";",
     Sync "Synchroniser (rsync)…" "R",
-    Volumes "Volumes et montages…" "Alt+F1 · M",
+    Volumes "Ordinateur : disques et montages" "Alt+F1 · M",
+    Network "Réseau : partages et appareils…" "Ctrl+Maj+N",
+    AdminOff "Rendre les droits administrateur" "",
     Memory "Mémoire du système…" "Ctrl+Maj+M",
     Jobs "Tâches en cours" "W",
     Settings "Réglages…" "Ctrl+,",
@@ -101,7 +105,7 @@ cmds! {
     GoTrash "Corbeille" "T",
     EmptyTrash "Vider la corbeille…" "",
     Restore "Restaurer à sa place d'origine" "",
-    Eject "Éjecter le volume" "",
+    Eject "Éjecter le volume ou quitter le partage" "",
     UnpackAll "Extraire toute l'archive à côté" "",
     FollowLink "Suivre le lien" "Alt+L",
     Zoxide "Saut zoxide…" "z",
@@ -117,54 +121,123 @@ cmds! {
 }
 
 use Cmd::*;
-/// `None` = séparateur.
+/// Un sujet par menu, dix commandes au plus. `None` = séparateur.
 pub const MENUS: &[(&str, &[Option<Cmd>])] = &[
     (
         "Fichier",
         &[
             Some(Open), Some(OpenWith), Some(View), Some(Edit), Some(EditTerm), None,
-            Some(Copy), Some(Move), Some(Duplicate), Some(Link), None,
-            Some(Mkdir), Some(Create), Some(Rename), Some(MultiRename), Some(UndoRename), None,
-            Some(Trash), Some(Delete), Some(Restore), Some(EmptyTrash), None,
-            Some(Pack), Some(UnpackHere), Some(Unpack), Some(Props), None, Some(Quit),
+            Some(Mkdir), Some(Create), None,
+            Some(Props), None,
+            Some(Quit),
         ],
     ),
     (
-        "Sélection",
+        "Organiser",
         &[
-            Some(SelectAll), Some(SelectNone), Some(Invert), Some(SelectMask), Some(UnselectMask), Some(SelectExt), Some(CompareDirs), None,
+            Some(Copy), Some(Move), Some(Duplicate), Some(Link), None,
+            Some(Rename), Some(MultiRename), Some(UndoRename), None,
+            Some(RotateLeft), Some(RotateRight),
+        ],
+    ),
+    (
+        "Presse-papiers",
+        &[
             Some(ClipCopy), Some(ClipCut), Some(ClipPaste), Some(ClipPasteForce), None,
             Some(CopyPath), Some(CopyDir), Some(CopyName), Some(CopyStem),
         ],
     ),
     (
-        "Commandes",
+        "Corbeille",
         &[
-            Some(Find), Some(FindName), Some(FindText), Some(Seek), Some(Filter), None,
-            Some(Compare), Some(CompareHead), Some(Sync), None,
-            Some(Terminal), Some(RenameTab), Some(TerminalWindow), Some(Shell), Some(ShellBg), None,
-            Some(Volumes), Some(Eject), Some(Memory), Some(Jobs), None, Some(Settings), Some(EditConfig),
+            Some(Trash), Some(Delete), None,
+            Some(GoTrash), Some(Restore), Some(EmptyTrash),
         ],
     ),
     (
-        "Affichage",
+        "Archives",
         &[
-            Some(Quick), Some(Hidden), Some(Bars), Some(Refresh), None,
-            Some(SortName), Some(SortExt), Some(SortKind), Some(SortSize), Some(SortCount), Some(SortDate), Some(SortBtime), None,
-            Some(NewTab), Some(CloseTab), Some(NextTab), Some(PrevTab), None,
-            Some(Swap), Some(SameDir), Some(OpenOther), Some(EvenSplit),
+            Some(Pack), None,
+            Some(UnpackHere), Some(Unpack), Some(UnpackAll),
+        ],
+    ),
+    (
+        "Sélection",
+        &[
+            Some(SelectAll), Some(SelectNone), Some(Invert), None,
+            Some(SelectMask), Some(UnselectMask), Some(SelectExt),
+        ],
+    ),
+    (
+        "Rechercher, comparer",
+        &[
+            Some(Find), Some(FindName), Some(FindText), None,
+            Some(Seek), Some(Filter), None,
+            Some(Compare), Some(CompareDirs), Some(CompareHead), Some(Sync),
         ],
     ),
     (
         "Aller",
         &[
             Some(Up), Some(Enter), Some(Back), Some(Forward), None,
-            Some(GoPath), Some(GoHome), Some(GoRoot), Some(GoTrash), Some(FollowLink), Some(Zoxide), None,
-            Some(Bookmarks), Some(BookmarkHere), Some(BookmarkAdd), Some(BookmarkEdit),
+            Some(GoPath), Some(GoHome), Some(GoRoot), Some(FollowLink), Some(Zoxide),
         ],
     ),
-    ("Aide", &[Some(Palette), Some(Help), Some(About)]),
+    (
+        "Favoris",
+        &[
+            Some(Bookmarks), None,
+            Some(BookmarkHere), Some(BookmarkAdd), None,
+            Some(BookmarkDel), Some(BookmarkEdit),
+        ],
+    ),
+    (
+        "Onglets et panneaux",
+        &[
+            Some(NewTab), Some(CloseTab), Some(NextTab), Some(PrevTab), None,
+            Some(Swap), Some(SameDir), Some(OpenOther), Some(EvenSplit),
+        ],
+    ),
+    (
+        "Affichage",
+        &[
+            Some(Quick), Some(Hidden), Some(Bars), None,
+            Some(Refresh),
+        ],
+    ),
+    (
+        "Tri",
+        &[
+            Some(SortName), Some(SortExt), Some(SortKind), None,
+            Some(SortSize), Some(SortCount), None,
+            Some(SortDate), Some(SortBtime),
+        ],
+    ),
+    (
+        "Terminal",
+        &[
+            Some(Terminal), Some(RenameTab), Some(TerminalWindow), None,
+            Some(Shell), Some(ShellBg),
+        ],
+    ),
+    (
+        "Outils",
+        &[
+            Some(Network), Some(Volumes), Some(Eject), None,
+            Some(Memory), Some(Jobs), Some(AdminOff), None,
+            Some(Settings), Some(EditConfig),
+        ],
+    ),
+    (
+        "Aide",
+        &[
+            Some(Palette), Some(Help), Some(About),
+        ],
+    ),
 ];
+
+/// Menus précédés d'un trait : fichiers, puis choisir, se déplacer, le reste.
+pub const SPLITS: &[&str] = &["Sélection", "Aller", "Terminal"];
 
 pub const CONTEXT: &[Option<Cmd>] = &[
     Some(Open), Some(OpenWith), Some(View), Some(Edit), None,
@@ -172,6 +245,18 @@ pub const CONTEXT: &[Option<Cmd>] = &[
     Some(Rename), Some(Pack), Some(UnpackHere), Some(CopyPath), None,
     Some(Terminal), Some(Props), None, Some(Trash),
 ];
+
+/// Clic droit sur un JPEG ou un PNG.
+pub const CONTEXT_IMAGE: &[Option<Cmd>] = &[
+    Some(Open), Some(OpenWith), Some(View), Some(Edit), None,
+    Some(RotateLeft), Some(RotateRight), None,
+    Some(Copy), Some(Move), Some(ClipCopy), Some(ClipCut), Some(ClipPaste), None,
+    Some(Rename), Some(Pack), Some(CopyPath), None,
+    Some(Terminal), Some(Props), None, Some(Trash),
+];
+
+/// Clic droit dans « Ordinateur ».
+pub const CONTEXT_PLACES: &[Option<Cmd>] = &[Some(Open), Some(Eject), None, Some(Network), Some(Refresh)];
 
 impl Cmd {
     /// Icône Codicon (celles de VS Code), prise dans une police Nerd.
@@ -192,6 +277,8 @@ impl Cmd {
             Rename | RenameTab => '\u{ea93}',
             MultiRename => '\u{eb3c}',
             UndoRename | Restore => '\u{eae2}',
+            RotateLeft => '\u{f0e2}',
+            RotateRight => '\u{f01e}',
             Pack => '\u{eaef}',
             Unpack | UnpackHere | UnpackAll => '\u{ea98}',
             Link | FollowLink => '\u{eb15}',
@@ -213,6 +300,8 @@ impl Cmd {
             Shell | ShellBg => '\u{ea86}',
             Sync => '\u{ea77}',
             Volumes | Eject => '\u{eace}',
+            Network => '\u{ebaa}',
+            AdminOff => '\u{ea75}',
             Memory => '\u{f035b}',
             Jobs => '\u{eb31}',
             SortSize | Bars => '\u{eb03}',
@@ -243,5 +332,22 @@ impl Cmd {
             Palette => '\u{ea6d}',
             Help => '\u{ea65}',
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Chaque commande est dans un menu et un seul, et aucun menu n'est trop long.
+    #[test]
+    fn menus() {
+        for c in Cmd::ALL {
+            assert_eq!(MENUS.iter().flat_map(|m| m.1).filter(|x| **x == Some(*c)).count(), 1, "{c:?}");
+        }
+        for (n, v) in MENUS {
+            assert!(v.iter().flatten().count() <= 10, "{n}");
+        }
+        assert!(SPLITS.iter().all(|s| MENUS.iter().any(|m| m.0 == *s)));
     }
 }

@@ -25,8 +25,7 @@ const UPLOAD: usize = 900_000;
 
 enum Source {
     Pdf(PathBuf),
-    /// Dans son format d'origine, sur 8 bits : une photo n'a pas de transparence.
-    Image(image::DynamicImage),
+    Image(crate::photo::Photo),
 }
 
 /// Rendu voulu : page, largeur en pixels de la page entière, partie (x, y, l, h).
@@ -57,6 +56,27 @@ struct Page {
     detail: Option<Piece>,
     coming: Vec<Piece>,
     failed: bool,
+}
+
+impl Page {
+    /// L'image passe par bandes à la carte graphique, puis prend sa place.
+    fn upload(&mut self, budget: &mut isize, ctx: &egui::Context) {
+        for s in self.coming.iter_mut().flat_map(|c| &mut c.strips) {
+            if *budget > 0 && s.texture.is_none() {
+                let img = s.image.take().unwrap_or_default();
+                *budget -= (img.width() * img.height()) as isize;
+                s.texture = Some(ctx.load_texture("page", img, egui::TextureOptions::LINEAR));
+            }
+        }
+        if *budget <= 0 {
+            ctx.request_repaint();
+        }
+        while let Some(n) = self.coming.iter().position(Piece::ready) {
+            let p = self.coming.remove(n);
+            let place = if p.key.2.is_some() { &mut self.detail } else { &mut self.whole };
+            *place = Some(p);
+        }
+    }
 }
 
 #[derive(Default)]
@@ -118,14 +138,8 @@ pub fn pdf(path: &Path, ctx: &egui::Context) -> Result<Sheet, String> {
     Ok(Sheet::new(Source::Pdf(path.into()), sizes, ctx))
 }
 
-pub fn image(i: image::DynamicImage, ctx: &egui::Context) -> Sheet {
-    use image::DynamicImage::*;
-    let i = match i {
-        ImageLuma8(_) | ImageRgb8(_) | ImageRgba8(_) => i,
-        _ if i.color().has_alpha() => i.into_rgba8().into(),
-        _ => i.into_rgb8().into(),
-    };
-    let size = vec2(i.width() as f32, i.height() as f32);
+pub fn image(i: crate::photo::Photo, ctx: &egui::Context) -> Sheet {
+    let size = vec2(i.size[0] as f32, i.size[1] as f32);
     Sheet::new(Source::Image(i), vec![size], ctx)
 }
 
@@ -166,21 +180,6 @@ fn ppm(b: &[u8]) -> Option<ColorImage> {
     (b.starts_with(b"P6") && n[2] == 255 && !px.is_empty()).then(|| ColorImage::new([n[0], n[1]], px.as_chunks::<3>().0.iter().map(|c| Color32::from_rgb(c[0], c[1], c[2])).collect()))
 }
 
-/// Image entière ramenée à `size`, ou une partie telle quelle.
-fn picture<P: image::Pixel<Subpixel = u8> + 'static>(i: &image::ImageBuffer<P, Vec<u8>>, part: Option<[u32; 4]>, [w, h]: [u32; 2]) -> ColorImage {
-    use image::GenericImageView;
-    let ink = |p: P| {
-        let [r, g, b, a] = p.to_rgba().0;
-        Color32::from_rgba_unmultiplied(r, g, b, a)
-    };
-    if part.is_none() && w < i.width() {
-        let r = image::imageops::thumbnail(i, w, h);
-        return ColorImage::new([w as usize, h as usize], r.pixels().map(|p| ink(*p)).collect());
-    }
-    let [x, y, w, h] = part.unwrap_or([0, 0, i.width(), i.height()]);
-    ColorImage::new([w as usize, h as usize], i.view(x, y, w, h).pixels().map(|p| ink(p.2)).collect())
-}
-
 impl Shared {
     fn pixels(&self, (page, width, _): Key) -> [u32; 2] {
         let s = self.sizes[page];
@@ -214,15 +213,7 @@ impl Shared {
                 let _ = ch.map(|mut c| c.wait());
                 ppm(&b)
             }
-            Source::Image(i) => {
-                use image::DynamicImage::*;
-                match i {
-                    ImageLuma8(i) => Some(picture(i, key.2, [w, h])),
-                    ImageRgb8(i) => Some(picture(i, key.2, [w, h])),
-                    ImageRgba8(i) => Some(picture(i, key.2, [w, h])),
-                    _ => None,
-                }
-            }
+            Source::Image(i) => i.render([w, h], key.2, &|| self.queue.lock().unwrap().closed),
         }
     }
 
@@ -373,6 +364,67 @@ impl Sheet {
         self.off.y = self.top(i, self.shown.0) - GAP;
     }
 
+    /// Ce que les ouvriers ont fini.
+    fn arrivals(&mut self) {
+        let done = std::mem::take(&mut self.shared.queue.lock().unwrap().done);
+        for (k, p) in done {
+            let page = self.pages.entry(k.0).or_default();
+            match p {
+                Some(p) => {
+                    page.coming.retain(|c| c.key.2.is_some() != k.2.is_some());
+                    page.coming.push(p);
+                }
+                None => page.failed = true,
+            }
+        }
+    }
+
+    /// Où tombe la page `i`, au pixel près.
+    fn place(&self, i: usize, area: Rect, z: f32, ppp: f32) -> Rect {
+        let (s, content) = (self.shared.sizes[i], self.content(z));
+        let snap = |v: f32| (v * ppp).round() / ppp;
+        let origin = area.min + vec2(((area.width() - content.x) / 2.0).max(0.0), if self.is_image() { ((area.height() - content.y) / 2.0).max(0.0) } else { 0.0 }) - self.off;
+        let min = origin + vec2(MARGIN + (self.widest - s.x) * z / 2.0, self.top(i, z));
+        Rect::from_min_max(pos2(snap(min.x), snap(min.y)), pos2(snap(min.x + s.x * z), snap(min.y + s.y * z)))
+    }
+
+    /// Largeur utile, en pixels de l'écran, sans dépasser ceux de l'image ; puis
+    /// celle du rendu de la page entière.
+    fn width(&self, i: usize, r: Rect, ppp: f32) -> (f32, u32) {
+        let mut w = (r.width() * ppp).round().max(1.0);
+        if let Source::Image(im) = &self.shared.source {
+            w = w.min(im.size[0] as f32);
+        }
+        let s = self.shared.sizes[i];
+        (w, w.min((WHOLE * s.x / s.y).sqrt()).max(1.0) as u32)
+    }
+
+    /// Prépare la première page sans la montrer. Vrai : elle peut s'afficher
+    /// d'un coup dans `area`.
+    pub fn prepare(&mut self, area: Rect, ctx: &egui::Context) -> bool {
+        let ppp = ctx.pixels_per_point();
+        self.arrivals();
+        let z = self.fitted(area.size(), ppp);
+        let (_, whole) = self.width(0, self.place(0, area, z, ppp), ppp);
+        let page = self.pages.entry(0).or_default();
+        page.upload(&mut (UPLOAD as isize), ctx);
+        if page.failed || page.whole.is_some() {
+            return true;
+        }
+        let key = (0, whole, None);
+        let mut q = self.shared.queue.lock().unwrap();
+        if page.coming.is_empty() && q.running.is_empty() && q.done.is_empty() && q.wish != [key] {
+            q.wish = vec![key];
+            self.shared.bell.notify_all();
+        }
+        false
+    }
+
+    /// Octets de l'image décodée.
+    pub fn weight(&self) -> usize {
+        if let Source::Image(i) = &self.shared.source { i.weight() } else { 0 }
+    }
+
     /// Affiche et rend l'état pour le pied de page.
     pub fn ui(&mut self, ui: &mut Ui, area: Rect, th: &Theme, size: f32) -> String {
         let ctx = ui.ctx().clone();
@@ -416,21 +468,8 @@ impl Sheet {
         self.off = held;
         bars(ui, area, content, &mut self.off, th);
 
-        // Arrivées : l'image passe par bandes à la carte graphique.
-        let done = std::mem::take(&mut self.shared.queue.lock().unwrap().done);
-        for (k, p) in done {
-            let page = self.pages.entry(k.0).or_default();
-            match p {
-                Some(p) => {
-                    page.coming.retain(|c| c.key.2.is_some() != k.2.is_some());
-                    page.coming.push(p);
-                }
-                None => page.failed = true,
-            }
-        }
-
+        self.arrivals();
         let snap = |v: f32| (v * ppp).round() / ppp;
-        let origin = area.min + vec2(((area.width() - content.x) / 2.0).max(0.0), if self.is_image() { ((area.height() - content.y) / 2.0).max(0.0) } else { 0.0 }) - self.off;
         let first = self.page_at(self.off.y, z);
         let mut last = first;
         while last + 1 < self.tops.len() && self.top(last + 1, z) < self.off.y + area.height() {
@@ -445,37 +484,11 @@ impl Sheet {
         // Les voisines d'avance, après celles à l'écran.
         let near = (first..=last).chain((last + 1..self.tops.len()).take(2)).chain((0..first).rev().take(1));
         for i in near {
-            let s = self.shared.sizes[i];
-            let min = origin + vec2(MARGIN + (self.widest - s.x) * z / 2.0, self.top(i, z));
-            let r = Rect::from_min_max(pos2(snap(min.x), snap(min.y)), pos2(snap(min.x + s.x * z), snap(min.y + s.y * z)));
+            let r = self.place(i, area, z, ppp);
             let on = r.intersects(area);
+            let (w, whole) = self.width(i, r, ppp);
             let page = self.pages.entry(i).or_default();
-
-            for c in &mut page.coming {
-                for s in &mut c.strips {
-                    if budget > 0 && s.texture.is_none() {
-                        let img = s.image.take().unwrap_or_default();
-                        budget -= (img.width() * img.height()) as isize;
-                        s.texture = Some(ctx.load_texture("page", img, egui::TextureOptions::LINEAR));
-                    }
-                }
-            }
-            if budget <= 0 {
-                ctx.request_repaint();
-            }
-            while let Some(n) = page.coming.iter().position(Piece::ready) {
-                let p = page.coming.remove(n);
-                let place = if p.key.2.is_some() { &mut page.detail } else { &mut page.whole };
-                *place = Some(p);
-            }
-
-            // Largeur utile, en pixels de l'écran, sans dépasser ceux de l'image.
-            let mut w = (r.width() * ppp).round().max(1.0);
-            if let Source::Image(im) = &self.shared.source {
-                w = w.min(im.width() as f32);
-            }
-            let ratio = s.y / s.x;
-            let whole = w.min((WHOLE / ratio).sqrt()).max(1.0) as u32;
+            page.upload(&mut budget, &ctx);
             let mut ask = |k: Key, page: &Page| {
                 if !page.failed && !page.coming.iter().any(|c| c.key == k) {
                     wish.push(k);
@@ -555,7 +568,7 @@ impl Sheet {
 }
 
 /// Barres de défilement, seulement là où le contenu dépasse.
-fn bars(ui: &Ui, area: Rect, content: Vec2, off: &mut Vec2, th: &Theme) {
+pub fn bars(ui: &Ui, area: Rect, content: Vec2, off: &mut Vec2, th: &Theme) {
     const W: f32 = 12.0;
     for v in [true, false] {
         let (view, all, o) = if v { (area.height(), content.y, &mut off.y) } else { (area.width(), content.x, &mut off.x) };
@@ -611,18 +624,6 @@ mod tests {
         let i = ppm(b"P6\n2 1\n255\n\x01\x02\x03\x0a\x0b\x0c").unwrap();
         assert_eq!((i.resolution(), i.pixels()[1]), ([2, 1], Color32::from_rgb(10, 11, 12)));
         assert!(ppm(b"P6\n2 2\n255\n\x01").is_none() && ppm(b"").is_none());
-    }
-
-    /// Garder le format d'origine ne change aucun pixel.
-    #[test]
-    fn formats_d_image() {
-        let rgb = image::RgbImage::from_fn(90, 60, |x, y| image::Rgb([x as u8 * 2, y as u8 * 3, (x * y) as u8]));
-        let rgba = image::DynamicImage::from(rgb.clone()).into_rgba8();
-        for (part, size) in [(None, [90, 60]), (None, [31, 20]), (Some([10, 5, 40, 30]), [900, 600])] {
-            let (a, b) = (picture(&rgb, part, size), picture(&rgba, part, size));
-            assert!(a.resolution() == b.resolution() && a.pixels() == b.pixels(), "{part:?}");
-        }
-        assert_eq!(picture(&rgb, Some([10, 5, 40, 30]), [900, 600]).pixels()[41], Color32::from_rgb(22, 18, 66));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! L'application : navigation, clavier, tâches, et assemblage de l'écran.
 
 use crate::archive::{is_archive, stem, Archive};
-use crate::cmd::{Cmd, MENUS};
+use crate::cmd::{Cmd, MENUS, SPLITS};
 use crate::config::{Bookmark, Config, Doc, SideState, State, TabState};
 use crate::dialogs::{Dialog, FindUi, Mode, Prompt, PromptKind};
 use crate::index::{path_key, Index};
@@ -29,9 +29,9 @@ pub enum NavKind {
 }
 
 pub struct Nav {
-    dir: PathBuf,
-    want: Option<String>,
-    kind: NavKind,
+    pub dir: PathBuf,
+    pub want: Option<String>,
+    pub kind: NavKind,
 }
 
 fn home_trash() -> PathBuf {
@@ -73,6 +73,7 @@ pub struct Loaded {
     cjk: bool,
     space: Option<(u64, u64)>,
     remote: bool,
+    admin: bool,
     took: Duration,
 }
 
@@ -81,6 +82,7 @@ pub enum Then {
     View,
     Open,
     Edit,
+    EditTerm,
     Browse,
 }
 
@@ -88,12 +90,15 @@ pub enum Then {
 /// réintégrer.
 pub struct Tracked {
     pub archive: PathBuf,
-    pub member: String,
+    /// `None` : `archive` est le fichier protégé lui-même.
+    pub member: Option<String>,
     pub file: PathBuf,
-    seen: Option<std::time::SystemTime>,
+    pub seen: Option<std::time::SystemTime>,
+    /// Ce qu'en garde le disque (voir `opened`).
+    pub note: Option<PathBuf>,
 }
 
-fn changed_at(p: &Path) -> Option<std::time::SystemTime> {
+pub fn changed_at(p: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
@@ -113,8 +118,15 @@ pub enum Msg {
     Settings,
     Toast(String, bool),
     Go(usize, PathBuf),
-    Volumes(Vec<crate::dialogs::Volume>),
-    Paste { src: Vec<PathBuf>, slot: usize, dir: PathBuf, clobber: bool },
+    Places(Vec<crate::places::Place>),
+    /// Images tournées, et ce qui a échoué.
+    Rotated(Vec<PathBuf>, Vec<String>),
+    /// Réponse des droits administrateur, et ce qu'on voulait en faire.
+    Admin(crate::admin_ui::Want, Result<(), String>),
+    Did(crate::admin_ui::Did),
+    /// Partage réseau ouvert, ou non.
+    Net(Box<crate::net_ui::Opened>),
+    Paste { src: Option<Vec<PathBuf>>, slot: usize, dir: PathBuf, clobber: bool },
     /// Archive rangée dans une autre, sommaire lu.
     Nested { slot: usize, dir: PathBuf, outer: Box<Archive>, res: Result<Archive, String> },
 }
@@ -238,11 +250,15 @@ impl Drop for Peek {
 const PEEK_MAX: u64 = 200 << 20;
 
 /// Extrait un seul fichier dans un dossier temporaire neuf : (dossier, fichier).
-fn pull(file: &Path, member: &str, stop: &AtomicBool) -> Option<(PathBuf, PathBuf)> {
+/// `keep` : gardé sur le disque, car on pourra le modifier ; sinon en mémoire.
+fn pull(file: &Path, member: &str, keep: bool, stop: &AtomicBool) -> Option<(PathBuf, PathBuf)> {
+    use std::os::unix::fs::DirBuilderExt;
     static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    let base = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
-    let tmp = base.join(format!("archcommander-{}-{}", std::process::id(), N.fetch_add(1, Relaxed)));
-    let _ = std::fs::create_dir_all(&tmp);
+    let base = if keep { crate::opened::dir() } else { std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir) };
+    // L'heure : un numéro de processus peut resservir à côté d'un fichier gardé.
+    let now = std::time::SystemTime::UNIX_EPOCH.elapsed().map_or(0, |t| t.as_millis());
+    let tmp = base.join(format!("archcommander-{}-{}-{now}", std::process::id(), N.fetch_add(1, Relaxed)));
+    let _ = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&tmp);
     let run = || {
         let null = std::process::Stdio::null;
         let mut c = crate::archive::extraction(file, &[member.to_string()], &tmp).ok()?.stdin(null()).stdout(null()).stderr(null()).spawn().ok()?;
@@ -295,18 +311,24 @@ pub struct App {
     diff: Option<Box<crate::diff::Diff>>,
     quick: bool,
     quick_view: Option<Viewer>,
+    /// Suite de l'aperçu ou de la visionneuse.
+    pub reel: crate::viewer::Reel,
+    /// Dernier coup d'œil aux disques, quand « Ordinateur » est affiché.
+    pub places_at: Instant,
     peek: Option<Peek>,
     pub chord: Option<Chord>,
     /// Favoris : ligne en surbrillance, et ouverts dans cette image même.
     fav: (Option<usize>, bool),
-    toast: Option<(String, Instant, bool)>,
+    pub toast: Option<(String, Instant, bool)>,
     pub jobs: Vec<Arc<Job>>,
     pub clip: Option<(Vec<PathBuf>, bool)>,
     /// Éléments coupés, par dossier : consulté à chaque ligne dessinée.
     cut: rustc_hash::FxHashMap<PathBuf, rustc_hash::FxHashSet<std::ffi::OsString>>,
     /// Mot de passe en cours de saisie, effacé dès qu'il est remis.
     secret: String,
-    tracked: Vec<Tracked>,
+    pub tracked: Vec<Tracked>,
+    /// Réintégrations en cours : la tâche, la note, et la version réintégrée.
+    putting: Vec<(Arc<Job>, PathBuf, Option<std::time::SystemTime>)>,
     last_track: Instant,
     pub undo: Vec<(PathBuf, PathBuf)>,
     press: Option<Press>,
@@ -345,6 +367,9 @@ pub struct App {
     /// Dernier Échap resté sans effet : un second, aussitôt, quitte.
     esc: Option<Instant>,
     esc_held: Option<Instant>,
+    /// Touche enfoncée et sa dernière répétition ; `fresh` : elle vient de l'être.
+    held: Option<(Key, Instant)>,
+    fresh: bool,
     /// Sous-menu ouvert dans le menu principal.
     menu_sub: Option<usize>,
     logo: Option<egui::TextureHandle>,
@@ -459,6 +484,8 @@ impl App {
             diff: None,
             quick: false,
             quick_view: None,
+            reel: Default::default(),
+            places_at: t0,
             peek: None,
             chord: None,
             fav: (None, false),
@@ -467,7 +494,8 @@ impl App {
             clip: None,
             cut: Default::default(),
             secret: String::new(),
-            tracked: vec![],
+            tracked: if probe { vec![] } else { crate::opened::resume(&crate::opened::dir()) },
+            putting: vec![],
             last_track: t0,
             undo: vec![],
             press: None,
@@ -497,6 +525,8 @@ impl App {
             side: PLANK,
             esc: None,
             esc_held: None,
+            held: None,
+            fresh: false,
             menu_sub: None,
             logo: None,
             ctx,
@@ -544,10 +574,17 @@ impl App {
     }
 
     // ------------------------------------------------------- navigation
-    fn load(&mut self, slot: usize, nav: Nav) {
+    pub fn load(&mut self, slot: usize, nav: Nav) {
         // Un terminal ne devient pas un dossier : un onglet s'ouvre à côté.
         if nav.kind != NavKind::Reload && self.panels[slot].tab().term().is_some() {
             return self.new_tab_at(slot, nav.dir, nav.want);
+        }
+        // Partage pas encore ouvert (favori, retour, adresse tapée) : se connecter d'abord.
+        if nav.kind != NavKind::Reload
+            && let Some((s, rest)) = crate::net::split(&nav.dir)
+            && s.mounted().is_none()
+        {
+            return self.join(slot, s, rest, None, false);
         }
         let l = self.ask(slot, nav, false);
         self.await_listings([l, None]);
@@ -571,6 +608,10 @@ impl App {
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         let list = match &self.panels[slot].tab().src {
             Source::Term(_) => return None,
+            Source::Places(_) if nav.kind == NavKind::Reload => {
+                self.reload_places();
+                return None;
+            }
             Source::List(_, l) if nav.kind == NavKind::Reload => Some(l.clone()),
             Source::Archive(a) if nav.kind == NavKind::Reload => {
                 // Modifiée (par nous ou par un autre) : relire le sommaire.
@@ -588,7 +629,7 @@ impl App {
         let t = self.panels[slot].tab();
         let mut order = t.order(self.st.hidden);
         if nav.kind != NavKind::Reload {
-            (order.filter, order.up) = (String::new(), nav.dir.parent().is_some());
+            order.filter = String::new();
             self.going[slot] = Some(nav.dir.clone());
         }
         let ix = self.ix.clone();
@@ -602,13 +643,23 @@ impl App {
                 Some(l) => Ok(listing::read_list(&nav.dir, l)),
                 None => listing::read(&nav.dir),
             };
+            // Illisible : par les droits administrateur, s'ils sont déjà donnés.
+            let (res, admin) = match (res, crate::admin::live()) {
+                (Err(e), Some(s)) if e.kind() == std::io::ErrorKind::PermissionDenied => match s.list(&nav.dir) {
+                    Ok((v, space)) => (Ok(v), Some(space)),
+                    Err(e) => (Err(e), None),
+                },
+                (r, _) => (r, None),
+            };
             let res = res.map(|entries| Loaded {
                 view: order.view(&entries, &ix),
                 order,
                 cjk: entries.iter().any(|e| !e.name.is_ascii() && theme::needs_cjk(&e.name)),
                 entries: Arc::new(entries),
-                space: rustix::fs::statvfs(&nav.dir).ok().filter(|s| s.f_blocks > 0).map(|s| (s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize)),
-                remote: crate::index::is_remote(&nav.dir),
+                admin: admin.is_some(),
+                space: admin.flatten().or_else(|| rustix::fs::statvfs(&nav.dir).ok().filter(|s| s.f_blocks > 0).map(|s| (s.f_bavail * s.f_frsize, s.f_blocks * s.f_frsize))),
+                // Ses sous-dossiers ne se mesurent pas d'ici non plus.
+                remote: admin.is_some() || crate::index::is_remote(&nav.dir),
                 took: t.elapsed(),
             });
             let _ = tx.send(Msg::Listing { slot, req, nav, res });
@@ -617,6 +668,12 @@ impl App {
             }
         });
         (!quiet).then_some((slot, req, late))
+    }
+
+    /// La lecture en cours n'intéresse plus personne.
+    pub fn drop_listing(&mut self, slot: usize) {
+        self.req[slot] += 1;
+        (self.reload_at[slot], self.going[slot]) = (None, None);
     }
 
     fn await_listings(&mut self, l: [Option<Waiting>; 2]) {
@@ -687,7 +744,20 @@ impl App {
         let l = match res {
             Ok(l) => l,
             Err(e) => {
-                if nav.kind == NavKind::Reload {
+                // Au lancement, un onglet resté là ne réclame rien de lui-même.
+                let ours = nav.kind != NavKind::Reload || self.panels[slot].tab().admin;
+                if e.kind() == std::io::ErrorKind::PermissionDenied && ours && crate::net::split(&nav.dir).is_none() && crate::admin::live().is_none() {
+                    return self.admin(crate::admin_ui::Want::Nav(slot, nav));
+                }
+                if let Some((s, rest)) = crate::net::split(&nav.dir) {
+                    // Serveur muet : ne rien lui demander d'ici, la fenêtre se figerait.
+                    if nav.kind == NavKind::Reload && s.mounted().is_none() {
+                        return self.join(slot, s, rest, None, false);
+                    }
+                    if nav.kind == NavKind::Reload && e.kind() == std::io::ErrorKind::NotFound && !rest.as_os_str().is_empty() {
+                        self.go(slot, nav.dir.parent().unwrap_or(&nav.dir).into(), None);
+                    }
+                } else if nav.kind == NavKind::Reload {
                     // Le dossier a disparu : remonter au premier ancêtre lisible.
                     let up = nav.dir.ancestors().skip(1).find(|a| std::fs::read_dir(a).is_ok());
                     if let Some(up) = up {
@@ -747,7 +817,7 @@ impl App {
             // Libérer 100 000 noms coûte aussi : pas ici.
             std::thread::spawn(move || drop(old));
         }
-        (t.space, t.remote, t.loaded) = (l.space, l.remote, true);
+        (t.space, t.remote, t.admin, t.loaded) = (l.space, l.remote, l.admin, true);
         (t.stale, t.sorting) = (false, false);
         let fits = t.order(hidden) == l.order;
         t.view = l.view;
@@ -799,7 +869,7 @@ impl App {
     }
 
     /// Branche surveillance et calcul des tailles sur le dossier affiché.
-    fn attach(&mut self, slot: usize) {
+    pub fn attach(&mut self, slot: usize) {
         let dirs = [0, 1].map(|i| self.panels[i].tab().dir.clone());
         if let Some(w) = &mut self.watcher {
             w.set(&dirs);
@@ -907,7 +977,7 @@ impl App {
                         if file.symlink_metadata().is_ok_and(|m| m.is_file()) {
                             let mut v = Viewer::open(&file, "", &self.ctx);
                             v.temp = Some(tmp);
-                            self.quick_view = Some(v);
+                            self.reel.bring(v);
                         } else {
                             p.state = Peeked::Failed;
                             let _ = std::fs::remove_dir_all(&tmp);
@@ -929,18 +999,14 @@ impl App {
                 Then::View => {
                     let mut v = Viewer::open(&file, "", &self.ctx);
                     v.temp = Some(tmp);
+                    self.reel.halt();
                     self.viewer = Some(v);
                 }
-                Then::Open | Then::Edit => {
+                Then::Open | Then::Edit | Then::EditTerm => {
                     if let Some((archive, member)) = origin {
-                        self.tracked.push(Tracked { archive, member, seen: changed_at(&file), file: file.clone() });
+                        self.tracked.push(crate::opened::track(&crate::opened::dir(), archive, Some(member), file.clone(), tmp));
                     }
-                    if matches!(then, Then::Open) {
-                        self.launch(&[file]);
-                    } else {
-                        let o = Opener { run: self.editor(false), desc: String::new(), block: false };
-                        self.run_opener(&o, &[file]);
-                    }
+                    self.launch_as(then, file);
                 }
             },
             Msg::Nested { slot, dir, outer, res } => {
@@ -961,7 +1027,14 @@ impl App {
                 if self.focus != slot || self.tab().dir != dir {
                     self.warn("Collage abandonné : le dossier a changé entre-temps");
                 } else {
-                    self.paste_files(src, false, clobber);
+                    let ours = self.clip.clone();
+                    let (src, mv) = openers::to_paste(src, ours.clone());
+                    // Autre chose a été copié depuis : notre sélection n'a plus cours.
+                    if ours.is_some_and(|o| o.0 != src) {
+                        self.clip = None;
+                        self.cut.clear();
+                    }
+                    self.paste_files(src, mv, clobber);
                 }
             }
             Msg::Changed(w) => {
@@ -991,9 +1064,17 @@ impl App {
             Msg::Settings => self.read_settings(),
             Msg::Toast(s, bad) => self.toast = Some((s, Instant::now(), bad)),
             Msg::Go(s, p) => self.go(s, p, None),
-            Msg::Volumes(v) => {
-                if let Some(Dialog::Volumes(l, _)) = &mut self.dialog {
-                    *l = Some(v);
+            Msg::Net(o) => self.joined(*o),
+            Msg::Admin(w, r) => self.admin_answer(w, r),
+            Msg::Did(d) => self.admin_did(d),
+            Msg::Places(v) => self.on_places(v),
+            Msg::Rotated(v, bad) => {
+                self.reel.outdated(self.quick_view.as_mut(), &v);
+                match &bad[..] {
+                    [] if v.len() > 1 => self.say(format!("{} images pivotées", v.len())),
+                    [] => {}
+                    [one] => self.warn(one),
+                    [one, ..] => self.warn(format!("{} images non pivotées, dont {one}", bad.len())),
                 }
             }
         }
@@ -1052,12 +1133,17 @@ impl App {
                     self.go(s, d.into(), Some(name_of(&t.dir)));
                 }
             }
+            Source::Places(_) => {}
             Source::Dir => {
                 // Touche répétée plus vite que le disque : partir de la cible.
                 let from = self.going[s].as_ref().unwrap_or(&t.dir);
-                if let Some(p) = from.parent() {
-                    let (p, n) = (p.to_path_buf(), name_of(from));
-                    self.go(s, p, Some(n));
+                match from.parent().filter(|_| crate::net::root_label(from).is_none()) {
+                    Some(p) => {
+                        let (p, n) = (p.to_path_buf(), name_of(from));
+                        self.go(s, p, Some(n));
+                    }
+                    // Au-dessus de « / », ou de la racine d'un partage.
+                    None => self.computer(s),
                 }
             }
         }
@@ -1066,6 +1152,9 @@ impl App {
     fn enter(&mut self) {
         let s = self.focus;
         let t = self.tab();
+        if t.places().is_some() {
+            return self.open_place();
+        }
         if t.is_up(t.cur) {
             return self.up();
         }
@@ -1082,6 +1171,8 @@ impl App {
         let p = t.path_of(&e);
         if e.is_dir {
             self.go(s, p, None);
+        } else if crate::admin::hidden(&p) {
+            self.fetch(p, Then::Open);
         } else if is_archive(&e.name) && t.marks.is_empty() {
             let (tx, ctx, dir) = (self.tx.clone(), self.ctx.clone(), t.dir.clone());
             std::thread::spawn(move || {
@@ -1095,6 +1186,16 @@ impl App {
             }
             self.launch(&v);
         }
+    }
+
+    /// Fichier sorti d'ailleurs (archive, dossier protégé) : l'ouvrir ou l'éditer.
+    pub fn launch_as(&mut self, then: Then, file: PathBuf) {
+        if matches!(then, Then::Open) {
+            return self.launch(&[file]);
+        }
+        let term = matches!(then, Then::EditTerm);
+        let o = Opener { run: self.editor(term), desc: String::new(), block: term };
+        self.run_opener(&o, &[file]);
     }
 
     fn launch(&mut self, v: &[PathBuf]) {
@@ -1112,6 +1213,10 @@ impl App {
         if self.tracked.is_empty() || self.dialog.is_some() || self.last_track.elapsed() < Duration::from_millis(400) {
             return;
         }
+        // Une touche de cette image répondrait à la question avant qu'on la voie.
+        if self.ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { .. }))) {
+            return self.ctx.request_repaint();
+        }
         self.last_track = Instant::now();
         for t in &mut self.tracked {
             let m = changed_at(&t.file);
@@ -1123,12 +1228,25 @@ impl App {
         }
     }
 
+    /// Réponse à « Mettre à jour l'archive ? ». `job` : sa réintégration, qui
+    /// doit réussir pour que cette version ne soit plus proposée.
+    pub fn decided(&mut self, file: &Path, job: Option<Arc<Job>>) {
+        let Some((n, seen)) = self.tracked.iter().find(|t| t.file == file).and_then(|t| Some((t.note.clone()?, t.seen))) else { return };
+        match job {
+            Some(j) => self.putting.push((j, n, seen)),
+            None => crate::opened::settled(&n, seen),
+        }
+    }
+
     pub fn run_opener(&mut self, o: &Opener, v: &[PathBuf]) {
         if o.run == openers::EXTRACT {
             self.tab_mut().marks.clear();
             return self.start(Kind::UnpackAll(v.iter().filter(|p| p.is_file()).map(|p| (p.clone(), None)).collect()));
         }
-        let r = openers::run(o, v, &self.tab().dir, &self.cfg.terminal);
+        // Un programme ne peut pas démarrer dans un dossier qui lui est interdit.
+        let dir = &self.tab().dir;
+        let dir = if self.tab().admin || crate::admin::hidden(dir) { home() } else { dir.clone() };
+        let r = openers::run(o, v, &dir, &self.cfg.terminal);
         self.check(r);
     }
 
@@ -1140,8 +1258,9 @@ impl App {
         let origin = a.why_readonly().is_none().then(|| (file.clone(), member.clone()));
         let (outer, slot) = (Box::new(a.clone()), self.focus);
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        let keep = origin.is_some() && matches!(then, Then::Open | Then::Edit | Then::EditTerm);
         std::thread::spawn(move || {
-            let _ = tx.send(match pull(&file, &member, &AtomicBool::new(false)) {
+            let _ = tx.send(match pull(&file, &member, keep, &AtomicBool::new(false)) {
                 Some((tmp, f)) => Msg::Extracted { slot, tmp, file: f, then, origin, outer },
                 None => Msg::Toast(format!("Extraction de {name} impossible (archive chiffrée ?)"), true),
             });
@@ -1158,7 +1277,7 @@ impl App {
     fn new_tab(&mut self, slot: usize, dir: PathBuf) {
         self.new_tab_at(slot, dir, None);
     }
-    fn new_tab_at(&mut self, slot: usize, dir: PathBuf, want: Option<String>) {
+    pub fn new_tab_at(&mut self, slot: usize, dir: PathBuf, want: Option<String>) {
         let t = self.panels[slot].tab();
         let mut t = Tab::new(dir, t.sort, t.rev);
         if let Some(w) = want {
@@ -1293,6 +1412,13 @@ impl App {
     }
 
     fn poll_jobs(&mut self) {
+        self.putting.retain(|(j, n, seen)| {
+            let end = j.finished.load(Relaxed);
+            if end && j.errors.lock().unwrap().is_empty() && !j.cancel.load(Relaxed) {
+                crate::opened::settled(n, *seen);
+            }
+            !end
+        });
         if self.jobs.iter().any(|j| !j.finished.load(Relaxed)) {
             self.ctx.request_repaint_after(Duration::from_millis(100));
         }
@@ -1332,19 +1458,12 @@ impl App {
         if matches!(self.tab().src, Source::List(..)) {
             return self.warn("Coller n'est possible que dans un vrai dossier");
         }
-        let (src, mv) = match self.clip.clone() {
-            Some(c) => c,
-            None => {
-                // L'application qui tient le presse-papiers peut tarder à répondre.
-                let (tx, ctx, slot, dir) = (self.tx.clone(), self.ctx.clone(), self.focus, self.tab().dir.clone());
-                std::thread::spawn(move || {
-                    let _ = tx.send(Msg::Paste { src: openers::clipboard_read_files(), slot, dir, clobber });
-                    ctx.request_repaint();
-                });
-                return;
-            }
-        };
-        self.paste_files(src, mv, clobber);
+        // L'application qui tient le presse-papiers peut tarder à répondre.
+        let (tx, ctx, slot, dir) = (self.tx.clone(), self.ctx.clone(), self.focus, self.tab().dir.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Msg::Paste { src: openers::clipboard_read_files(), slot, dir, clobber });
+            ctx.request_repaint();
+        });
     }
 
     fn paste_files(&mut self, src: Vec<PathBuf>, mv: bool, clobber: bool) {
@@ -1434,6 +1553,17 @@ impl App {
         let s = self.focus;
         let in_archive = matches!(self.tab().src, Source::Archive(_));
         use Cmd::*;
+        if matches!(c, Copy | Move | Unpack | Link | Sync | CompareDirs) && self.other().places().is_some() {
+            return self.warn("L'autre panneau montre « Ordinateur » : y ouvrir d'abord un dossier");
+        }
+        if self.tab().places().is_some() {
+            if c == Eject {
+                return self.eject_place();
+            }
+            if crate::places::blocked(c) {
+                return self.warn("Ouvrir d'abord un disque ou un dossier");
+            }
+        }
         if in_archive {
             if matches!(c, Duplicate | Pack | Link | ClipCut | ClipCopy | EditTerm | OpenWith | Compare | CompareHead | Props) {
                 return self.warn("Pas dans une archive : F5 pour extraire d'abord");
@@ -1461,14 +1591,24 @@ impl App {
                 if in_archive {
                     self.extract_then(Then::View);
                 } else if let Some(p) = self.tab().current_path() {
-                    if p.is_dir() {
+                    let dir = self.tab().current().is_some_and(|e| e.is_dir);
+                    if !dir && crate::admin::hidden(&p) {
+                        self.fetch(p, Then::View);
+                    } else if dir {
                         self.ix.force([p]);
                     } else {
+                        self.reel.halt();
                         self.viewer = Some(Viewer::open(&p, "", &self.ctx));
                     }
                 }
             }
             Edit if in_archive => self.extract_then(Then::Edit),
+            // Protégé : une copie s'édite, et le mot de passe ne sert qu'à la remettre.
+            Edit | EditTerm if targets.iter().any(|p| crate::admin::fixed(p) && !p.is_dir()) => {
+                for p in targets {
+                    self.fetch(p, if c == Edit { Then::Edit } else { Then::EditTerm });
+                }
+            }
             Edit | EditTerm if need(&targets) => {
                 let o = Opener { run: self.editor(c == EditTerm), desc: String::new(), block: c == EditTerm };
                 self.run_opener(&o, &targets);
@@ -1519,7 +1659,9 @@ impl App {
             }
             Trash | Delete if need(&targets) => {
                 // Déjà à la corbeille : il ne reste qu'à supprimer.
-                let perm = c == Delete || crate::special::trash_root(&self.tab().dir).is_some();
+                // Un partage réseau n'a pas de corbeille.
+                let dir = &self.tab().dir;
+                let perm = c == Delete || crate::special::trash_root(dir).is_some() || crate::net::split(dir).is_some();
                 self.dialog = Some(Dialog::Delete { paths: targets, perm, archive: None });
             }
             EmptyTrash => {
@@ -1538,6 +1680,11 @@ impl App {
                     return self.warn("Se placer sur un élément de la corbeille (T)");
                 }
                 self.start(Kind::Restore(v));
+            }
+            Eject if crate::net::split(&self.tab().dir).is_some() => {
+                if let Some((s, _)) = crate::net::split(&self.tab().dir) {
+                    self.leave_share(s);
+                }
             }
             Eject => {
                 let t = self.tab();
@@ -1565,12 +1712,26 @@ impl App {
                 }
             }
             MultiRename if !self.tab().targets().is_empty() => self.dialog = Some(crate::dialogs::multi(self)),
+            RotateLeft | RotateRight if !self.tab().can_rotate() => self.warn("Rotation : pour des JPEG et des PNG seulement"),
+            RotateLeft | RotateRight => {
+                let (v, tx, ctx) = (self.tab().target_paths(), self.tx.clone(), self.ctx.clone());
+                std::thread::spawn(move || {
+                    let mut bad = vec![];
+                    for p in &v {
+                        if let Err(e) = crate::rotate::file(p, c == RotateRight) {
+                            bad.push(format!("{} : {e}", name_of(p)));
+                        }
+                    }
+                    let _ = tx.send(Msg::Rotated(v, bad));
+                    ctx.request_repaint();
+                });
+            }
             UndoRename => {
                 let plan: Vec<_> = std::mem::take(&mut self.undo).into_iter().map(|(a, b)| (b, a)).collect();
                 if plan.is_empty() {
                     return self.warn("Aucun renommage à annuler");
                 }
-                let (done, err) = crate::rename::apply(plan);
+                let Some((done, err)) = self.rename_plan(plan) else { return };
                 match err {
                     Some(e) => self.warn(e),
                     None => self.say(format!("{} nom(s) rétabli(s)", done.len())),
@@ -1605,12 +1766,7 @@ impl App {
             }
             Link if need(&targets) => {
                 let d = self.other().dir.clone();
-                let r = targets.iter().try_for_each(|t| std::os::unix::fs::symlink(t, d.join(t.file_name().unwrap_or_default())));
-                match r {
-                    Ok(()) => self.say("Lien créé"),
-                    Err(e) => self.warn(explain(&e)),
-                }
-                self.reload(1 - s);
+                self.attempt(crate::admin::Step::Link { targets, dir: d }, "Lien créé".into());
             }
             Props => {
                 if let Some(p) = self.tab().current_path() {
@@ -1717,9 +1873,19 @@ impl App {
             Shell => self.prompt(PromptKind::Shell(false), "Commande (terminal)", "%s = sélection, %h = sous le curseur", String::new()),
             ShellBg => self.prompt(PromptKind::Shell(true), "Commande (arrière-plan)", "%s = sélection, %h = sous le curseur", String::new()),
             Sync => self.chord = Some(Chord::Sync),
-            Volumes => {
-                self.dialog = Some(Dialog::Volumes(None, 0));
-                crate::dialogs::list_volumes(self.tx.clone(), self.ctx.clone());
+            Volumes => self.computer(s),
+            Network => self.network(None),
+            AdminOff => {
+                if crate::admin::live().is_none() {
+                    return self.say("Aucun droit administrateur en cours");
+                }
+                crate::admin::close();
+                for s in 0..2 {
+                    if self.panels[s].tab().admin {
+                        self.go(s, home(), None);
+                    }
+                }
+                self.say("Droits administrateur rendus");
             }
             Memory => self.dialog = Some(Dialog::Memory(Box::new(crate::ram_ui::Ram::open(&self.ctx)))),
             Jobs => self.dialog = Some(Dialog::Jobs),
@@ -1796,7 +1962,7 @@ impl App {
                 self.new_tab(s, d);
                 self.run(GoPath);
             }
-            GoPath => self.panels[s].path_edit = Some((self.tab().dir.display().to_string(), true)),
+            GoPath => self.panels[s].path_edit = Some((crate::net::shown(&self.tab().dir).unwrap_or_else(|| self.tab().dir.display().to_string()), true)),
             GoHome => self.cd(home()),
             GoRoot => self.cd("/".into()),
             GoTrash => self.cd(home_trash().join("files")),
@@ -1846,6 +2012,10 @@ impl App {
                     Ok(p) => {
                         let first = p.strip_prefix(&dir).ok().and_then(|r| r.iter().next()).map(|n| n.to_string_lossy().into_owned());
                         self.go(self.focus, dir, first);
+                    }
+                    Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied || crate::admin::hidden(&dir) => {
+                        let focus = rel.split('/').next().map(Into::into);
+                        self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Create { dir, rel }, say: String::new(), focus });
                     }
                     Err(e) => self.warn(explain(&e)),
                 }
@@ -1936,7 +2106,7 @@ impl App {
         let v = t.targets();
         let (shown, dirs) = (v.iter().map(|e| e.name.clone()).collect(), v.iter().map(|e| e.is_dir).collect());
         let (items, present): (Vec<Item>, _) = match &t.src {
-            Source::Term(_) => return,
+            Source::Term(_) | Source::Places(_) => return,
             Source::Archive(a) => (v.iter().map(|e| Item::new(a.full(&e.name).into(), e.mtime, e.is_dir)).collect(), a.names().into_iter().map(PathBuf::from).collect()),
             Source::Dir => (v.iter().map(|e| Item::new(t.path_of(e), e.mtime, e.is_dir)).collect(), t.entries.iter().map(|e| t.path_of(e)).collect()),
             Source::List(..) => {
@@ -1993,7 +2163,7 @@ impl App {
             self.focus = focus;
             return;
         }
-        let (done, err) = crate::rename::apply(plan);
+        let Some((done, err)) = self.rename_plan(plan) else { return };
         // Les nouveaux noms tout de suite : curseur et sélection les suivent.
         let to: rustc_hash::FxHashMap<&Path, &Path> = done.iter().map(|(a, b)| (a.as_path(), b.as_path())).collect();
         let t = self.panels[slot].tab_mut();
@@ -2043,6 +2213,10 @@ impl App {
                 let d = self.panels[slot].tab().dir.clone();
                 self.load(slot, Nav { dir: d, want: Some(new), kind: NavKind::Reload });
                 self.panels[slot].tab_mut().reveal = true;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+                self.focus = slot;
+                self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Rename(vec![(from, to)]), say: String::new(), focus: Some(new) });
             }
             Err(e) => self.warn(format!("{new} : {}", explain(&e))),
         }
@@ -2112,6 +2286,7 @@ impl App {
         match d {
             Do::Cmd(c) => self.run(c),
             Do::Sort(s, r) => self.sort(s, Some(r)),
+            Do::Go(p) if crate::net::split(&p).is_some() => self.cd(p),
             Do::Go(p) if p.is_file() => self.reveal(&p),
             // Rien de branché : proposer les volumes à monter.
             Do::Go(p) if crate::special::is_media(&p) && std::fs::read_dir(&p).map_or(true, |mut d| d.next().is_none()) => self.run(crate::cmd::Cmd::Volumes),
@@ -2242,6 +2417,7 @@ impl App {
                 Event::Cut => self.run(Cmd::ClipCut),
                 Event::Paste(_) | Event::PasteImage(_) => self.run(Cmd::ClipPaste),
                 Event::Key { key, physical_key, pressed: false, .. } => {
+                    self.held.take_if(|h| h.0 == key);
                     if key == Key::Escape {
                         self.esc_held = None;
                     }
@@ -2256,6 +2432,9 @@ impl App {
                 Event::Key { key, modifiers: m, physical_key, .. } => {
                     alt = m.alt;
                     self.last_key = physical_key.or(Some(key));
+                    // Même repère que pour Échap.
+                    let now = Instant::now();
+                    self.fresh = self.held.replace((key, now)).is_none_or(|h| h.0 != key || now - h.1 > Duration::from_secs(1));
                     self.key(key, m, physical_key);
                 }
                 _ => {}
@@ -2282,6 +2461,7 @@ impl App {
                 (true, Key::T) => return self.run(Cmd::Terminal),
                 (true, Key::P) => return self.run(Cmd::Palette),
                 (true, Key::M) => return self.run(Cmd::Memory),
+                (true, Key::N) => return self.run(Cmd::Network),
                 (false, Key::Comma) => return self.run(Cmd::Settings),
                 (true, Key::R) => return self.run(Cmd::RenameTab),
                 _ => {}
@@ -2311,7 +2491,7 @@ impl App {
                         if crate::theme::kind(&e) == crate::theme::Kind::Image {
                             t.move_to(r);
                             let p = t.current_path().unwrap();
-                            self.viewer = Some(Viewer::open(&p, "", &ctx));
+                            self.reel.call(self.viewer.as_ref(), &p, &ctx);
                             break;
                         }
                         r += d;
@@ -2337,8 +2517,8 @@ impl App {
         use Cmd::*;
         let cmd = match c {
             ' ' => return self.toggle_down(true),
-            'j' => return self.step(1),
-            'k' => return self.step(-1),
+            'j' => return self.walk(1),
+            'k' => return self.walk(-1),
             'G' => return self.step(isize::MAX / 2),
             'h' => Up,
             'l' => Enter,
@@ -2427,6 +2607,14 @@ impl App {
         self.panels[self.focus].anchor = self.tab().cur;
     }
 
+    /// Une ligne plus bas ou plus haut. Au bout de la liste, une touche maintenue
+    /// s'arrête ; un nouvel appui passe à l'autre bout.
+    fn walk(&mut self, d: isize) {
+        let round = self.fresh;
+        self.tab_mut().walk(d, round);
+        self.panels[self.focus].anchor = self.tab().cur;
+    }
+
     fn toggle_down(&mut self, measure: bool) {
         let t = self.tab_mut();
         let Some(e) = t.current().cloned() else { return self.step(1) };
@@ -2486,8 +2674,8 @@ impl App {
             return; // les accords se jouent au caractère
         }
         let cmd = match (m.ctrl, m.alt, m.shift, k) {
-            (false, false, false, Key::ArrowDown) => return self.step(1),
-            (false, false, false, Key::ArrowUp) => return self.step(-1),
+            (false, false, false, Key::ArrowDown) => return self.walk(1),
+            (false, false, false, Key::ArrowUp) => return self.walk(-1),
             (false, false, false, Key::PageDown) => return self.step(page),
             (false, false, false, Key::PageUp) => return self.step(-page),
             (false, false, false, Key::Home) => return self.step(-end),
@@ -2551,6 +2739,7 @@ impl App {
             (true, _, true, Key::D) => BookmarkHere,
             (true, _, _, Key::D) => Bookmarks,
             (true, _, true, Key::M) => Memory,
+            (true, _, true, Key::N) => Network,
             (true, _, _, Key::M) => MultiRename,
             (true, _, _, Key::P) => Palette,
             (true, _, _, Key::Q) => Quick,
@@ -2718,9 +2907,11 @@ impl App {
                 }
                 Act::PathDone(p) => {
                     self.panels[slot].path_edit = None;
-                    if let Some(p) = p {
+                    if let Some(s) = p.as_ref().and_then(|p| crate::net::server_only(p.trim())) {
+                        self.network(Some(s));
+                    } else if let Some(p) = p {
                         let p = normalize(&self.panels[slot].tab().dir.join(expand_tilde(p.trim())));
-                        if p.is_file() { self.reveal(&p) } else { self.go(slot, p, None) }
+                        if crate::net::split(&p).is_none() && p.is_file() { self.reveal(&p) } else { self.go(slot, p, None) }
                     }
                 }
                 Act::RenameDone(r) => self.rename_done(slot, r),
@@ -2873,7 +3064,7 @@ impl App {
         self.drag = None;
         let rh = self.cfg.hauteur_ligne;
         for (i, p) in self.panels.iter().enumerate() {
-            if !p.list_rect.contains(pos) || matches!(p.tab().src, Source::List(..)) {
+            if !p.list_rect.contains(pos) || matches!(p.tab().src, Source::List(..) | Source::Places(_)) {
                 continue;
             }
             let t = p.tab();
@@ -2924,7 +3115,7 @@ impl App {
     }
 
     fn question(&self) -> Option<Arc<Job>> {
-        self.jobs.iter().find(|j| j.question.lock().unwrap().is_some() || j.root.lock().unwrap().is_some()).cloned()
+        self.jobs.iter().find(|j| j.question.lock().unwrap().is_some() || j.short.lock().unwrap().is_some() || j.root.lock().unwrap().is_some()).cloned()
     }
 
     fn overlay(&mut self, full: Rect) {
@@ -3180,6 +3371,7 @@ impl App {
         let t = self.panels[self.focus].tab();
         let on = |c: Cmd| match c {
             Cmd::UndoRename => !self.undo.is_empty(),
+            Cmd::RotateLeft | Cmd::RotateRight => self.tab().can_rotate(),
             Cmd::Back => !t.back.is_empty(),
             Cmd::Forward => !t.fwd.is_empty(),
             Cmd::Duplicate | Cmd::Pack | Cmd::Link | Cmd::OpenWith | Cmd::EditTerm | Cmd::ClipCut | Cmd::ClipCopy | Cmd::Props => self.archive().is_none(),
@@ -3201,8 +3393,11 @@ impl App {
         };
         let mut sub = self.menu_sub;
         let ctx = ui.ctx().clone();
+        // Fenêtre basse : des lignes plus serrées, pour tenir sous l'icône.
+        let room = ctx.content_rect().bottom() - r.bottom() - 28.0 - 11.0 * SPLITS.len() as f32;
+        let row = (room / MENUS.len() as f32).floor().clamp(18.0, 30.0);
         let shown = egui::Popup::menu(&re).id(id).align(egui::RectAlign::BOTTOM_START).gap(4.0).frame(frame).close_behavior(egui::PopupCloseBehavior::IgnoreClicks).open_memory(set).show(|ui| {
-            ui.set_width(176.0);
+            ui.set_width(196.0);
             ui.spacing_mut().item_spacing.y = 0.0;
             if !open {
                 sub = None;
@@ -3213,7 +3408,11 @@ impl App {
             let toward = sub.is_some() && v.x > 40.0 && v.x.abs() > v.y.abs() * 0.4;
             let mut at = 0.0;
             for (i, (name, _)) in MENUS.iter().enumerate() {
-                let (tr, re) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::click());
+                if SPLITS.contains(name) {
+                    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 11.0), Sense::hover());
+                    ui.painter().hline((r.left() + 8.0)..=(r.right() - 8.0), r.center().y, Stroke::new(1.0, mix(th.bg, th.text, 0.16)));
+                }
+                let (tr, re) = ui.allocate_exact_size(vec2(ui.available_width(), row), Sense::click());
                 if re.hovered() && sub != Some(i) {
                     if toward {
                         ui.ctx().request_repaint_after(Duration::from_millis(60));
@@ -3271,6 +3470,7 @@ impl App {
             if self.peek.is_none() {
                 self.quick_view = None;
             }
+            self.reel.halt();
             self.peek = Some(Peek { file: file.clone(), member: member.clone(), since: now, stop: Default::default(), state: Peeked::Waiting });
         }
         let Some(p) = &mut self.peek else { return };
@@ -3285,7 +3485,7 @@ impl App {
                 p.state = Peeked::Running;
                 let (tx, ctx, stop) = (self.tx.clone(), self.ctx.clone(), p.stop.clone());
                 std::thread::spawn(move || {
-                    let got = pull(&file, &member, &stop);
+                    let got = pull(&file, &member, false, &stop);
                     let _ = tx.send(Msg::Peeked(got, stop));
                     ctx.request_repaint();
                 });
@@ -3298,8 +3498,10 @@ impl App {
             if busy {
                 self.ctx.request_repaint_after(HOLD - still);
             }
+            self.reel.turn(&mut self.quick_view, rect, &self.ctx);
             if let Some(v) = &mut self.quick_view {
-                return v.ui(ui, rect, &self.th, self.cfg.taille_police);
+                v.ui(ui, rect, &self.th, self.cfg.taille_police);
+                return self.reel.sign(ui, rect, &self.th, self.cfg.taille_police);
             }
         }
         let note = match p.state {
@@ -3347,10 +3549,21 @@ impl App {
             }
             return;
         }
-        if self.quick_view.as_ref().is_none_or(|v| v.path != p) {
-            self.quick_view = Some(Viewer::open(&p, "", &self.ctx));
+        self.reel.call(self.quick_view.as_ref(), &p, &self.ctx);
+        self.reel.turn(&mut self.quick_view, rect, &self.ctx);
+        self.neighbours(false, rect);
+        if let Some(v) = &mut self.quick_view {
+            v.ui(ui, rect, &self.th, self.cfg.taille_police);
         }
-        self.quick_view.as_mut().unwrap().ui(ui, rect, &self.th, self.cfg.taille_police);
+        self.reel.sign(ui, rect, &self.th, self.cfg.taille_police);
+    }
+
+    /// Prépare les images, vidéos et morceaux voisins de celui du curseur.
+    fn neighbours(&mut self, full: bool, rect: Rect) {
+        let t = self.panels[self.focus].tab();
+        let image = |r: usize| t.entry(r).filter(|e| matches!(crate::theme::kind(e), crate::theme::Kind::Image | crate::theme::Kind::Video | crate::theme::Kind::Audio)).map(|e| t.path_of(e));
+        let shown = if full { &self.viewer } else { &self.quick_view };
+        self.reel.ahead(shown.as_ref(), t.cur, t.view.len(), rect, &self.ctx, image);
     }
 }
 
@@ -3373,7 +3586,7 @@ pub fn job_ui(ui: &mut Ui, j: &Job, th: &Theme) {
     if let Some(f) = j.fraction() {
         ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(r.width() * f, 5.0)), 2.5, th.accent);
     }
-    let secs = j.started.elapsed().as_secs_f64();
+    let secs = (j.started.elapsed().as_secs_f64() - j.idle.load(Relaxed) as f64 / 1000.0).max(0.0);
     let info = if j.bytes && total > 0 {
         let v = done as f64 / secs.max(0.1);
         let eta = if v > 1.0 { duration(total.saturating_sub(done) as f64 / v) } else { "…".into() };
@@ -3504,6 +3717,7 @@ impl eframe::App for App {
         self.sort_big();
         self.poll_jobs();
         self.check_tracked();
+        self.watch_places();
         let (focused, closing, inner, nav) = self.ctx.input(|i| {
             let b = |b| i.pointer.button_pressed(b);
             let nav = if b(egui::PointerButton::Extra1) { Some(Cmd::Back) } else if b(egui::PointerButton::Extra2) { Some(Cmd::Forward) } else { None };
@@ -3555,6 +3769,9 @@ impl eframe::App for App {
         }
 
         let full = ui.max_rect();
+        if self.viewer.is_none() && !self.quick {
+            self.reel.clear();
+        }
         if let Some(d) = &mut self.diff {
             if let Some(how) = d.ui(ui) {
                 self.end_diff();
@@ -3564,7 +3781,16 @@ impl eframe::App for App {
                 self.ctx.request_repaint();
             }
         } else if let Some(v) = &mut self.viewer {
-            v.ui(ui, full, &self.th, self.cfg.taille_police);
+            // Une copie temporaire n'a pas de voisines ; un texte non plus.
+            let reel = v.temp.is_none() && v.is_image();
+            self.reel.turn(&mut self.viewer, full, &self.ctx);
+            if reel {
+                self.neighbours(true, full);
+            }
+            if let Some(v) = &mut self.viewer {
+                v.ui(ui, full, &self.th, self.cfg.taille_police);
+            }
+            self.reel.sign(ui, full, &self.th, self.cfg.taille_police);
         } else {
             let area = full;
             let sx = (area.left() + area.width() * self.st.split).round();
@@ -3607,7 +3833,6 @@ impl eframe::App for App {
                     start: if slot == 0 { MENU_W } else { 0.0 },
                     dragging: self.drag.is_some(),
                     pull: pulls[slot],
-                    clip: self.clip.is_some(),
                     cut: self.clip.as_ref().and_then(|_| self.cut.get(&self.panels[slot].tab().dir)),
                 };
                 self.panels[slot].ui(ui, slot, rects[slot], &lk, &mut acts);
@@ -3644,6 +3869,8 @@ impl eframe::App for App {
         if let Some(j) = self.question() {
             if j.root.lock().unwrap().is_some() {
                 crate::dialogs::ask_root(&self.ctx, &j, &self.th, &mut self.secret);
+            } else if j.short.lock().unwrap().is_some() {
+                crate::dialogs::short(&self.ctx, &j, &self.th);
             } else {
                 crate::dialogs::conflict(&self.ctx, &j, &self.th);
             }

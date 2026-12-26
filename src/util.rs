@@ -226,11 +226,15 @@ pub fn expand_tilde(s: &str) -> PathBuf {
     } else if let Some(r) = s.strip_prefix("~/") {
         home().join(r)
     } else {
-        PathBuf::from(s)
+        crate::net::from_address(s).unwrap_or_else(|| s.into())
     }
 }
 
+/// Le chemin tel qu'on l'affiche et qu'on le retape : `expand_tilde` le relit.
 pub fn tilde(p: &Path) -> String {
+    if let Some(s) = crate::net::shown(p) {
+        return s;
+    }
     match p.strip_prefix(home()) {
         Ok(r) if r.as_os_str().is_empty() => "~".into(),
         Ok(r) => format!("~/{}", r.display()),
@@ -269,6 +273,16 @@ pub fn cores() -> usize {
     // SAFETY : simple lecture d'une constante du système.
     let n = unsafe { libc::sysconf(libc::_SC_NPROCESSORS_ONLN) };
     if n > 0 { n as usize } else { 4 }
+}
+
+/// Chemin prêt pour une adresse « file: ».
+pub fn uri(p: &Path) -> String {
+    use std::os::unix::ffi::OsStrExt;
+    let mut s = String::new();
+    for &b in p.as_os_str().as_bytes() {
+        if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) { s.push(b as char) } else { s.push_str(&format!("%{b:02X}")) }
+    }
+    s
 }
 
 /// « a%20b » → « a b ».

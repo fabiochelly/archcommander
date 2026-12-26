@@ -5,7 +5,9 @@
 //!    du même dossier, puis on le renomme ; une copie interrompue ne laisse donc
 //!    jamais un fichier tronqué ni n'abîme l'ancien ;
 //!  - rien n'est écrasé sans réponse explicite (RENAME_NOREPLACE) ;
-//!  - la source d'un déplacement n'est supprimée qu'après copie complète.
+//!  - la source d'un déplacement n'est supprimée qu'une fois la copie complète
+//!    et confirmée par le disque d'arrivée ;
+//!  - rien n'est supprimé là où un autre disque est monté : son contenu partirait.
 
 use crate::util::split_ext;
 use rustix::fs::{RenameFlags, CWD};
@@ -19,7 +21,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Answer {
     Overwrite,
     Older,
@@ -39,15 +41,27 @@ pub struct RootAsk {
     pub paths: Vec<PathBuf>,
     /// Refus du mot de passe précédent.
     pub refused: Option<String>,
+    pub need: Need,
+    /// Droits déjà obtenus : il ne manque que l'accord.
+    pub live: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Need {
+    Delete,
     /// Ils devaient aller à la corbeille, et seront supprimés pour de bon.
-    pub from_trash: bool,
+    Trash,
+    Copy,
 }
 
 pub enum RootAnswer {
     Password(String),
+    /// Avec les droits déjà obtenus.
+    Go,
     Skip,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Kind {
     /// `dest` : dossier d'accueil, ou nom final si `exact`.
     Copy { src: Vec<PathBuf>, dest: PathBuf, exact: bool, mv: bool, clobber: bool },
@@ -68,6 +82,7 @@ Pack { base: PathBuf, list: Vec<(Vec<OsString>, PathBuf)>, level: u8, trash: boo
 }
 
 /// Modification du contenu d'une archive ; les chemins sont ceux des membres.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum Edit {
     Delete(Vec<String>),
     /// Copie `src` dans le dossier `into` ("" = racine), en remplaçant.
@@ -95,9 +110,14 @@ pub struct Job {
     /// Chemins refusés pour cause de droits, pour proposer sudo.
     pub denied: Mutex<Vec<PathBuf>>,
     pub question: Mutex<Option<Question>>,
+    /// Place insuffisante : octets à copier, octets libres.
+    pub short: Mutex<Option<(u64, u64)>>,
+    /// Temps passé à attendre un disque, en millisecondes.
+    pub idle: AtomicU64,
     /// Éléments qui demandent les droits administrateur, avant d'y toucher.
     pub root: Mutex<Option<RootAsk>>,
     root_answer: Mutex<Option<RootAnswer>>,
+    granting: Mutex<()>,
     answer: Mutex<Option<(Answer, bool)>>,
     cv: Condvar,
     pub finished: AtomicBool,
@@ -106,7 +126,50 @@ pub struct Job {
     pub touched: Vec<PathBuf>,
 }
 
+/// Fils d'une tâche, d'après `mesure_fils`. Écrire ou supprimer sur btrfs : quatre,
+/// au-delà ses verrous ralentissent tout (cinq fois plus lent à seize). Copier vers
+/// un autre système de fichiers : huit, car lire un SSD y gagne encore.
+fn threads(k: &Kind) -> usize {
+    #[cfg(test)]
+    if let n @ 1.. = tests::FILS.load(Relaxed) {
+        return n;
+    }
+    const BTRFS: i64 = 0x9123_683e;
+    let far = if let Kind::Copy { dest, .. } = k {
+        // La cible peut ne pas exister encore.
+        dest.ancestors().find_map(|d| rustix::fs::statfs(d).ok()).is_some_and(|f| f.f_type as i64 != BTRFS)
+    } else {
+        false
+    };
+    crate::util::cores().clamp(1, if far { 8 } else { 4 })
+}
+
 impl Job {
+    pub fn blank(bytes: bool) -> Job {
+        Job {
+            title: String::new(),
+            cancel: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
+            total: AtomicU64::new(0),
+            done: AtomicU64::new(0),
+            bytes,
+            current: Default::default(),
+            errors: Default::default(),
+            denied: Default::default(),
+            question: Mutex::new(None),
+            short: Mutex::new(None),
+            idle: AtomicU64::new(0),
+            root: Mutex::new(None),
+            root_answer: Mutex::new(None),
+            granting: Mutex::new(()),
+            answer: Mutex::new(None),
+            cv: Condvar::new(),
+            finished: AtomicBool::new(false),
+            started: Instant::now(),
+            touched: vec![],
+        }
+    }
+
     pub fn start(kind: Kind, wake: impl Fn() + Send + Sync + 'static) -> Arc<Job> {
         let n = |v: &[PathBuf]| match v {
             [one] => format!("« {} »", one.file_name().unwrap_or_default().to_string_lossy()),
@@ -138,33 +201,14 @@ impl Job {
             }
             Kind::Modify { archive, .. } => (format!("Mise à jour de {}", n(std::slice::from_ref(archive))), false, vec![]),
         };
-        let job = Arc::new(Job {
-            title,
-            cancel: AtomicBool::new(false),
-            paused: AtomicBool::new(false),
-            total: AtomicU64::new(0),
-            done: AtomicU64::new(0),
-            bytes,
-            current: Default::default(),
-            errors: Default::default(),
-            denied: Default::default(),
-            question: Mutex::new(None),
-            root: Mutex::new(None),
-            root_answer: Mutex::new(None),
-            answer: Mutex::new(None),
-            cv: Condvar::new(),
-            finished: AtomicBool::new(false),
-            started: Instant::now(),
-            touched,
-        });
+        let job = Arc::new(Job { title, touched, ..Job::blank(bytes) });
         let j = job.clone();
         std::thread::Builder::new()
             .name("tache".into())
             .spawn(move || {
-                let mut r = Runner { j: &j, sticky: None, skipped: false, many: false, wake: &wake, woke: Mutex::new(None), refused: Default::default(), slow: vec![] };
+                let mut r = Runner::new(&j, &wake);
                 // Un groupe de fils par tâche : l'affichage garde les siens.
-                // Quatre : au-delà, les verrous de btrfs ralentissent tout (mesuré).
-                match rayon::ThreadPoolBuilder::new().num_threads(crate::util::cores().clamp(1, 4)).build() {
+                match rayon::ThreadPoolBuilder::new().num_threads(threads(&kind)).build() {
                     Ok(p) => p.install(|| r.run(kind)),
                     Err(_) => r.run(kind),
                 }
@@ -177,6 +221,7 @@ impl Job {
 
     pub fn reply(&self, a: Answer, all: bool) {
         *self.question.lock().unwrap() = None;
+        *self.short.lock().unwrap() = None;
         *self.answer.lock().unwrap() = Some((a, all));
         self.cv.notify_all();
     }
@@ -212,8 +257,66 @@ struct Runner<'a> {
     woke: Mutex<Option<Instant>>,
     /// Couples de disques qui refusent (clone, copie par le noyau).
     refused: Mutex<[Vec<(u64, u64)>; 2]>,
-    /// Disques déjà examinés : lent ou non.
-    slow: Vec<(u64, bool)>,
+    /// Disques déjà examinés, et leur nom s'ils sont lents.
+    slow: Vec<((u64, Option<String>), Option<String>)>,
+    turn: Turn,
+    /// Déplacement entre disques : originaux à retirer une fois tout écrit.
+    moved: Mutex<Vec<Moved>>,
+    /// Disques d'arrivée, ouverts avant d'y écrire : c'est depuis là que le
+    /// noyau signale les écritures ratées.
+    disks: Mutex<Vec<(u64, File)>>,
+    /// Les originaux seront supprimés : la copie doit être sûre.
+    moving: bool,
+}
+
+/// Disques lents occupés par une copie, et laquelle.
+static BUSY: (Mutex<Vec<(u64, String)>>, Condvar) = (Mutex::new(vec![]), Condvar::new());
+
+/// Tour de la tâche sur les disques lents : deux copies de front vers une même
+/// clé iraient moins vite que l'une après l'autre. Prend tout ou rien, pour que
+/// deux tâches ne s'attendent jamais l'une l'autre.
+struct Turn {
+    id: u64,
+    keys: Vec<String>,
+    held: Mutex<bool>,
+}
+
+impl Turn {
+    fn new() -> Turn {
+        static N: AtomicU64 = AtomicU64::new(0);
+        Turn { id: N.fetch_add(1, Relaxed), keys: vec![], held: Mutex::new(false) }
+    }
+
+    fn free(&self) {
+        let mut held = self.held.lock().unwrap();
+        if std::mem::take(&mut *held) {
+            BUSY.0.lock().unwrap().retain(|b| b.0 != self.id);
+            BUSY.1.notify_all();
+        }
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        self.free();
+    }
+}
+
+/// Même disque, dont les copies partagent les données au lieu d'occuper de la place.
+fn shared(a: &Path, b: &Path) -> bool {
+    const CLONE: [i64; 2] = [0x9123_683e, 0x5846_5342]; // btrfs, xfs
+    match (rustix::fs::statfs(a), rustix::fs::statfs(b)) {
+        // Les sous-volumes ont chacun leur numéro : comparer le disque lui-même.
+        (Ok(a), Ok(b)) => CLONE.contains(&(a.f_type as i64)) && (a.f_type, a.f_blocks) == (b.f_type, b.f_blocks),
+        _ => false,
+    }
+}
+
+/// Original déjà copié, tel qu'il était avant sa copie.
+struct Moved {
+    from: PathBuf,
+    to: PathBuf,
+    was: fs::Metadata,
 }
 
 type Res<T = ()> = io::Result<T>;
@@ -278,18 +381,144 @@ pub fn free_name(p: &Path) -> PathBuf {
         .unwrap()
 }
 
-impl Runner<'_> {
+impl<'a> Runner<'a> {
+    fn new(j: &'a Job, wake: &'a (dyn Fn() + Sync)) -> Runner<'a> {
+        Runner { j, sticky: None, skipped: false, many: false, wake, woke: Mutex::new(None), refused: Default::default(), slow: vec![], turn: Turn::new(), moved: Default::default(), disks: Default::default(), moving: false }
+    }
+
+    /// Avant d'écrire dans le dossier `d` ce qui sera retiré ailleurs.
+    fn watch(&self, d: &Path) -> Res {
+        if !self.moving {
+            return Ok(());
+        }
+        let dev = fs::metadata(d)?.dev();
+        let mut v = self.disks.lock().unwrap();
+        if !v.iter().any(|x| x.0 == dev) {
+            v.push((dev, File::open(d)?));
+        }
+        Ok(())
+    }
+
+    /// Fin d'un déplacement, même interrompu : attend que les disques d'arrivée
+    /// aient tout écrit, puis retire les originaux de ce qui est bien arrivé.
+    fn settle(&mut self) {
+        use rayon::prelude::*;
+        self.moving = false;
+        let (moved, disks) = (std::mem::take(self.moved.get_mut().unwrap()), std::mem::take(self.disks.get_mut().unwrap()));
+        if moved.is_empty() {
+            return;
+        }
+        *self.j.current.lock().unwrap() = "écriture sur le disque…".into();
+        (self.wake)();
+        for (_, f) in &disks {
+            if let Err(e) = rustix::fs::syncfs(f) {
+                // Même après une annulation, cela doit se savoir.
+                self.j.errors.lock().unwrap().push(format!("Le disque d'arrivée n'a pas confirmé l'écriture, les originaux sont gardés : {}", explain(&e.into())));
+                return;
+            }
+        }
+        let (mut dirs, files): (Vec<_>, Vec<_>) = moved.into_iter().partition(|m| m.was.is_dir());
+        files.par_iter().for_each(|m| {
+            if let Err(e) = m.retire() {
+                self.fail(&m.from, &e);
+            }
+        });
+        // Les sous-dossiers d'abord.
+        dirs.sort_by_key(|m| std::cmp::Reverse(m.from.components().count()));
+        for m in dirs {
+            if let Err(e) = leave(&m.from) {
+                self.fail(&m.from, &e);
+            }
+        }
+    }
+
+    /// Copié : l'original partira avec les autres.
+    fn done_with(&self, from: &Path, to: &Path, was: &fs::Metadata) -> Res {
+        if self.moving {
+            self.moved.lock().unwrap().push(Moved { from: from.into(), to: to.into(), was: was.clone() });
+            return Ok(());
+        }
+        // Mise en place d'une archive extraite : l'original n'est qu'un temporaire.
+        if was.is_dir() { leave(from) } else { fs::remove_file(from) }
+    }
+
     fn check(&self) -> Res {
         while self.j.paused.load(Relaxed) && !self.j.cancel.load(Relaxed) {
+            // En pause, laisser passer les autres.
+            self.turn.free();
             std::thread::sleep(std::time::Duration::from_millis(80));
         }
+        self.queue()?;
         if self.j.cancel.load(Relaxed) { Err(cancelled()) } else { Ok(()) }
+    }
+
+    /// Attend que les disques lents de cette tâche soient libres, et les prend.
+    fn queue(&self) -> Res {
+        let mine = &self.turn;
+        if mine.keys.is_empty() {
+            return Ok(());
+        }
+        let mut held = mine.held.lock().unwrap();
+        if *held {
+            return Ok(());
+        }
+        let t = Instant::now();
+        let mut b = BUSY.0.lock().unwrap();
+        while b.iter().any(|x| mine.keys.contains(&x.1)) {
+            if self.j.cancel.load(Relaxed) {
+                return Err(cancelled());
+            }
+            let mut c = self.j.current.lock().unwrap();
+            if !c.starts_with("en attente") {
+                *c = "en attente : une autre copie utilise ce disque".into();
+                (self.wake)();
+            }
+            drop(c);
+            b = BUSY.1.wait_timeout(b, Duration::from_millis(200)).unwrap().0;
+        }
+        b.extend(mine.keys.iter().map(|k| (mine.id, k.clone())));
+        *held = true;
+        self.j.idle.fetch_add(t.elapsed().as_millis() as u64, Relaxed);
+        Ok(())
+    }
+
+    /// Prévient s'il manque de la place à l'arrivée. L'utilisateur peut passer
+    /// outre : des fichiers ignorés ou remplacés en demanderont moins.
+    fn room(&self, need: u64, dest: &Path) -> Res {
+        let Some(s) = dest.ancestors().find_map(|d| rustix::fs::statvfs(d).ok()).filter(|s| s.f_blocks > 0) else { return Ok(()) };
+        let free = s.f_bavail * s.f_frsize;
+        if need <= free {
+            return Ok(());
+        }
+        *self.j.answer.lock().unwrap() = None;
+        *self.j.short.lock().unwrap() = Some((need, free));
+        if self.answer().0 == Answer::Cancel {
+            self.j.cancel.store(true, Relaxed);
+            return Err(cancelled());
+        }
+        Ok(())
+    }
+
+    /// Écarte, en le disant, ce qui contient un disque monté.
+    fn unmounted(&self, v: Vec<PathBuf>) -> Vec<PathBuf> {
+        let table = mounts();
+        v.into_iter()
+            .filter(|p| {
+                let r = table.as_ref().map_err(|e| other(e.to_string())).and_then(|t| no_mount(p, t));
+                if let Err(e) = &r {
+                    self.fail(p, e);
+                    self.j.done.fetch_add(1, Relaxed);
+                }
+                r.is_ok()
+            })
+            .collect()
     }
 
     /// Met de côté ce qui demande les droits administrateur et les demande
     /// **avant** de toucher à quoi que ce soit. Rend ce qui reste à traiter.
     fn as_root(&self, v: Vec<PathBuf>, trash: bool) -> Vec<PathBuf> {
         use rayon::prelude::*;
+        let v = self.unmounted(v);
         let hard: Vec<bool> = v.par_iter().map(|p| needs_root(p, trash)).collect();
         let (mut mine, mut root) = (vec![], vec![]);
         for (p, h) in v.into_iter().zip(hard) {
@@ -298,44 +527,19 @@ impl Runner<'_> {
         if root.is_empty() {
             return mine;
         }
-        let mut refused = None;
-        let password = loop {
-            *self.j.root_answer.lock().unwrap() = None;
-            *self.j.root.lock().unwrap() = Some(RootAsk { paths: root.clone(), refused: refused.take(), from_trash: trash });
-            (self.wake)();
-            let mut g = self.j.root_answer.lock().unwrap();
-            let a = loop {
-                if self.j.cancel.load(Relaxed) {
-                    return vec![];
-                }
-                if let Some(a) = g.take() {
-                    break a;
-                }
-                g = self.j.cv.wait_timeout(g, Duration::from_millis(300)).unwrap().0;
-            };
-            drop(g);
-            match a {
-                RootAnswer::Skip => {
-                    self.j.done.fetch_add(root.len() as u64, Relaxed);
-                    return mine;
-                }
-                RootAnswer::Password(w) => {
-                    let w = Secret(w);
-                    match sudo(&w.0, &[OsStr::new("true")]) {
-                        Ok(()) => break w,
-                        Err(e) => refused = Some(e.to_string()),
-                    }
-                }
+        let Some(admin) = self.grant(&root, if trash { Need::Trash } else { Need::Delete }) else {
+            if self.j.cancel.load(Relaxed) {
+                return vec![];
             }
+            self.j.done.fetch_add(root.len() as u64, Relaxed);
+            return mine;
         };
         for lot in root.chunks(400) {
             if self.check().is_err() {
                 return vec![];
             }
             self.label(&lot[0]);
-            let mut a = vec![OsStr::new("rm"), OsStr::new("-rf"), OsStr::new("--one-file-system"), OsStr::new("--")];
-            a.extend(lot.iter().map(|p| p.as_os_str()));
-            let r = sudo(&password.0, &a);
+            let r = admin.run(&crate::admin::Step::Erase(lot.to_vec()));
             for p in lot {
                 if fs::symlink_metadata(p).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
                     let _ = crate::special::info_of(p).map(fs::remove_file);
@@ -349,7 +553,66 @@ impl Runner<'_> {
         mine
     }
 
+    /// Les droits administrateur, demandés s'il le faut. `None` : refusés.
+    fn grant(&self, paths: &[PathBuf], need: Need) -> Option<Arc<crate::admin::Session>> {
+        // Une question à la fois, même quand plusieurs archives avancent de front.
+        let _one = self.j.granting.lock().unwrap();
+        let mut refused = None;
+        loop {
+            let live = crate::admin::live();
+            // Une copie n'a rien de plus à faire confirmer ; une suppression, si.
+            if live.is_some() && need == Need::Copy {
+                return live;
+            }
+            *self.j.root_answer.lock().unwrap() = None;
+            *self.j.root.lock().unwrap() = Some(RootAsk { paths: paths.to_vec(), refused: refused.take(), need, live: live.is_some() });
+            (self.wake)();
+            let mut g = self.j.root_answer.lock().unwrap();
+            let a = loop {
+                if self.j.cancel.load(Relaxed) {
+                    return None;
+                }
+                if let Some(a) = g.take() {
+                    break a;
+                }
+                g = self.j.cv.wait_timeout(g, Duration::from_millis(300)).unwrap().0;
+            };
+            drop(g);
+            match a {
+                RootAnswer::Skip => return None,
+                // Expirés entre-temps : redemander.
+                RootAnswer::Go => match crate::admin::live() {
+                    Some(s) => return Some(s),
+                    None => continue,
+                },
+                RootAnswer::Password(w) => {
+                    let w = Secret(w);
+                    match crate::admin::open(&w.0) {
+                        Ok(s) => return Some(s),
+                        Err(e) => refused = Some(e.to_string()),
+                    }
+                }
+            }
+        }
+    }
+
+    /// Fait faire la copie en administrateur.
+    fn elevated(&self, paths: &[PathBuf], k: Kind) -> Res {
+        let Some(s) = self.grant(paths, Need::Copy) else {
+            self.j.cancel.store(true, Relaxed);
+            return Err(cancelled());
+        };
+        s.job(k, self.j, |q| self.reply_to(q), self.wake)
+    }
+
     fn fail(&self, p: &Path, e: &io::Error) {
+        // Plein une fois, plein pour la suite : un seul message, et on s'arrête.
+        if matches!(e.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) {
+            if !self.j.cancel.swap(true, Relaxed) {
+                self.j.errors.lock().unwrap().push(format!("{} : {}. Arrêté là ; ce qui était terminé est gardé.", crate::util::tilde(p), explain(e)));
+            }
+            return;
+        }
         if self.j.cancel.load(Relaxed) {
             return;
         }
@@ -362,18 +625,45 @@ impl Runner<'_> {
     fn run(&mut self, kind: Kind) {
         match kind {
             Kind::Copy { src, dest, exact, mv, clobber } => {
+                // Un déplacement sur le même disque est un simple renommage :
+                // ni octets à compter, ni place à trouver, ni disque à attendre.
+                let into = if exact { dest.parent().unwrap_or(&dest).to_path_buf() } else { dest.clone() };
+                let same = |s: &Path| matches!((fs::symlink_metadata(s), fs::metadata(&into)), (Ok(a), Ok(b)) if a.dev() == b.dev());
+                let real: Vec<&PathBuf> = src.iter().filter(|s| !(mv && same(s))).collect();
+                if !real.is_empty() {
+                    let mut keys: Vec<String> = real.iter().map(|s| s.as_path()).chain(into.ancestors().find(|d| d.exists())).filter_map(|p| self.disk(p)).collect();
+                    keys.sort();
+                    keys.dedup();
+                    self.turn.free();
+                    self.turn.keys = keys;
+                    if self.queue().is_err() {
+                        return;
+                    }
+                }
+                let mut heavy = 0;
+                for s in &real {
+                    let before = self.j.total.load(Relaxed);
+                    self.count(s);
+                    if !into.ancestors().find(|d| d.exists()).is_some_and(|d| shared(s, d)) {
+                        heavy += self.j.total.load(Relaxed) - before;
+                    }
+                }
+                // En administrateur, la question a déjà été posée par la fenêtre.
+                if !crate::admin::acting() && self.room(heavy, &into).is_err() {
+                    return;
+                }
+                let need = crate::admin::needed(&src, &dest, exact, mv);
+                if !need.is_empty() {
+                    self.j.total.store(0, Relaxed); // compté à nouveau de l'autre côté
+                    if let Err(e) = self.elevated(&need, Kind::Copy { src, dest: dest.clone(), exact, mv, clobber }) {
+                        self.fail(&dest, &e);
+                    }
+                    return;
+                }
                 if clobber {
                     self.sticky = Some(Answer::Overwrite);
                 }
-                // Un déplacement sur le même disque est un simple renommage :
-                // inutile de compter les octets avant.
-                let same = |s: &Path| {
-                    let d = if exact { dest.parent().unwrap_or(&dest) } else { &dest };
-                    matches!((fs::symlink_metadata(s), fs::metadata(d)), (Ok(a), Ok(b)) if a.dev() == b.dev())
-                };
-                for s in src.iter().filter(|s| !(mv && same(s))) {
-                    self.count(s);
-                }
+                self.moving = mv;
                 for s in &src {
                     if self.check().is_err() {
                         break;
@@ -390,6 +680,7 @@ impl Runner<'_> {
                         self.fail(s, &e);
                     }
                 }
+                self.settle();
             }
             Kind::Trash(v) | Kind::Delete(v) if v.is_empty() => {}
             Kind::Trash(v) => {
@@ -569,6 +860,14 @@ impl Runner<'_> {
     /// ne contient déjà qu'un élément. Rien d'existant n'est touché.
     fn unpack_here(&self, archive: &Path) -> Res {
         let near = archive.parent().unwrap_or(Path::new("/"));
+        if crate::admin::locked(near) {
+            // Décompressé sans droits, dans un dossier à nous ; seule la mise en place les demande.
+            let w = WorkDir::new(&crate::config::cache_dir())?;
+            let d = w.0.join(crate::archive::stem(&archive.file_name().unwrap_or_default().to_string_lossy()));
+            fs::create_dir(&d)?;
+            self.extract(archive, &[], &d)?;
+            return self.elevated(&[near.into()], Kind::Copy { src: vec![d], dest: near.into(), exact: false, mv: true, clobber: false });
+        }
         let w = WorkDir::new(near)?;
         self.extract(archive, &[], &w.0)?;
         self.check()?;
@@ -598,8 +897,12 @@ impl Runner<'_> {
     }
 
     fn stage(&self, archive: &Path, members: &[String], dest: &Path) -> Res<WorkDir> {
-        fs::create_dir_all(dest)?;
-        let w = WorkDir::new(dest)?;
+        let w = if crate::admin::locked(dest) {
+            WorkDir::new(&crate::config::cache_dir())?
+        } else {
+            fs::create_dir_all(dest)?;
+            WorkDir::new(dest)?
+        };
         self.extract(archive, members, &w.0)?;
         Ok(w)
     }
@@ -608,6 +911,10 @@ impl Runner<'_> {
         let mut from = vec![w.0.clone()];
         for _ in 0..strip {
             from = from.iter().filter_map(|d| fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        }
+        if crate::admin::locked(dest) {
+            let src = from.iter().filter_map(|d| fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).collect();
+            return self.elevated(&[dest.into()], Kind::Copy { src, dest: dest.into(), exact: false, mv: true, clobber: false });
         }
         for e in from.iter().filter_map(|d| fs::read_dir(d).ok()).flatten().flatten() {
             self.check()?;
@@ -785,14 +1092,19 @@ impl Runner<'_> {
     }
 
     /// Une seule recherche par disque : elle coûte autant que copier un fichier.
-    fn is_slow(&mut self, p: &Path) -> bool {
-        let Ok(dev) = fs::metadata(p).map(|m| m.dev()) else { return crate::special::is_slow(p) };
-        if let Some(x) = self.slow.iter().find(|x| x.0 == dev) {
-            return x.1;
+    fn disk(&mut self, p: &Path) -> Option<String> {
+        let Ok(dev) = fs::metadata(p).map(|m| m.dev()) else { return crate::special::slow_disk(p) };
+        let key = (dev, crate::special::share(p));
+        if let Some(x) = self.slow.iter().find(|x| x.0 == key) {
+            return x.1.clone();
         }
-        let slow = crate::special::is_slow(p);
-        self.slow.push((dev, slow));
+        let slow = crate::special::slow_disk(p);
+        self.slow.push((key, slow.clone()));
         slow
+    }
+
+    fn is_slow(&mut self, p: &Path) -> bool {
+        self.disk(p).is_some()
     }
 
     fn label(&self, p: &Path) {
@@ -880,23 +1192,28 @@ impl Runner<'_> {
         if let Some(a) = self.sticky {
             return a;
         }
+        let (a, all) = self.reply_to(Question { src: s.into(), dst: d.into(), src_meta: (sm.len(), sm.mtime()), dst_meta: (dm.len(), dm.mtime()) });
+        if all {
+            self.sticky = Some(a);
+        }
+        a
+    }
+
+    /// Pose la question et attend : la réponse, et si elle vaut pour la suite.
+    fn reply_to(&self, q: Question) -> (Answer, bool) {
         *self.j.answer.lock().unwrap() = None;
-        *self.j.question.lock().unwrap() = Some(Question {
-            src: s.into(),
-            dst: d.into(),
-            src_meta: (sm.len(), sm.mtime()),
-            dst_meta: (dm.len(), dm.mtime()),
-        });
+        *self.j.question.lock().unwrap() = Some(q);
+        self.answer()
+    }
+
+    fn answer(&self) -> (Answer, bool) {
         (self.wake)();
         let mut g = self.j.answer.lock().unwrap();
         loop {
             if self.j.cancel.load(Relaxed) {
-                return Answer::Cancel;
+                return (Answer::Cancel, true);
             }
-            if let Some((a, all)) = g.take() {
-                if all {
-                    self.sticky = Some(a);
-                }
+            if let Some(a) = g.take() {
                 return a;
             }
             g = self.j.cv.wait_timeout(g, std::time::Duration::from_millis(300)).unwrap().0;
@@ -922,6 +1239,10 @@ impl Runner<'_> {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {}
                 Err(e) => return Err(e),
+            }
+            // Vider un dossier viderait aussi le disque monté dedans.
+            if sm.is_dir() {
+                no_mount(s, &mounts()?)?;
             }
         }
         let mut d = d.to_path_buf();
@@ -984,11 +1305,11 @@ impl Runner<'_> {
                 _ => r,
             };
         }
-        self.leaf(s, &d, &sm, replace)?;
         if mv {
-            fs::remove_file(s)?;
+            self.watch(d.parent().unwrap_or(&d))?;
         }
-        Ok(())
+        self.leaf(s, &d, &sm, replace)?;
+        if mv { self.done_with(s, &d, &sm) } else { Ok(()) }
     }
 
     fn weight(&self, p: &Path, m: &fs::Metadata) -> u64 {
@@ -1002,6 +1323,7 @@ impl Runner<'_> {
     fn tree(&mut self, s: &Path, d: &Path, sm: &fs::Metadata, mv: bool, merge: bool) -> Res {
         if !merge {
             fs::create_dir(d)?;
+            crate::admin::adopt(d);
         }
         for e in fs::read_dir(s)? {
             self.check()?;
@@ -1016,13 +1338,17 @@ impl Runner<'_> {
         if !merge {
             return self.close_dir(s, d, sm, mv);
         }
-        if mv { leave(s) } else { Ok(()) }
+        if mv { self.done_with(s, d, sm) } else { Ok(()) }
     }
 
     /// Copie `s` dans un dossier `d` qui n'existe pas encore.
     fn fresh(&self, s: &Path, d: &Path, sm: &fs::Metadata, mv: bool) -> Res {
         use rayon::prelude::*;
         fs::create_dir(d)?;
+        if mv {
+            self.watch(d)?;
+        }
+        crate::admin::adopt(d);
         let v = fs::read_dir(s)?.collect::<Res<Vec<_>>>()?;
         v.par_iter().for_each(|e| {
             let (s, d) = (e.path(), d.join(e.file_name()));
@@ -1034,7 +1360,7 @@ impl Runner<'_> {
                 self.label(&s);
                 if mv {
                     self.leaf(&s, &d, &m, false)?;
-                    return fs::remove_file(&s);
+                    return self.done_with(&s, &d, &m);
                 }
                 self.fill(&s, &d, &m).inspect_err(|e| {
                     if e.kind() != io::ErrorKind::AlreadyExists {
@@ -1056,7 +1382,7 @@ impl Runner<'_> {
             stamp(&f, sm);
         }
         let _ = fs::set_permissions(d, fs::Permissions::from_mode(sm.mode() & 0o7777));
-        if mv { leave(s) } else { Ok(()) }
+        if mv { self.done_with(s, d, sm) } else { Ok(()) }
     }
 
     /// Fichier simple ou lien : temporaire puis renommage atomique.
@@ -1076,7 +1402,9 @@ impl Runner<'_> {
     /// Écrit le contenu de `s` dans `d`, qui n'existe pas.
     fn fill(&self, s: &Path, d: &Path, sm: &fs::Metadata) -> Res {
         if sm.file_type().is_symlink() {
-            std::os::unix::fs::symlink(fs::read_link(s)?, d)
+            std::os::unix::fs::symlink(fs::read_link(s)?, d)?;
+            crate::admin::adopt(d);
+            Ok(())
         } else if sm.is_file() {
             self.data(s, d, sm)
         } else {
@@ -1140,10 +1468,93 @@ impl Runner<'_> {
             }
         }
         copy_xattrs(&i, &o);
-        o.set_permissions(fs::Permissions::from_mode(sm.mode() & 0o777))?;
+        crate::admin::adopt(tmp);
+        // Un partage Windows n'a pas de droits Unix : la copie n'en est pas moins bonne.
+        if let Err(e) = o.set_permissions(fs::Permissions::from_mode(sm.mode() & 0o777)) && !matches!(e.raw_os_error(), Some(libc::EOPNOTSUPP | libc::ENOSYS)) {
+            return Err(e);
+        }
         stamp(&o, sm);
-        Ok(())
+        if self.moving { close(o) } else { Ok(()) }
     }
+}
+
+impl Moved {
+    /// Supprime l'original, s'il n'a pas bougé et que sa copie est entière.
+    fn retire(&self) -> Res {
+        // Pas l'inode : un partage réseau peut en changer d'une lecture à l'autre.
+        let id = |m: &fs::Metadata| (m.len(), m.mtime(), m.mtime_nsec());
+        if id(&fs::symlink_metadata(&self.from)?) != id(&self.was) {
+            return Err(other("modifié pendant le déplacement, l'original est gardé"));
+        }
+        let ok = fs::symlink_metadata(&self.to).is_ok_and(|m| m.file_type() == self.was.file_type() && (!m.is_file() || m.len() == self.was.len()));
+        if !ok {
+            return Err(other("la copie est introuvable ou incomplète, l'original est gardé"));
+        }
+        fs::remove_file(&self.from)
+    }
+}
+
+/// Ferme un fichier écrit sans taire ce que la fermeture révèle : un partage
+/// réseau n'annonce souvent qu'à ce moment une écriture ratée.
+fn close(o: File) -> Res {
+    use std::os::fd::IntoRawFd;
+    const FUSE: i64 = 0x6573_5546;
+    // `syncfs` ne va pas jusqu'au programme qui tient un tel montage (gvfs, sshfs).
+    if rustix::fs::fstatfs(&o).is_ok_and(|s| s.f_type as i64 == FUSE) {
+        match o.sync_all() {
+            Err(e) if !matches!(e.raw_os_error(), Some(libc::EOPNOTSUPP | libc::ENOSYS | libc::EINVAL)) => return Err(e),
+            _ => {}
+        }
+    }
+    // SAFETY : `into_raw_fd` nous a cédé le descripteur, fermé ici une seule fois.
+    match unsafe { libc::close(o.into_raw_fd()) } {
+        0 => Ok(()),
+        _ => Err(io::Error::last_os_error()).or_else(|e| if e.kind() == io::ErrorKind::Interrupted { Ok(()) } else { Err(e) }),
+    }
+}
+
+/// Tous les points de montage.
+fn mounts() -> Res<Vec<PathBuf>> {
+    Ok(mount_points(&fs::read("/proc/self/mountinfo")?))
+}
+
+fn mount_points(table: &[u8]) -> Vec<PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+    // Espaces et autres y sont écrits en octal : « \040 ».
+    let plain = |f: &[u8]| {
+        let (mut v, mut i) = (vec![], 0);
+        while i < f.len() {
+            let n = f.get(i + 1..i + 4).filter(|d| f[i] == b'\\' && d.iter().all(|c| (b'0'..=b'7').contains(c)));
+            v.push(n.map_or(f[i], |d| d.iter().fold(0u8, |a, c| a.wrapping_mul(8).wrapping_add(c - b'0'))));
+            i += if n.is_some() { 4 } else { 1 };
+        }
+        PathBuf::from(OsString::from_vec(v))
+    };
+    table.split(|b| *b == b'\n').filter_map(|l| l.split(|b| *b == b' ').nth(4)).map(plain).collect()
+}
+
+/// Refuse un dossier où un disque est monté, à sa racine ou plus bas. Le numéro
+/// de disque ne suffirait pas : un sous-volume btrfs a le sien sans être monté,
+/// et un montage « bind » partage celui de son dossier.
+fn no_mount(p: &Path, mounts: &[PathBuf]) -> Res {
+    if !fs::symlink_metadata(p).is_ok_and(|m| m.is_dir()) {
+        return Ok(());
+    }
+    let p = fs::canonicalize(p)?;
+    match mounts.iter().find(|m| m.starts_with(&p)) {
+        Some(m) if *m == p => Err(other("un disque est monté ici, l'éjecter d'abord")),
+        Some(m) => Err(other(format!("un disque est monté dedans ({}), l'éjecter d'abord", crate::util::tilde(m)))),
+        None => Ok(()),
+    }
+}
+
+/// Même refus, pour une liste entière et avant d'y toucher.
+pub fn no_mounts(v: &[PathBuf]) -> Res {
+    if !v.iter().any(|p| fs::symlink_metadata(p).is_ok_and(|m| m.is_dir())) {
+        return Ok(());
+    }
+    let t = mounts()?;
+    v.iter().try_for_each(|p| no_mount(p, &t))
 }
 
 fn stamp(f: &File, m: &fs::Metadata) {
@@ -1153,7 +1564,7 @@ fn stamp(f: &File, m: &fs::Metadata) {
     let _ = f.set_times(t);
 }
 
-fn copy_xattrs(i: &File, o: &File) {
+pub fn copy_xattrs(i: &File, o: &File) {
     let mut names = [0u8; 4096];
     let Ok(n) = rustix::fs::flistxattr(i, &mut names[..]) else { return };
     for name in names[..n].split(|b| *b == 0).filter(|n| n.starts_with(b"user.")) {
@@ -1199,6 +1610,7 @@ fn open_up(p: &Path) {
 /// Supprime pour de bon. Seul compte le résultat : ce qui a disparu en route
 /// n'est pas une erreur.
 fn erase(p: &Path) -> Res {
+    no_mounts(&[p.into()])?;
     sweep(p);
     let r = remove(p).or_else(|_| {
         open_up(p);
@@ -1244,7 +1656,7 @@ fn leave(s: &Path) -> Res {
 
 /// Supprimer ceci demande-t-il les droits administrateur ? `moving` : c'est un
 /// déplacement, qui ne vide pas les dossiers mais doit pouvoir les modifier.
-fn needs_root(p: &Path, moving: bool) -> bool {
+pub fn needs_root(p: &Path, moving: bool) -> bool {
     let me = rustix::process::geteuid().as_raw();
     if me == 0 {
         return false;
@@ -1279,17 +1691,18 @@ fn needs_root(p: &Path, moving: bool) -> bool {
     m.is_dir() && locked(p, me)
 }
 
-/// `sudo` lit le mot de passe dans un tube : il n'apparaît nulle part.
-pub fn sudo(password: &str, args: &[&OsStr]) -> io::Result<()> {
+/// Lit le mot de passe sur son entrée, même si on vient de le donner.
+pub fn sudo_command(args: &[&OsStr]) -> Command {
     // sudo-rs s'il est installé, sinon l'ancien : mêmes options.
     static RS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("sudo-rs").is_file())));
-    let mut c = Command::new(if *RS { "sudo-rs" } else { "sudo" })
-        .args(["-k", "-S", "-p", "", "--"])
-        .args(args)
-        .env("LC_ALL", "C")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
+    let mut c = Command::new(if *RS { "sudo-rs" } else { "sudo" });
+    c.args(["-k", "-S", "-p", "", "--"]).args(args).env("LC_ALL", "C").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c
+}
+
+/// `sudo` lit le mot de passe dans un tube : il n'apparaît nulle part.
+pub fn sudo(password: &str, args: &[&OsStr]) -> io::Result<()> {
+    let mut c = sudo_command(args)
         .spawn()
         .map_err(|_| other("sudo est introuvable"))?;
     let mut i = c.stdin.take().unwrap();
@@ -1313,7 +1726,12 @@ pub fn sudo(password: &str, args: &[&OsStr]) -> io::Result<()> {
 }
 
 fn remove(p: &Path) -> Res {
-    if fs::symlink_metadata(p)?.is_dir() { fs::remove_dir_all(p) } else { fs::remove_file(p) }
+    if fs::symlink_metadata(p)?.is_dir() {
+        no_mounts(&[p.into()])?;
+        fs::remove_dir_all(p)
+    } else {
+        fs::remove_file(p)
+    }
 }
 
 pub fn explain(e: &io::Error) -> String {
@@ -1322,6 +1740,7 @@ pub fn explain(e: &io::Error) -> String {
         io::ErrorKind::NotFound => "introuvable".into(),
         io::ErrorKind::AlreadyExists => "existe déjà".into(),
         io::ErrorKind::StorageFull => "disque plein".into(),
+        io::ErrorKind::QuotaExceeded => "quota de disque atteint".into(),
         io::ErrorKind::ReadOnlyFilesystem => "système de fichiers en lecture seule".into(),
         io::ErrorKind::NotADirectory => "n'est pas un dossier".into(),
         _ => e.to_string(),
@@ -1399,7 +1818,7 @@ pub fn valid_name(n: &OsStr) -> Res {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     struct Tmp(PathBuf);
@@ -1417,6 +1836,25 @@ mod tests {
         fs::write(p.join("src/sub/b.txt"), "b").unwrap();
         std::os::unix::fs::symlink("a.txt", p.join("src/lien")).unwrap();
         Tmp(p)
+    }
+    /// Aller, retour, remplacement et déplacement sur un partage monté en `d`.
+    pub fn reseau(d: &Path) {
+        let t = tmp("reseau");
+        fs::remove_file(t.0.join("src/lien")).unwrap();
+        fs::write(t.0.join("src/gros"), vec![7u8; 3 << 20]).unwrap();
+        let there = d.join("ac-essai");
+        let _ = fs::remove_dir_all(&there);
+        fs::create_dir(&there).unwrap();
+        let ok = |j: Arc<Job>| assert_eq!(*j.errors.lock().unwrap(), Vec::<String>::new());
+        ok(run(&[t.0.join("src")], &there, false, false, None));
+        assert_eq!(fs::read(there.join("src/gros")).unwrap().len(), 3 << 20);
+        ok(run(&[there.join("src")], &t.0.join("dst"), false, true, None));
+        assert_eq!(fs::read_to_string(t.0.join("dst/src/sub/b.txt")).unwrap(), "b");
+        assert_eq!(fs::read_dir(&there).unwrap().count(), 0, "restes");
+        fs::write(there.join("a.txt"), "vieux").unwrap();
+        ok(run(&[t.0.join("src/a.txt")], &there, false, false, Some(Answer::Overwrite)));
+        assert_eq!(fs::read_to_string(there.join("a.txt")).unwrap(), "neuf");
+        fs::remove_dir_all(&there).unwrap();
     }
     fn run(src: &[PathBuf], dest: &Path, exact: bool, mv: bool, ans: Option<Answer>) -> Arc<Job> {
         let j = Job::start(Kind::Copy { src: src.to_vec(), dest: dest.into(), exact, mv, clobber: false }, || ());
@@ -1517,6 +1955,173 @@ mod tests {
         drop(t);
     }
 
+    /// Une copie vers un disque lent déjà occupé attend son tour ; une pause le cède.
+    #[test]
+    fn chacun_son_tour() {
+        let shm = Path::new("/dev/shm"); // vu comme lent, car sous /dev
+        let Some(key) = crate::special::slow_disk(shm) else { return };
+        let t = tmp("tour");
+        let d = shm.join(format!("ac-tour-{}", std::process::id()));
+        fs::create_dir(&d).unwrap();
+        let (j, wake) = (Job::blank(true), || ());
+        let mut first = Runner::new(&j, &wake);
+        first.turn.keys = vec![key];
+        first.check().unwrap();
+        let start = || Job::start(Kind::Copy { src: vec![t.0.join("src/a.txt")], dest: d.clone(), exact: false, mv: false, clobber: true }, || ());
+        let wait = |j: &Job, f: &dyn Fn(&Job) -> bool| {
+            let t = Instant::now();
+            while !f(j) {
+                assert!(t.elapsed().as_secs() < 10, "bloqué : {}", j.current.lock().unwrap());
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        let queued = |j: &Job| j.current.lock().unwrap().starts_with("en attente");
+        let second = start();
+        wait(&second, &queued);
+        assert!(!d.join("a.txt").exists());
+        // Annulée pendant l'attente : elle part sans rien toucher.
+        let third = start();
+        wait(&third, &queued);
+        third.stop();
+        wait(&third, &|j| j.finished.load(Relaxed));
+        assert!(!second.finished.load(Relaxed) && !d.join("a.txt").exists());
+        // La première se met en pause : la seconde passe, puis elle reprend.
+        std::thread::scope(|s| {
+            j.paused.store(true, Relaxed);
+            s.spawn(|| first.check().unwrap());
+            wait(&second, &|j| j.finished.load(Relaxed));
+            j.paused.store(false, Relaxed);
+        });
+        assert_eq!((txt(d.join("a.txt")), second.errors.lock().unwrap().len()), ("neuf".into(), 0));
+        drop(first);
+        wait(&start(), &|j| j.finished.load(Relaxed));
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    /// L'original ne part que si sa copie est entière et qu'il n'a pas changé.
+    #[test]
+    fn original_garde_au_moindre_doute() {
+        let t = tmp("doute");
+        let p = |n: &str| t.0.join(n);
+        for n in ["bon", "change", "tronque", "absent"] {
+            fs::write(p(n), "contenu").unwrap();
+            fs::write(p(&format!("{n}.copie")), "contenu").unwrap();
+        }
+        let j = Job::blank(true);
+        let mut r = Runner::new(&j, &|| ());
+        r.moving = true;
+        r.watch(&t.0).unwrap();
+        for n in ["bon", "change", "tronque", "absent"] {
+            r.done_with(&p(n), &p(&format!("{n}.copie")), &fs::symlink_metadata(p(n)).unwrap()).unwrap();
+        }
+        assert!(p("bon").exists(), "rien ne part avant la fin");
+        fs::write(p("change"), "contenu plus récent").unwrap();
+        fs::write(p("tronque.copie"), "cont").unwrap();
+        fs::remove_file(p("absent.copie")).unwrap();
+        r.settle();
+        assert_eq!(["bon", "change", "tronque", "absent"].map(|n| p(n).exists()), [false, true, true, true]);
+        assert_eq!(j.errors.lock().unwrap().len(), 3);
+    }
+
+    #[test]
+    fn points_de_montage() {
+        let t = b"30 1 0:26 /@ / rw - btrfs /dev/r rw\n40 30 8:1 / /run/media/f/MA\\040CL\\303\\211 rw - vfat /dev/sda1 rw\n";
+        assert_eq!(mount_points(t), [Path::new("/"), Path::new("/run/media/f/MA CLÉ")]);
+    }
+
+    /// De vrais montages, dans un espace à part : la machine n'en voit rien.
+    #[test]
+    fn disque_monte_dans_un_dossier() {
+        let o = Command::new("unshare").args(["-Urm"]).arg(std::env::current_exe().unwrap()).args(["--ignored", "--exact", "ops::tests::disque_monte_a_part", "--nocapture"]).output();
+        match o {
+            Ok(o) if String::from_utf8_lossy(&o.stderr).starts_with("unshare:") => eprintln!("montages impossibles ici, essai passé"),
+            Ok(o) => assert!(o.status.success() && String::from_utf8_lossy(&o.stdout).contains("1 passed"), "{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)),
+            Err(_) => {}
+        }
+    }
+
+    #[test]
+    #[ignore = "lancé par disque_monte_dans_un_dossier"]
+    fn disque_monte_a_part() {
+        // Jamais hors d'un espace à part.
+        assert_ne!(fs::read_link("/proc/self/ns/mnt").unwrap(), fs::read_link(format!("/proc/{}/ns/mnt", std::os::unix::process::parent_id())).unwrap_or_default());
+        let t = tmp("montage");
+        let mount = |a: &[&OsStr]| assert!(Command::new("mount").args(a).status().unwrap().success());
+        let (cle, lie) = (t.0.join("dossier/sous/ma clé"), t.0.join("lie/ici"));
+        for d in [&cle, &lie, &t.0.join("vrai"), &t.0.join("ailleurs"), &t.0.join("Trash/files"), &t.0.join("libre/a/b")] {
+            fs::create_dir_all(d).unwrap();
+        }
+        fs::write(t.0.join("vrai/précieux"), "x").unwrap();
+        fs::write(t.0.join("dossier/voisin"), "x").unwrap();
+        mount(&["-t".as_ref(), "tmpfs".as_ref(), "tmpfs".as_ref(), cle.as_ref()]);
+        mount(&["-t".as_ref(), "tmpfs".as_ref(), "tmpfs".as_ref(), t.0.join("ailleurs").as_ref()]);
+        // Même disque des deux côtés : seul le tableau des montages le sait.
+        mount(&["--bind".as_ref(), t.0.join("vrai").as_ref(), lie.as_ref()]);
+        fs::write(cle.join("photo"), "x").unwrap();
+        let go = |k| {
+            let j = Job::start(k, || ());
+            while !j.finished.load(Relaxed) {
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let e = j.errors.lock().unwrap().clone();
+            e
+        };
+        let (d, l) = (t.0.join("dossier"), t.0.join("lie"));
+        let intact = || cle.join("photo").exists() && d.join("voisin").exists() && lie.join("précieux").exists();
+        for k in [Kind::Delete(vec![d.clone(), l.clone()]), Kind::Trash(vec![d.clone(), l.clone()])] {
+            let e = go(k);
+            assert!(e.len() == 2 && e[0].contains("un disque est monté dedans") && intact(), "{e:?}");
+        }
+        // Vers un autre disque : ce serait vider la clé.
+        let e = go(Kind::Copy { src: vec![d.clone()], dest: t.0.join("ailleurs"), exact: false, mv: true, clobber: false });
+        assert!(e.len() == 1 && intact(), "{e:?}");
+        assert!(no_mounts(&[cle.clone()]).is_err() && crate::admin::Step::Erase(vec![d.clone()]).run().is_err() && intact());
+        // Un dossier parti à la corbeille avec son montage.
+        fs::rename(&d, t.0.join("Trash/files/dossier")).unwrap();
+        assert_eq!(go(Kind::EmptyTrash(t.0.join("Trash"))).len(), 1);
+        assert!(t.0.join("Trash/files/dossier/sous/ma clé/photo").exists());
+        // Ce qui n'a rien de monté part comme avant, un lien vers un disque aussi.
+        std::os::unix::fs::symlink(&lie, t.0.join("lien")).unwrap();
+        assert!(go(Kind::Delete(vec![t.0.join("libre"), t.0.join("lien")])).is_empty());
+        assert!(!t.0.join("libre").exists() && fs::symlink_metadata(t.0.join("lien")).is_err() && intact_bind(&lie));
+        // Un disque d'un méga-octet : prévenu avant, puis arrêté au premier refus.
+        let petit = t.0.join("petit");
+        fs::create_dir(&petit).unwrap();
+        mount(&["-t".as_ref(), "tmpfs".as_ref(), "-osize=1m".as_ref(), "tmpfs".as_ref(), petit.as_ref()]);
+        fs::create_dir(t.0.join("lot")).unwrap();
+        (0..40).for_each(|i| fs::write(t.0.join(format!("lot/{i}")), vec![1u8; 100 << 10]).unwrap());
+        for (go, mv) in [(false, false), (true, false), (true, true)] {
+            let j = Job::start(Kind::Copy { src: vec![t.0.join("lot")], dest: petit.clone(), exact: false, mv, clobber: true }, || ());
+            let mut asked = 0;
+            while !j.finished.load(Relaxed) {
+                let q = *j.short.lock().unwrap();
+                if let Some((need, free)) = q {
+                    asked += 1;
+                    assert!(need == 4000 << 10 && free <= 1 << 20, "{need} {free}");
+                    j.reply(if go { Answer::Overwrite } else { Answer::Cancel }, false);
+                }
+                std::thread::sleep(Duration::from_millis(2));
+            }
+            let e = j.errors.lock().unwrap().clone();
+            assert_eq!((asked, e.len()), (1, usize::from(go)), "{e:?}");
+            assert!(!go || e[0].contains("disque plein") && e[0].contains("Arrêté là"), "{e:?}");
+            // Rien de tronqué, et aucun original perdu.
+            for i in 0..40 {
+                let (from, to) = (fs::metadata(t.0.join(format!("lot/{i}"))), fs::metadata(petit.join(format!("lot/{i}"))));
+                assert!(to.as_ref().map_or(true, |m| m.len() == 100 << 10) && (from.is_ok() || to.is_ok()), "{i}");
+            }
+            let _ = fs::remove_dir_all(petit.join("lot"));
+        }
+        assert!(Command::new("umount").arg(&petit).status().unwrap().success());
+        for m in [t.0.join("Trash/files/dossier/sous/ma clé"), t.0.join("ailleurs"), lie.clone()] {
+            assert!(Command::new("umount").arg(m).status().unwrap().success());
+        }
+    }
+
+    fn intact_bind(lie: &Path) -> bool {
+        lie.join("précieux").exists()
+    }
+
     #[test]
     fn corbeille_restaurer_vider() {
         use std::os::unix::fs::PermissionsExt;
@@ -1600,6 +2205,65 @@ mod tests {
         println!("suppression : {:?}, reste {}", run(&w, &["rm", "-rf", "--one-file-system", "--", "/racine/a b"]), Path::new("/racine/a b").exists());
         println!("mauvais : {:?}", run("faux", &["true"]));
         println!("vide : {:?}", run("", &["true"]));
+    }
+
+    /// Nombre de fils imposé par `mesure_fils`.
+    pub static FILS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// AC_SOURCE=dossier AC_CIBLE=dossier1:dossier2 cargo test mesure_fils -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn mesure_fils() {
+        let (Some(s), Some(d)) = (std::env::var_os("AC_SOURCE"), std::env::var_os("AC_CIBLE")) else { return };
+        let s = PathBuf::from(s);
+        fn cold(p: &Path) {
+            for e in fs::read_dir(p).unwrap().flatten() {
+                if e.file_type().unwrap().is_dir() {
+                    cold(&e.path());
+                } else if let Ok(f) = File::open(e.path()) {
+                    let _ = rustix::fs::fadvise(&f, 0, None, rustix::fs::Advice::DontNeed);
+                }
+            }
+        }
+        let go = |k| {
+            let t = Instant::now();
+            let j = Job::start(k, || ());
+            while !j.finished.load(Relaxed) {
+                std::thread::sleep(Duration::from_micros(200));
+            }
+            assert!(j.errors.lock().unwrap().is_empty());
+            t.elapsed().as_secs_f32() * 1000.0
+        };
+        const N: [usize; 8] = [1, 2, 3, 4, 6, 8, 12, 16];
+        for d in std::env::split_paths(&d) {
+            let d = d.join(format!("ac-mesure-{}", std::process::id()));
+            fs::create_dir_all(&d).unwrap();
+            let c = d.join(s.file_name().unwrap());
+            let copy = || Kind::Copy { src: vec![s.clone()], dest: d.clone(), exact: false, mv: false, clobber: false };
+            let mut v = vec![[vec![], vec![], vec![]]; N.len()];
+            // À tour de rôle : une dérive de la machine touche tous les réglages.
+            for turn in 0..5 {
+                for k in 0..N.len() {
+                    let i = (k * 3 + turn) % N.len();
+                    FILS.store(N[i], Relaxed);
+                    v[i][0].push(go(copy()));
+                    v[i][2].push(go(Kind::Delete(vec![c.clone()])));
+                    cold(&s);
+                    v[i][1].push(go(copy()));
+                    v[i][2].push(go(Kind::Delete(vec![c.clone()])));
+                }
+            }
+            println!("{} : ms, médiane\n  fils  à chaud  à froid  suppression", d.display());
+            for (n, v) in N.iter().zip(&mut v) {
+                let m = v.each_mut().map(|v| {
+                    v.sort_by(f32::total_cmp);
+                    v[v.len() / 2]
+                });
+                println!("  {n:4} {:8.0} {:8.0} {:8.0}", m[0], m[1], m[2]);
+            }
+            fs::remove_dir(&d).unwrap();
+        }
+        FILS.store(0, Relaxed);
     }
 
     #[test]

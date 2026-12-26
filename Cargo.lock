@@ -227,6 +227,7 @@ dependencies = [
  "libc",
  "memchr",
  "mime_guess",
+ "png",
  "rayon",
  "regex",
  "resvg 0.51.0",

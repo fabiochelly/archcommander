@@ -168,6 +168,11 @@ pub struct Shell {
     metrics: Option<(f32, f32, Metrics)>,
     /// Lettres déjà dessinées, donc déjà sur la carte graphique.
     known: rustc_hash::FxHashSet<(char, Flags)>,
+    /// Dessins de lettres déjà envoyés à la carte graphique, par leur place sur
+    /// la planche. Une lettre en a plusieurs : ligatures, décalages au pixel.
+    slots: rustc_hash::FxHashSet<[u16; 4]>,
+    /// Remplissage de la planche : il ne baisse que si elle est vidée.
+    full: f32,
     /// Où et comment il a été dessiné la dernière fois.
     last: Option<Last>,
     /// Des caractères chinois, japonais ou coréens attendent leur police.
@@ -277,7 +282,7 @@ impl Shell {
         let term = Arc::new(FairMutex::new(Term::new(conf, &Size(size.0, size.1), Proxy(sh.clone()))));
         let (t, s) = (term.clone(), sh.clone());
         let pump = std::thread::Builder::new().name("terminal".into()).stack_size(192 << 10).spawn(move || pump(&t, &s, screen))?;
-        Ok(Shell { term, sh, pump: Some(pump), id, name: None, size, focused: false, wheel: 0.0, mouse: None, plain: Default::default(), metrics: None, known: Default::default(), last: None, cjk: false, missing: vec![], typed: false, picking: false, told: None, since: None })
+        Ok(Shell { term, sh, pump: Some(pump), id, name: None, size, focused: false, wheel: 0.0, mouse: None, plain: Default::default(), metrics: None, known: Default::default(), slots: Default::default(), full: 0.0, last: None, cjk: false, missing: vec![], typed: false, picking: false, told: None, since: None })
     }
 
     /// L'application se ferme : le gardien prend la suite.
@@ -404,6 +409,7 @@ impl Shell {
                 t.scroll_display(Scroll::Bottom);
             }
         }
+        eframe::delays::sent();
         self.sh.send(b);
         self.typed = true;
     }
@@ -544,6 +550,7 @@ impl Shell {
         }
         self.sh.hoping.store(false, SeqCst);
         self.sh.dirty.store(false, SeqCst);
+        eframe::delays::taken();
     }
 
     /// A-t-il quelque chose de neuf à montrer ?
@@ -579,6 +586,11 @@ impl Shell {
         let rows = self.size.1;
         let px = |v: f32| (v * ppp).round() / ppp;
         let mut fresh = false;
+        let full = p.ctx().fonts_mut(|f| f.font_atlas_fill_ratio());
+        if full < self.full {
+            self.slots.clear();
+        }
+        self.full = full;
         let pal = palette(th);
         let sel_bg = mix(th.bg, th.accent, 0.38);
         let mut boxes: Vec<(char, Rect, Color32)> = vec![];
@@ -714,6 +726,10 @@ impl Shell {
                 from = end;
             }
             let g = p.layout_job(job);
+            for u in g.rows.iter().flat_map(|r| &r.glyphs).map(|g| g.uv_rect).filter(|u| !u.is_nothing()) {
+                let k = [u.min[0], u.min[1], u.max[0], u.max[1]];
+                fresh |= if strict { !self.slots.contains(&k) } else { self.slots.insert(k) };
+            }
             // Venu d'une autre police : centré dans sa case.
             let x = if t.plain { t.rect.left() } else { px(t.rect.center().x - g.size().x / 2.0) };
             p.galley(pos2(x, t.rect.top()), g, Color32::WHITE);
@@ -1198,6 +1214,9 @@ fn pump(term: &FairMutex<Term<Proxy>>, s: &Shared, screen: Vec<u8>) {
 }
 
 fn repaint(s: &Shared) {
+    if s.visible.load(Relaxed) {
+        eframe::delays::output();
+    }
     if s.visible.load(Relaxed) && !s.dirty.swap(true, SeqCst) {
         if s.hoping.load(SeqCst) {
             // L'image en cours va le montrer : pas besoin d'une autre.

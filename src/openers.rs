@@ -5,10 +5,13 @@ use globset::{GlobBuilder, GlobMatcher};
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::io::Read;
-use std::os::unix::ffi::{OsStrExt, OsStringExt};
+use std::os::unix::ffi::OsStringExt;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::Mutex;
+use std::thread::JoinHandle;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opener {
@@ -214,29 +217,49 @@ pub fn clipboard_files(files: &[PathBuf]) {
     let mut s = String::new();
     for f in files {
         s.push_str("file://");
-        for &b in f.as_os_str().as_bytes() {
-            if b.is_ascii_alphanumeric() || b"/-_.~".contains(&b) {
-                s.push(b as char);
-            } else {
-                s.push_str(&format!("%{b:02X}"));
-            }
-        }
+        s.push_str(&crate::util::uri(f));
         s.push_str("\r\n");
     }
-    std::thread::spawn(move || {
+    // Dans l'ordre, et jamais lu avant d'être en place.
+    let mut last = COPYING.lock().unwrap();
+    let before = last.take();
+    *last = Some(std::thread::spawn(move || {
+        let _ = before.map(|t| t.join());
         let c = Command::new("wl-copy").args(["-t", "text/uri-list"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-        if let Ok(mut c) = c {
+        let ok = c.is_ok_and(|mut c| {
             if let Some(mut i) = c.stdin.take() {
                 let _ = std::io::Write::write_all(&mut i, s.as_bytes());
             }
-            let _ = c.wait();
-        }
-    });
+            c.wait().is_ok_and(|s| s.success())
+        });
+        SHARED.store(ok, Relaxed);
+    }));
 }
 
-pub fn clipboard_read_files() -> Vec<PathBuf> {
-    let Ok(o) = Command::new("wl-paste").args(["-n", "-t", "text/uri-list"]).stderr(Stdio::null()).output() else { return vec![] };
-    parse_uris(&String::from_utf8_lossy(&o.stdout))
+/// Copie en route vers le presse-papiers.
+static COPYING: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+/// La dernière copie y est bien arrivée.
+static SHARED: AtomicBool = AtomicBool::new(true);
+
+/// Fichiers du presse-papiers. `None` : il n'est pas joignable.
+pub fn clipboard_read_files() -> Option<Vec<PathBuf>> {
+    let t = COPYING.lock().unwrap().take();
+    let _ = t.map(|t| t.join());
+    if !SHARED.load(Relaxed) {
+        return None;
+    }
+    let o = Command::new("wl-paste").args(["-n", "-t", "text/uri-list"]).stderr(Stdio::null()).output().ok()?;
+    Some(parse_uris(&String::from_utf8_lossy(&o.stdout)))
+}
+
+/// Ce qu'il faut coller, et si c'est un déplacement. Notre propre copie ne vaut
+/// que si le presse-papiers la contient encore.
+pub fn to_paste(there: Option<Vec<PathBuf>>, ours: Option<(Vec<PathBuf>, bool)>) -> (Vec<PathBuf>, bool) {
+    match (there, ours) {
+        (Some(v), Some((o, mv))) if v == o => (v, mv),
+        (Some(v), _) => (v, false),
+        (None, o) => o.unwrap_or_default(),
+    }
 }
 
 fn parse_uris(s: &str) -> Vec<PathBuf> {
@@ -251,6 +274,17 @@ fn parse_uris(s: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn que_coller() {
+        let v = |s: &str| vec![PathBuf::from(s)];
+        let cut = Some((v("/a"), true));
+        assert_eq!(to_paste(Some(v("/a")), cut.clone()), (v("/a"), true));
+        assert_eq!(to_paste(Some(v("/b")), cut.clone()), (v("/b"), false), "copié ailleurs depuis");
+        assert_eq!(to_paste(Some(vec![]), cut.clone()), (vec![], false), "du texte copié depuis");
+        assert_eq!(to_paste(None, cut), (v("/a"), true), "sans presse-papiers système");
+        assert_eq!(to_paste(Some(v("/b")), None), (v("/b"), false));
+    }
 
     #[test]
     fn regles_yazi() {

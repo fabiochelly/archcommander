@@ -5,6 +5,7 @@
 //! qui est affiché. Pas de mmap : un journal tronqué pendant la lecture
 //! ferait tomber le programme (SIGBUS).
 
+use crate::card::Card;
 use crate::sheet::{self, Sheet};
 use crate::theme::Theme;
 use crate::util::{date, human, thousands};
@@ -16,8 +17,13 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, RwLock};
+use std::time::{Duration, Instant};
 
 const STEP: u64 = 64;
+/// Hauteur du pied de page.
+const FOOT: f32 = 26.0;
+/// Avant de dire qu'un fichier se fait attendre.
+const PATIENCE: Duration = Duration::from_millis(600);
 
 enum Src {
     File(File),
@@ -221,7 +227,20 @@ pub enum Body {
     Text(Arc<Text>),
     /// PDF ou image.
     Sheet(Box<Sheet>),
+    /// Vidéo, son, archive, programme…
+    Card(Box<Card>),
     Error(String),
+}
+
+/// Façon de montrer un fichier.
+#[derive(Clone, Copy, PartialEq)]
+enum Show {
+    /// La plus parlante.
+    Best,
+    /// Son texte, ou ce qu'en disent les outils.
+    Plain,
+    /// Ses octets.
+    Raw,
 }
 
 pub struct Viewer {
@@ -242,8 +261,12 @@ pub struct Viewer {
     page: u64,
     /// Fichier temporaire à effacer à la fermeture (extrait d'une archive).
     pub temp: Option<PathBuf>,
-    /// Montrer le texte d'un PDF, et non ses pages.
-    plain: bool,
+    show: Show,
+    /// Une autre présentation existe : pages d'un PDF, fiche.
+    rich: bool,
+    since: Instant,
+    /// Le fichier a changé : à relire, l'ancien restant à l'écran en attendant.
+    stale: bool,
 }
 
 impl Drop for Viewer {
@@ -266,29 +289,35 @@ fn output(bin: &str, args: &[&str], p: &Path) -> Option<Vec<u8>> {
     (o.status.success() && !o.stdout.is_empty()).then_some(o.stdout)
 }
 
-fn load(p: &Path, plain: bool, ctx: &egui::Context) -> Body {
+fn load(p: &Path, show: Show, ctx: &egui::Context) -> Body {
     let ext = p.extension().unwrap_or_default().to_string_lossy().to_lowercase();
     const PIX: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff", "heic", "avif", "svg", "psd", "xcf"];
     if PIX.contains(&ext.as_str()) {
-        let direct = image::ImageReader::open(p).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.decode().ok());
-        let img = direct.or_else(|| {
-            let b = output("magick", &["{}", "-resize", "2048x2048>", "png:-"], p)?;
-            image::load_from_memory(&b).ok()
+        let img = crate::photo::Photo::open(p).or_else(|| {
+            let b = output("magick", &["{}", "-auto-orient", "-filter", "MagicKernelSharp2021", "-resize", "2048x2048>", "-define", "png:compression-level=1", "png:-"], p)
+                .or_else(|| output("magick", &["{}", "-auto-orient", "-resize", "2048x2048>", "png:-"], p))?;
+            Some(image::load_from_memory(&b).ok()?.into())
         });
         if let Some(i) = img {
             return Body::Sheet(Box::new(sheet::image(i, ctx)));
         }
     }
-    if ext == "pdf" && !plain {
+    if ext == "pdf" && show == Show::Best {
         return match sheet::pdf(p, ctx) {
             Ok(s) => Body::Sheet(Box::new(s)),
             Err(e) => Body::Error(e),
         };
     }
+    if show == Show::Best
+        && let Some(c) = Card::open(p)
+    {
+        return Body::Card(Box::new(c));
+    }
     let text = match ext.as_str() {
+        _ if show == Show::Raw => None,
         "pdf" => output("pdftotext", &["-layout", "-l", "40", "{}", "-"], p),
         "docx" | "odt" => output("office2txt", &["--width=110", "{}"], p),
-        "mp4" | "mkv" | "webm" | "avi" | "mov" | "m4v" | "mp3" | "flac" | "ogg" | "opus" | "wav" | "m4a" => output("mediainfo", &["{}"], p),
+        x if crate::card::is_media(x) => output("mediainfo", &["{}"], p),
         _ => None,
     };
     if let Some(t) = text {
@@ -301,16 +330,19 @@ fn load(p: &Path, plain: bool, ctx: &egui::Context) -> Body {
             let _ = f.by_ref().take(4 << 20).read_to_end(&mut v);
             Body::Text(Arc::new(Text::new(Src::Mem(v))))
         }
-        Ok(f) => Body::Text(Arc::new(Text::new(Src::File(f)))),
+        Ok(f) => {
+            let t = Text::new(Src::File(f));
+            if t.binary && show == Show::Best { Body::Card(Box::new(Card::plain(p))) } else { Body::Text(Arc::new(t)) }
+        }
         Err(e) => Body::Error(crate::ops::explain(&e)),
     }
 }
 
-/// Tour de décodage : deux places.
-struct Turn;
-static TURNS: (Mutex<u8>, std::sync::Condvar) = (Mutex::new(2), std::sync::Condvar::new());
+/// Tour de décodage : quatre places.
+pub struct Turn;
+static TURNS: (Mutex<u8>, std::sync::Condvar) = (Mutex::new(4), std::sync::Condvar::new());
 
-fn turn() -> Turn {
+pub fn turn() -> Turn {
     let mut n = TURNS.1.wait_while(TURNS.0.lock().unwrap(), |n| *n == 0).unwrap();
     *n -= 1;
     Turn
@@ -326,10 +358,10 @@ impl Drop for Turn {
 impl Viewer {
     pub fn open(path: &Path, find: &str, ctx: &egui::Context) -> Viewer {
         // Venu d'une recherche de texte : c'est lui qu'il faut montrer.
-        Self::open_as(path, find, !find.is_empty(), ctx)
+        Self::open_as(path, find, if find.is_empty() { Show::Best } else { Show::Plain }, ctx)
     }
 
-    fn open_as(path: &Path, find: &str, plain: bool, ctx: &egui::Context) -> Viewer {
+    fn open_as(path: &Path, find: &str, show: Show, ctx: &egui::Context) -> Viewer {
         let m = std::fs::metadata(path).ok();
         let body = Arc::new(Mutex::new(Body::Loading));
         let special = m.as_ref().is_some_and(|m| !m.is_file());
@@ -338,17 +370,23 @@ impl Viewer {
         } else {
             let (b, p, c) = (body.clone(), path.to_path_buf(), ctx.clone());
             std::thread::spawn(move || {
-                // Deux décodages à la fois : dérouler vite une liste de photos
+                // Quelques décodages à la fois : dérouler vite une liste de photos
                 // n'en empile pas trente. Un aperçu refermé n'est pas décodé.
                 let turn = turn();
                 if Arc::strong_count(&b) < 2 {
                     return;
                 }
-                let r = load(&p, plain, &c);
+                let r = load(&p, show, &c);
                 drop(turn);
                 let t = if let Body::Text(t) = &r { Some(t.clone()) } else { None };
+                let visual = if let Body::Card(c) = &r { Some(c.visual()) } else { None };
                 *b.lock().unwrap() = r;
                 c.request_repaint();
+                if let Some(v) = visual {
+                    // Refermé entre-temps, l'aperçu doit pouvoir l'arrêter.
+                    drop(b);
+                    return v(&|| c.request_repaint());
+                }
                 if let Some(t) = t {
                     if Arc::strong_count(&b) > 1 {
                         t.build(&|| c.request_repaint());
@@ -366,7 +404,7 @@ impl Viewer {
             top: 0,
             left: 0.0,
             rest: 0.0,
-            hex: None,
+            hex: (show == Show::Raw).then_some(true),
             find: find.into(),
             finding: false,
             focus_find: false,
@@ -374,7 +412,10 @@ impl Viewer {
             cache: None,
             page: 20,
             temp: None,
-            plain,
+            show,
+            rich: path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")),
+            since: Instant::now(),
+            stale: false,
         };
         if !find.is_empty() {
             v.mark = Some(u64::MAX); // cherche dès que le texte est prêt
@@ -382,32 +423,58 @@ impl Viewer {
         v
     }
 
+    /// Avance ce qui reste à faire avant de pouvoir le montrer dans `rect`, d'un
+    /// seul coup et sans vide. Vrai : prêt.
+    fn prepare(&mut self, rect: Rect, ctx: &egui::Context) -> bool {
+        let area = rect.with_max_y(rect.bottom() - FOOT);
+        match &mut *self.body.lock().unwrap() {
+            Body::Loading => false,
+            Body::Sheet(s) => s.prepare(area, ctx),
+            // Un visuel qui tarde (réseau) arrivera sur la fiche déjà affichée.
+            Body::Card(c) => c.ready() || self.since.elapsed() > PATIENCE,
+            _ => true,
+        }
+    }
+
+    fn weight(&self) -> usize {
+        match &*self.body.lock().unwrap() {
+            Body::Sheet(s) => s.weight(),
+            Body::Card(c) => c.weight(),
+            _ => 0,
+        }
+    }
+
+    /// Le fichier est-il encore celui qu'on a lu ?
+    fn current(&self) -> bool {
+        std::fs::metadata(&self.path).is_ok_and(|m| (m.len(), std::os::unix::fs::MetadataExt::mtime(&m)) == (self.size, self.mtime))
+    }
+
     /// Image entière : les flèches passent à la suivante.
     pub fn is_image(&self) -> bool {
         matches!(&*self.body.lock().unwrap(), Body::Sheet(s) if s.is_image() && !s.is_zoomed())
     }
 
-    fn is_pdf(&self) -> bool {
-        self.path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+    fn is_card(&self) -> bool {
+        matches!(&*self.body.lock().unwrap(), Body::Card(_))
     }
 
-    /// Le PDF en texte, ou l'inverse.
-    fn swap(&mut self, ctx: &egui::Context) {
+    /// Change de présentation : pages ou fiche, texte, octets.
+    fn swap(&mut self, show: Show, ctx: &egui::Context) {
         let temp = self.temp.take();
-        *self = Self::open_as(&self.path.clone(), "", !self.plain, ctx);
-        self.temp = temp;
+        *self = Self::open_as(&self.path.clone(), "", show, ctx);
+        (self.temp, self.rich) = (temp, true);
     }
 
-    /// Caractères tapés : zoom, et texte d'un PDF.
+    /// Caractères tapés : zoom, et texte d'un PDF ou d'une fiche.
     pub fn typed(&mut self, c: &str, ctx: &egui::Context) {
         let steps = match c {
             "/" => {
-                if self.is_pdf() && !self.plain {
-                    self.swap(ctx);
+                if (self.rich || self.is_card()) && self.show == Show::Best {
+                    self.swap(Show::Plain, ctx);
                 }
                 return self.start_find();
             }
-            "t" if self.is_pdf() => return self.swap(ctx),
+            "t" if self.rich || self.is_card() => return self.swap(if self.show == Show::Best { Show::Plain } else { Show::Best }, ctx),
             "+" | "=" => 1.0,
             "-" => -1.0,
             "0" => 0.0,
@@ -441,6 +508,27 @@ impl Viewer {
 
     /// Rend `false` si la touche n'est pas pour la visionneuse.
     pub fn key(&mut self, key: Key, ctrl: bool, ctx: &egui::Context) -> bool {
+        if self.is_card() && (key == Key::H || ctrl && key == Key::F) {
+            self.swap(if key == Key::H { Show::Raw } else { Show::Plain }, ctx);
+            if key == Key::F {
+                self.start_find();
+            }
+            return true;
+        }
+        if let Body::Card(c) = &mut *self.body.lock().unwrap() {
+            match key {
+                Key::ArrowDown | Key::J => c.scroll(0.12),
+                Key::ArrowUp | Key::K => c.scroll(-0.12),
+                Key::PageDown | Key::Space => c.scroll(0.9),
+                Key::PageUp => c.scroll(-0.9),
+                Key::Home => c.scroll(-1e6),
+                Key::End => c.scroll(1e6),
+                Key::ArrowRight => c.turn(1),
+                Key::ArrowLeft => c.turn(-1),
+                _ => return false,
+            }
+            return true;
+        }
         if let Body::Sheet(s) = &mut *self.body.lock().unwrap() {
             match key {
                 Key::ArrowDown | Key::J => s.go(vec2(0.0, 0.12)),
@@ -486,7 +574,7 @@ impl Viewer {
     pub fn ui(&mut self, ui: &mut Ui, rect: Rect, th: &Theme, size: f32) {
         let ctx = ui.ctx().clone();
         ui.painter().rect_filled(rect, 0.0, th.bg);
-        let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 26.0), rect.max);
+        let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - FOOT), rect.max);
         let area = Rect::from_min_max(rect.min, pos2(rect.right(), foot.top()));
         let resp = ui.interact(area, ui.scope_id().with("vue"), Sense::hover());
         let p = ui.painter_at(area);
@@ -495,6 +583,8 @@ impl Viewer {
         let body = self.body.clone();
         let mut g = body.lock().unwrap();
         match &mut *g {
+            // Souvent prêt avant qu'on ait pu lire le mot.
+            Body::Loading if self.since.elapsed() < PATIENCE => ctx.request_repaint_after(PATIENCE - self.since.elapsed()),
             Body::Loading => {
                 p.text(area.center(), Align2::CENTER_CENTER, "Chargement…", FontId::proportional(size), th.dim);
             }
@@ -503,6 +593,9 @@ impl Viewer {
             }
             Body::Sheet(s) => {
                 info = format!("{}   {info}", s.ui(ui, area, th, size));
+            }
+            Body::Card(c) => {
+                info = format!("{}   {info}   t texte   h hexa", c.ui(ui, area, th, size * text_zoom(&ctx, |z| z)));
             }
             Body::Text(t) => {
                 let t = t.clone();
@@ -626,6 +719,117 @@ impl Viewer {
     }
 }
 
+/// Passage d'un fichier à l'autre : le précédent reste à l'écran jusqu'à ce que
+/// le suivant soit prêt, et les images voisines sont préparées d'avance.
+#[derive(Default)]
+pub struct Reel {
+    coming: Option<Viewer>,
+    cards: Vec<Viewer>,
+    /// Dernière position dans la liste, et sens de la marche.
+    at: usize,
+    back: bool,
+}
+
+/// Images décodées gardées d'avance, au plus.
+const AHEAD: usize = 256 << 20;
+
+impl Reel {
+    pub fn is_empty(&self) -> bool {
+        self.coming.is_none() && self.cards.is_empty()
+    }
+
+    /// Annonce le fichier à montrer.
+    pub fn call(&mut self, shown: Option<&Viewer>, p: &Path, ctx: &egui::Context) {
+        if shown.is_some_and(|v| v.path == p && !v.stale) {
+            let old = self.coming.take();
+            self.keep(old);
+        } else if self.coming.as_ref().is_none_or(|v| v.path != p) {
+            let ready = self.cards.iter().position(|v| v.path == p).map(|i| self.cards.remove(i)).filter(Viewer::current);
+            let mut v = ready.unwrap_or_else(|| Viewer::open(p, "", ctx));
+            v.since = Instant::now();
+            let old = self.coming.replace(v);
+            self.keep(old);
+        }
+    }
+
+    /// Le fichier à montrer est déjà ouvert.
+    pub fn bring(&mut self, v: Viewer) {
+        self.coming = Some(v);
+    }
+
+    /// Ces fichiers viennent de changer.
+    pub fn outdated(&mut self, shown: Option<&mut Viewer>, v: &[PathBuf]) {
+        self.cards.retain(|c| !v.contains(&c.path));
+        self.coming.take_if(|c| v.contains(&c.path));
+        if let Some(s) = shown.filter(|s| v.contains(&s.path)) {
+            s.stale = true;
+        }
+    }
+
+    /// Plus rien n'est attendu.
+    pub fn halt(&mut self) {
+        self.coming = None;
+    }
+
+    fn keep(&mut self, v: Option<Viewer>) {
+        // Un fichier temporaire part avec son aperçu.
+        self.cards.extend(v.filter(|v| v.temp.is_none() && !v.stale));
+    }
+
+    /// À chaque image : montre celui qui vient s'il est prêt.
+    pub fn turn(&mut self, shown: &mut Option<Viewer>, rect: Rect, ctx: &egui::Context) {
+        let Some(v) = &mut self.coming else { return };
+        // Rien à garder à l'écran : autant montrer ce qui vient.
+        if v.prepare(rect, ctx) || shown.is_none() {
+            let old = std::mem::replace(shown, self.coming.take());
+            self.keep(old);
+        }
+    }
+
+    /// Celui qui vient se fait attendre : le dire sans rien effacer.
+    pub fn sign(&self, ui: &Ui, rect: Rect, th: &Theme, size: f32) {
+        let Some(v) = &self.coming else { return };
+        if v.since.elapsed() < PATIENCE {
+            return ui.ctx().request_repaint_after(PATIENCE - v.since.elapsed());
+        }
+        let p = ui.painter_at(rect);
+        let g = p.layout_no_wrap(format!("Chargement de {}…", v.path.file_name().unwrap_or_default().to_string_lossy()), FontId::proportional(size - 1.0), th.text);
+        let r = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - FOOT - 22.0), g.size() + vec2(24.0, 10.0));
+        p.rect_filled(r, r.height() / 2.0, crate::theme::alpha(th.deep, 0.9));
+        p.galley(r.center() - g.size() / 2.0, g, th.text);
+    }
+
+    /// Prépare les voisines, dans l'ordre affiché : d'abord dans le sens de la
+    /// marche. `image` : le chemin de la ligne, si c'est une image.
+    pub fn ahead(&mut self, shown: Option<&Viewer>, at: usize, rows: usize, rect: Rect, ctx: &egui::Context, image: impl Fn(usize) -> Option<PathBuf>) {
+        if at != self.at {
+            (self.back, self.at) = (at < self.at, at);
+        }
+        let near = |back: bool, n: usize| {
+            let of = |d: usize| if back { at.checked_sub(d) } else { Some(at + d).filter(|r| *r < rows) };
+            (1..=40).map_while(of).filter_map(&image).take(n).collect::<Vec<_>>()
+        };
+        let mut want = near(self.back, 3);
+        want.extend(near(!self.back, 1));
+        self.cards.retain(|v| want.contains(&v.path));
+        let busy = self.cards.iter_mut().filter_map(|v| (!v.prepare(rect, ctx)).then_some(())).count();
+        // Deux à la fois, et jamais avant celle qu'on attend.
+        if busy > 1 || self.coming.is_some() || self.cards.iter().map(Viewer::weight).sum::<usize>() > AHEAD {
+            return;
+        }
+        if let Some(p) = want.iter().find(|p| self.cards.iter().all(|v| v.path != **p) && shown.is_none_or(|v| v.path != **p)) {
+            self.cards.push(Viewer::open(p, "", ctx));
+        }
+    }
+
+    pub fn clear(&mut self) {
+        if !self.is_empty() {
+            (self.coming, self.cards) = (None, vec![]);
+            crate::index::tidy();
+        }
+    }
+}
+
 /// Zoom du texte, gardé d'un fichier à l'autre.
 fn text_zoom(ctx: &egui::Context, f: impl FnOnce(f32) -> f32) -> f32 {
     let id = egui::Id::unique("zoom-texte");
@@ -682,5 +886,27 @@ mod tests {
         let t = Text::new(Src::Mem(v));
         let l = t.get(0, 5);
         assert_eq!((l.len(), l[0].len(), l[1].as_str()), (2, 4000, "fin"));
+    }
+
+    /// Temps d'aperçu par genre de fichier : AC_FICHIERS, un chemin par ligne.
+    #[test]
+    #[ignore]
+    fn mesure_apercus() {
+        let ctx = egui::Context::default();
+        let mut all: std::collections::BTreeMap<String, Vec<[u128; 2]>> = Default::default();
+        for l in std::env::var("AC_FICHIERS").unwrap().lines() {
+            let p = Path::new(l);
+            let t = Instant::now();
+            let b = load(p, Show::Best, &ctx);
+            let read = t.elapsed().as_millis();
+            if let Body::Card(c) = &b {
+                c.visual()(&|| ());
+            }
+            all.entry(p.extension().unwrap_or_default().to_string_lossy().to_lowercase()).or_default().push([read, t.elapsed().as_millis()]);
+        }
+        for (e, mut v) in all {
+            v.sort_by_key(|x| x[1]);
+            println!("{e:>8} : {:2} fichiers, médiane {:?} ms, pire {:?} ms (lecture, avec visuel)", v.len(), v[v.len() / 2], v[v.len() - 1]);
+        }
     }
 }

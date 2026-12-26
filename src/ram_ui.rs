@@ -100,7 +100,7 @@ impl Ram {
             Act::Container(_) => (format!("Arrêter le conteneur {name} ?"), "Il n'est pas supprimé : « docker start » le relance.".into(), "Arrêter"),
             Act::DockerStop => ("Arrêter Docker ?".into(), format!("{}. Les conteneurs en marche s'arrêtent aussi ; Docker repartira à la prochaine commande docker.", g.sub), "Arrêter"),
             Act::Swap(_) => ("Vider le swap ?".into(), format!("{}. Tout revient en RAM, puis le swap est remis en service. Cela peut prendre une minute.", g.sub), "Vider"),
-            Act::Cache => ("Vider le cache disque ?".into(), "Sans danger, mais rarement utile : Linux rend déjà cette mémoire dès qu'un programme en a besoin, et les prochaines lectures seront plus lentes.".into(), "Vider"),
+            Act::Cache => ("Vider le cache ?".into(), "Sans danger, mais rarement utile : Linux rend déjà cette mémoire dès qu'un programme en a besoin, et les prochaines lectures seront plus lentes.".into(), "Vider"),
             Act::Tmp(v, old) => {
                 danger = true;
                 let n = v.len();
@@ -137,7 +137,7 @@ fn color(g: G, th: &Theme) -> Color32 {
 }
 
 /// Bouton discret au bout d'une ligne.
-fn pill(ui: &Ui, r: Rect, id: egui::Id, th: &Theme, text: &str, c: Color32) -> bool {
+pub fn pill(ui: &Ui, r: Rect, id: egui::Id, th: &Theme, text: &str, c: Color32) -> bool {
     let re = ui.interact(r, id, Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand);
     let k = ui.ctx().animate_bool_with_time(id.with("survol"), re.hovered(), FAST);
     let base = mix(th.bg, th.text, 0.08);
@@ -167,10 +167,10 @@ fn tiles(ui: &mut Ui, th: &Theme, s: &Snap) {
     let own = if firm > 0 { format!("dont {} matériel", size(firm)) } else { "noyau et pilotes".into() };
     let list = [
         ("Totale", s.installed, format!("{} utilisables", size(s.total)), th.bright, "Mémoire installée, et ce que Linux en reçoit"),
-        ("Utilisée", s.total - s.free, "cache compris".into(), th.bright, "Tout ce qui n'est pas vide, y compris le cache disque, que Linux rend dès qu'il le faut"),
-        ("Réellement utilisée", real, format!("{} % du total", (real * 100).checked_div(s.total).unwrap_or(0)), th.accent, "Ce qui n'est pas récupérable sans fermer quelque chose"),
+        ("Utilisée", s.total - s.free, format!("dont {} récupérables", size(s.spare)), th.bright, "Tout ce qui n'est pas vide, y compris le cache, que Linux rend dès qu'il le faut"),
+        ("Réellement utilisée", real, format!("{} % du total", (real * 100).checked_div(s.total).unwrap_or(0)), th.accent, "Ni libre, ni récupérable : programmes, fichiers temporaires, vidéo, noyau"),
         ("Réservée au système", s.kernel + firm, own, th.bright, "Noyau et pilotes, plus la part que le matériel garde pour lui"),
-        ("Disponible", s.avail, "sans rien fermer".into(), th.green, "Ce que de nouveaux programmes peuvent prendre tout de suite"),
+        ("Disponible", s.avail, "sans rien fermer".into(), th.green, "Mémoire libre, plus tout ce que Linux récupère de lui-même. Il en garde une petite marge pour travailler"),
     ];
     let gap = 10.0;
     let w = (ui.available_width() - gap * 4.0) / 5.0;
