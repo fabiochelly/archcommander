@@ -105,7 +105,7 @@ impl App {
                     Err(e) => return self.warn(format!("{} : {}", tilde(Want::Step { step, say, focus }.about().1), crate::ops::explain(&e))),
                 }
                 if let Step::Rename(v) = step {
-                    self.undo = v;
+                    self.did_rename(v);
                 }
                 if focus.is_some() && self.panels[slot].tab().dir == dir {
                     self.load(slot, Nav { dir, want: focus, kind: NavKind::Reload });

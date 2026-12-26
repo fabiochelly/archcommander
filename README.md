@@ -21,7 +21,7 @@ Installation pour l'utilisateur courant :
 | ↑ ↓ (ou `k` `j`) | maintenue, la flèche s'arrête au bout de la liste ; un nouvel appui passe à l'autre bout |
 | F3 F4 F5 F6 F7 F8 | voir, éditer, copier, déplacer, dossier, corbeille |
 | F2 / `r` | renommer ; plusieurs éléments cochés : un curseur dans chaque nom, la frappe va partout |
-| Ctrl+M | fenêtre de renommage multiple (jetons, compteur, expressions) |
+| Ctrl+M | renommage multiple : date de prise de vue, compteur, partie du nom, remplacement… |
 | `T` | corbeille ; boutons Restaurer et Vider au bout du chemin |
 | `f` | filtrer la liste sur place : recherche approchée (« pdj » trouve Petit déjeuner), mots dans le désordre, une faute pardonnée, meilleurs résultats en tête |
 | `F`, Alt+F7 | rechercher par nom et dans les fichiers |
@@ -29,6 +29,7 @@ Installation pour l'utilisateur courant :
 | Maj+Entrée, `O` | choisir le programme, d'après les openers de yazi |
 | `y`, `m` | copier, déplacer vers l'autre panneau ; dans la fenêtre de copie, Ctrl+Y ou le bouton de gauche copie seulement en mémoire |
 | `d` `D` `a` `x` `p` | corbeille, supprimer, créer, couper, coller |
+| Ctrl+Z | annuler la dernière action, puis la précédente |
 | `w`, `W` | fermer l'onglet, tâches en cours |
 | `g`, ou double-clic sur l'onglet | dossiers favoris : y aller, ajouter ou retirer le dossier affiché |
 | `B`, Ctrl+Maj+D | ajouter le dossier affiché aux favoris |
@@ -49,6 +50,9 @@ ou le décoche si ses deux bouts sont déjà cochés.
 éléments cochés du panneau, ou un de chaque côté. Textes, dossiers, PDF, docx,
 JSON ; édition, reprise d'un bloc, Ctrl+S enregistre, Échap revient. `Alt+=`
 compare un fichier à sa version git, ou ouvre la fusion s'il est en conflit.
+
+Sur un dossier, `q` montre ce qui y pèse, en anneaux : chaque anneau est un niveau de plus. Un clic sur une part ou sur
+une ligne de la liste y entre (ou va au fichier), un clic au centre remonte. Sur « .. », c'est le dossier du panneau.
 
 `F3` et l'aperçu `q` montrent les pages des PDF (poppler) et les images :
 Ctrl+molette zoome sous le pointeur, on défile ou on tire dans les deux sens.
@@ -166,6 +170,10 @@ trousseau du bureau si « Se souvenir » est coché. Un clic sur un appareil cop
 - Un partage ouvert est un dossier ordinaire : favoris, onglets, copie, aperçu. Un favori ou un onglet
   sur un partage fermé s'y reconnecte seul. « Déconnecter » est au bout de la barre du chemin.
 - `smb://serveur/partage/dossier` (ou `\\serveur\partage`) s'écrit aussi dans Ctrl+L.
+- Les serveurs de `~/.ssh/config` (et de `known_hosts`, s'il n'est pas brouillé) sont dans cette fenêtre et ceux de la configuration dans
+  « Ordinateur ». Entrée ouvre le dossier personnel du serveur, puis tout s'y fait comme ailleurs. `ssh` fait la connexion : clés, agent, ports et
+  rebonds de la configuration s'appliquent. Une empreinte inconnue est montrée avant d'être acceptée ; une empreinte qui a changé est refusée.
+  `sftp://nom@serveur:port/dossier` s'écrit aussi dans Ctrl+L. gvfs n'y crée pas de liens symboliques.
 - Pas de corbeille sur un partage : la suppression y est définitive, et la fenêtre le dit.
 - La recherche se fait à l'ouverture de la fenêtre, sur le réseau local seulement : annonces mDNS, un
   paquet vide par adresse (510 au plus), puis les ports 80, 443 et 445 de ceux qui répondent.
@@ -196,7 +204,7 @@ là : 7z, bsdtar, wl-copy, zoxide, rsync, udisksctl.
 
 Le niveau au-dessus de `/` : remonter encore (`←`, Retour arrière, `..`), l'icône en tête du chemin, ou Alt+F1, Alt+F2, `M`. Le panneau montre
 le système, le dossier personnel, les disques montés ou non avec leur place libre, les partages réseau (ouverts, ou
-connus par un favori), le réseau et la corbeille. Entrée ouvre, et monte ou se connecte s'il le faut ; les boutons du
+connus par un favori), les serveurs SSH, le réseau et la corbeille. Entrée ouvre, et monte ou se connecte s'il le faut ; les boutons du
 haut suivent la ligne : « Monter », « Éjecter », « Connecter », « Déconnecter », « Vider la corbeille ». Un disque
 branché ou débranché apparaît ou disparaît seul. Aucune commande de fichier n'agit ici.
 
@@ -213,6 +221,8 @@ branché ou débranché apparaît ou disparaît seul. Aucune commande de fichier
 - La place est vérifiée avant de copier : s'il en manque, une question le dit. Un disque qui se remplit arrête la copie au premier refus, en gardant ce qui est terminé.
 - Deux copies vers la même clé USB, le même disque dur ou le même partage passent l'une après l'autre ; mettre la première en pause laisse passer la suivante.
 - Coller suit toujours le presse-papiers du système : un « couper » oublié ne déplace rien si autre chose a été copié depuis.
+- Ctrl+Z défait les déplacements, copies, créations, renommages, compressions, extractions et mises à la corbeille, du plus récent au plus ancien, jusqu'à la fermeture. Rien n'est détruit : ce qui avait été créé va à la corbeille, et une place reprise entre-temps n'est pas écrasée. Sur un partage, sans corbeille, une copie n'est supprimée que si elle est encore identique à son original. Une suppression définitive, un fichier remplacé, une archive modifiée ou un geste fait en administrateur ne s'annulent pas (sauf un renommage), et le message le dit.
+- Une notification du bureau signale une tâche longue finie (5 s ou plus), ratée, ou qui attend une réponse, quand la fenêtre n'est pas active (`notify-send` ; réglage `notifications`).
 - Un fichier ouvert depuis une archive et modifié après avoir quitté est retrouvé au lancement suivant, qui propose de mettre l'archive à jour.
 
 ## Mesurer
@@ -230,6 +240,18 @@ Tous les onglets ont la même largeur, réduite seulement quand la place manque 
 
 Tirer un onglet le déplace, dans sa rangée ou vers l'autre panneau : les autres s'écartent et un contour en pointillés montre où il tombera. Lâché sur la liste de l'autre panneau, il se met au bout. Échap, ou le lâcher sur son propre panneau, le repose. Un terminal continue de tourner. Le seul onglet d'un panneau y laisse son dossier.
 
+## Renommage multiple (Ctrl+M)
+
+On écrit le nouveau nom et on y pose des morceaux d'un clic ; un second clic les retire. Chaque onglet montre ce que ça donne sur un des fichiers :
+modèles tout prêts et derniers utilisés, partie du nom (glisser sur les lettres), compteur, date (prise de vue, fichier ou jour même), appareil et
+dimensions pour les photos, piste, titre, artiste et album pour la musique. Dessous : chercher et remplacer, casse, extension, accents, espaces.
+
+Les photos sont lues directement (EXIF, y compris HEIC et RAW courants), les vidéos et la musique par `ffprobe`. Sans date de prise de vue, celle du
+fichier est prise et la ligne passe en jaune. Deux noms semblables sont numérotés. Ctrl+Z défait le tout.
+
+Jetons, pour les écrire à la main : `[N]` `[N2:5]` `[N-4:]` `[E]` `[e]` `[P]` `[C:début:pas:chiffres]` `[prise:Y-M-D_h-m-s]` `[fichier:…]` `[jour:…]`
+`[appareil]` `[objectif]` `[W]` `[H]` `[piste]` `[titre]` `[artiste]` `[album]`.
+
 ## Renommer à plusieurs curseurs
 
-Curseurs posés à la fin des noms, avant l'extension. Flèches, Ctrl+flèches, Début, Fin, Maj pour sélectionner, Ctrl+A, Ctrl+Z / Ctrl+Y ; F2 sélectionne le nom, puis tout. Un clic place tous les curseurs au même endroit. Coller autant de lignes que de noms en donne une à chacun. Entrée ou un clic ailleurs valide, Échap annule ; rien n'est renommé tant qu'un nom est en rouge.
+Curseurs posés à la fin des noms, avant l'extension. Flèches, Ctrl+flèches, Début, Fin, Maj pour sélectionner, Ctrl+A, Ctrl+Z / Ctrl+Y ; F2 sélectionne le nom, puis tout. Un clic place tous les curseurs au même endroit. Un compteur s'écrit avec « / », le seul signe interdit dans un nom : `/1` (1, 2, 3…), `/001`, `/100`, `/a` ou `/A` ; le résultat s'affiche à droite pendant la frappe. Si un chiffre doit suivre, un second « / » ferme le compteur : `/1/2024`. Coller autant de lignes que de noms en donne une à chacun. Entrée ou un clic ailleurs valide, Échap annule ; rien n'est renommé tant qu'un nom est en rouge.

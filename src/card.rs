@@ -122,7 +122,7 @@ fn run(c: &mut Command, stop: &AtomicBool, limit: Duration) -> Option<Vec<u8>> {
     (ok && !b.is_empty()).then_some(b)
 }
 
-fn ask(bin: &str, args: &[&str], p: &Path) -> Option<String> {
+pub fn ask(bin: &str, args: &[&str], p: &Path) -> Option<String> {
     let mut c = Command::new(bin);
     c.env("LC_ALL", "C.UTF-8").args(args).arg(p);
     run(&mut c, &AtomicBool::new(false), Duration::from_secs(8)).map(|b| String::from_utf8_lossy(&b).into_owned())

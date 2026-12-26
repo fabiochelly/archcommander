@@ -21,6 +21,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+#[path = "undo.rs"]
+pub mod undo;
+
 #[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum Answer {
     Overwrite,
@@ -71,7 +74,7 @@ pub enum Kind {
     EmptyTrash(PathBuf),
     /// Éléments de la corbeille, à remettre d'où ils viennent.
     Restore(Vec<PathBuf>),
-Pack { base: PathBuf, list: Vec<(Vec<OsString>, PathBuf)>, level: u8, trash: bool },
+    Pack { base: PathBuf, list: Vec<(Vec<OsString>, PathBuf)>, level: u8, trash: bool },
     /// Extrait `members` (vide = tout) en retirant `strip` niveaux. `mv` les
     /// retire ensuite de l'archive.
     Unpack { archive: PathBuf, members: Vec<String>, strip: usize, dest: PathBuf, mv: bool },
@@ -79,6 +82,8 @@ Pack { base: PathBuf, list: Vec<(Vec<OsString>, PathBuf)>, level: u8, trash: boo
     /// dans un dossier neuf.
     UnpackAll(Vec<(PathBuf, Option<PathBuf>)>),
     Modify { archive: PathBuf, edits: Vec<Edit> },
+    /// Défait ce qu'une tâche a fait.
+    Undo { title: String, what: Vec<undo::Trace> },
 }
 
 /// Modification du contenu d'une archive ; les chemins sont ceux des membres.
@@ -120,6 +125,10 @@ pub struct Job {
     granting: Mutex<()>,
     answer: Mutex<Option<(Answer, bool)>>,
     cv: Condvar,
+    /// Ce qui a été fait, pour Ctrl+Z.
+    pub log: Mutex<Vec<undo::Trace>>,
+    /// Une partie ne pourra pas être défaite.
+    pub fixed: AtomicBool,
     pub finished: AtomicBool,
     pub started: Instant,
     /// À remesurer une fois la tâche finie.
@@ -164,6 +173,8 @@ impl Job {
             granting: Mutex::new(()),
             answer: Mutex::new(None),
             cv: Condvar::new(),
+            log: Default::default(),
+            fixed: AtomicBool::new(false),
             finished: AtomicBool::new(false),
             started: Instant::now(),
             touched: vec![],
@@ -200,6 +211,7 @@ impl Job {
                 (format!("Extraction de {}", n(std::slice::from_ref(archive))), false, vec![dest.clone()])
             }
             Kind::Modify { archive, .. } => (format!("Mise à jour de {}", n(std::slice::from_ref(archive))), false, vec![]),
+            Kind::Undo { title, .. } => (format!("Annulation : {title}"), false, vec![]),
         };
         let job = Arc::new(Job { title, touched, ..Job::blank(bytes) });
         let j = job.clone();
@@ -267,6 +279,10 @@ struct Runner<'a> {
     disks: Mutex<Vec<(u64, File)>>,
     /// Les originaux seront supprimés : la copie doit être sûre.
     moving: bool,
+    /// Ne rien noter pour Ctrl+Z : déjà compris dans ce qui est noté.
+    quiet: bool,
+    /// Mise en place depuis une archive ou la corbeille : créé, et non déplacé.
+    fitting: bool,
 }
 
 /// Disques lents occupés par une copie, et laquelle.
@@ -383,7 +399,7 @@ pub fn free_name(p: &Path) -> PathBuf {
 
 impl<'a> Runner<'a> {
     fn new(j: &'a Job, wake: &'a (dyn Fn() + Sync)) -> Runner<'a> {
-        Runner { j, sticky: None, skipped: false, many: false, wake, woke: Mutex::new(None), refused: Default::default(), slow: vec![], turn: Turn::new(), moved: Default::default(), disks: Default::default(), moving: false }
+        Runner { j, sticky: None, skipped: false, many: false, wake, woke: Mutex::new(None), refused: Default::default(), slow: vec![], turn: Turn::new(), moved: Default::default(), disks: Default::default(), moving: false, quiet: false, fitting: false }
     }
 
     /// Avant d'écrire dans le dossier `d` ce qui sera retiré ailleurs.
@@ -534,6 +550,7 @@ impl<'a> Runner<'a> {
             self.j.done.fetch_add(root.len() as u64, Relaxed);
             return mine;
         };
+        self.j.fixed.store(true, Relaxed);
         for lot in root.chunks(400) {
             if self.check().is_err() {
                 return vec![];
@@ -602,6 +619,7 @@ impl<'a> Runner<'a> {
             self.j.cancel.store(true, Relaxed);
             return Err(cancelled());
         };
+        self.j.fixed.store(true, Relaxed);
         s.job(k, self.j, |q| self.reply_to(q), self.wake)
     }
 
@@ -690,14 +708,19 @@ impl<'a> Runner<'a> {
                         break;
                     }
                     self.label(&p);
-                    if let Err(e) = trash::delete(&p) {
-                        let k = if parent_writable(&p) { io::ErrorKind::Other } else { io::ErrorKind::PermissionDenied };
-                        self.fail(&p, &io::Error::new(k, e.to_string()));
+                    let ino = fs::symlink_metadata(&p).map_or(0, |m| m.ino());
+                    match trash::delete(&p) {
+                        Err(e) => {
+                            let k = if parent_writable(&p) { io::ErrorKind::Other } else { io::ErrorKind::PermissionDenied };
+                            self.fail(&p, &io::Error::new(k, e.to_string()));
+                        }
+                        Ok(()) => self.note(undo::Trace::Trashed { at: p, ino }),
                     }
                     self.j.done.fetch_add(1, Relaxed);
                 }
             }
             Kind::Delete(v) => {
+                self.j.fixed.store(true, Relaxed);
                 self.j.total.store(v.len() as u64, Relaxed);
                 for p in self.as_root(v, false) {
                     if self.check().is_err() {
@@ -715,6 +738,7 @@ impl<'a> Runner<'a> {
             Kind::EmptyTrash(root) => {
                 let list = |d: &str| -> Vec<PathBuf> { fs::read_dir(root.join(d)).into_iter().flatten().flatten().map(|e| e.path()).collect() };
                 let v = list("files");
+                self.j.fixed.store(true, Relaxed);
                 self.j.total.store(v.len() as u64, Relaxed);
                 for p in self.as_root(v, false) {
                     if self.check().is_err() {
@@ -737,6 +761,7 @@ impl<'a> Runner<'a> {
                 let _ = fs::remove_file(root.join("directorysizes"));
             }
             Kind::Restore(v) => {
+                self.fitting = true;
                 for p in v {
                     if self.check().is_err() {
                         break;
@@ -754,7 +779,9 @@ impl<'a> Runner<'a> {
                         let _ = crate::special::info_of(&p).map(fs::remove_file);
                     }
                 }
+                self.fitting = false;
             }
+            Kind::Undo { what, .. } => self.undo(what),
             Kind::Pack { base, list, level, trash } => {
                 // 7-Zip et zstd occupent déjà plusieurs cœurs chacun.
                 self.each(&list, 3, |me, (names, out)| {
@@ -849,9 +876,12 @@ impl<'a> Runner<'a> {
         let tmp = out.with_file_name(format!(".ac-{}-{}.{name}", std::process::id(), N.fetch_add(1, Relaxed)));
         let mut c = crate::archive::compression(f, &tmp, names, level);
         c.current_dir(base);
+        let old = fs::symlink_metadata(out).is_ok();
         let r = self.external(c, out).and_then(|()| fs::rename(&tmp, out));
-        if r.is_err() {
-            let _ = fs::remove_file(&tmp);
+        match r {
+            Err(_) => drop(fs::remove_file(&tmp)),
+            Ok(()) if old => self.note(undo::Trace::Replaced(out.into())),
+            Ok(()) => self.note(undo::Trace::Made { at: out.into(), of: None }),
         }
         r
     }
@@ -885,6 +915,10 @@ impl<'a> Runner<'a> {
         loop {
             match rename_noreplace(&from, &to) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => to = free_name(&to),
+                Ok(()) => {
+                    self.note(undo::Trace::Made { at: to, of: None });
+                    return Ok(());
+                }
                 r => return r,
             }
         }
@@ -900,7 +934,11 @@ impl<'a> Runner<'a> {
         let w = if crate::admin::locked(dest) {
             WorkDir::new(&crate::config::cache_dir())?
         } else {
+            let new = undo::first_new(Path::new("/"), &dest.to_string_lossy()).filter(|_| !dest.exists());
             fs::create_dir_all(dest)?;
+            if let Some(at) = new {
+                self.note(undo::Trace::Made { at, of: None });
+            }
             WorkDir::new(dest)?
         };
         self.extract(archive, members, &w.0)?;
@@ -918,7 +956,10 @@ impl<'a> Runner<'a> {
         }
         for e in from.iter().filter_map(|d| fs::read_dir(d).ok()).flatten().flatten() {
             self.check()?;
-            if let Err(err) = self.one(&e.path(), &dest.join(e.file_name()), true) {
+            self.fitting = true;
+            let r = self.one(&e.path(), &dest.join(e.file_name()), true);
+            self.fitting = false;
+            if let Err(err) = r {
                 self.fail(&dest.join(e.file_name()), &err);
             }
         }
@@ -951,6 +992,14 @@ impl<'a> Runner<'a> {
     /// Modifie une archive : tout se fait sur une copie voisine, qui ne prend
     /// la place de l'original qu'une fois complète et relue.
     fn modify(&mut self, archive: &Path, edits: Vec<Edit>) -> Res {
+        let was = std::mem::replace(&mut self.quiet, true);
+        let r = self.rewrite(archive, edits);
+        self.j.fixed.fetch_or(r.is_ok(), Relaxed);
+        self.quiet = was;
+        r
+    }
+
+    fn rewrite(&mut self, archive: &Path, edits: Vec<Edit>) -> Res {
         let _un_a_la_fois = ARCHIVES.lock().unwrap_or_else(|e| e.into_inner());
         self.check()?;
         let archive = &fs::canonicalize(archive)?;
@@ -1235,7 +1284,10 @@ impl<'a> Runner<'a> {
         }
         if mv {
             match rename_noreplace(s, d) {
-                Ok(()) => return Ok(()),
+                Ok(()) => {
+                    self.placed(s, d, true, false);
+                    return Ok(());
+                }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(e) if e.kind() == io::ErrorKind::CrossesDevices => {}
                 Err(e) => return Err(e),
@@ -1268,6 +1320,7 @@ impl<'a> Runner<'a> {
                 Answer::Rename => {
                     d = free_name(&d);
                     if mv && rename_noreplace(s, &d).is_ok() {
+                        self.placed(s, &d, true, false);
                         return Ok(());
                     }
                 }
@@ -1276,6 +1329,7 @@ impl<'a> Runner<'a> {
                         return Err(other("un dossier ne peut pas remplacer un fichier, ni l'inverse"));
                     }
                     if mv && fs::rename(s, &d).is_ok() {
+                        self.placed(s, &d, true, true);
                         return Ok(());
                     }
                     replace = true;
@@ -1286,10 +1340,14 @@ impl<'a> Runner<'a> {
             // Dossier neuf : aucune question possible, les fichiers se copient de front.
             // Sauf sur un disque que des accès simultanés ralentiraient.
             if self.is_slow(s) || self.is_slow(d.parent().unwrap_or(&d)) {
-                return self.tree(s, &d, &sm, mv, false);
+                let was = std::mem::replace(&mut self.quiet, true);
+                let r = self.tree(s, &d, &sm, mv, false);
+                self.quiet = was;
+                return self.arrived(s, &d, mv, r);
             }
             if mv {
-                return self.fresh(s, &d, &sm, true);
+                let r = self.fresh(s, &d, &sm, true);
+                return self.arrived(s, &d, true, r);
             }
             // Rempli sous un nom caché, puis mis en place d'un coup : aucun
             // fichier tronqué ne se voit, sans renommer chacun d'eux.
@@ -1298,6 +1356,7 @@ impl<'a> Runner<'a> {
             let r = self.fresh(s, &tmp, &sm, false);
             // Même interrompue, la copie garde les fichiers déjà complets.
             return match rename_noreplace(&tmp, &d) {
+                Ok(()) => self.arrived(s, &d, false, r),
                 Err(e) if r.is_ok() || e.kind() != io::ErrorKind::NotFound => {
                     let _ = fs::remove_dir_all(&tmp);
                     r.and(Err(e))
@@ -1309,7 +1368,16 @@ impl<'a> Runner<'a> {
             self.watch(d.parent().unwrap_or(&d))?;
         }
         self.leaf(s, &d, &sm, replace)?;
+        self.placed(s, &d, mv, replace);
         if mv { self.done_with(s, &d, &sm) } else { Ok(()) }
+    }
+
+    /// Même incomplet, un dossier arrivé se note : il pourra repartir.
+    fn arrived(&self, s: &Path, d: &Path, mv: bool, r: Res) -> Res {
+        if fs::symlink_metadata(d).is_ok() {
+            self.placed(s, d, mv, false);
+        }
+        r
     }
 
     fn weight(&self, p: &Path, m: &fs::Metadata) -> u64 {
@@ -1402,7 +1470,10 @@ impl<'a> Runner<'a> {
     /// Écrit le contenu de `s` dans `d`, qui n'existe pas.
     fn fill(&self, s: &Path, d: &Path, sm: &fs::Metadata) -> Res {
         if sm.file_type().is_symlink() {
-            std::os::unix::fs::symlink(fs::read_link(s)?, d)?;
+            std::os::unix::fs::symlink(fs::read_link(s)?, d).map_err(|e| match e.raw_os_error() {
+                Some(libc::EIO | libc::EPERM | libc::EOPNOTSUPP | libc::ENOSYS) if crate::net::split(d).is_some() => other("lien symbolique : un partage réseau n'en accepte pas"),
+                _ => e,
+            })?;
             crate::admin::adopt(d);
             Ok(())
         } else if sm.is_file() {
@@ -1821,13 +1892,13 @@ pub fn valid_name(n: &OsStr) -> Res {
 pub mod tests {
     use super::*;
 
-    struct Tmp(PathBuf);
+    pub struct Tmp(pub PathBuf);
     impl Drop for Tmp {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
-    fn tmp(n: &str) -> Tmp {
+    pub fn tmp(n: &str) -> Tmp {
         let p = std::env::temp_dir().join(format!("ac-ops-{n}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&p);
         fs::create_dir_all(p.join("src/sub")).unwrap();
@@ -1856,7 +1927,7 @@ pub mod tests {
         assert_eq!(fs::read_to_string(there.join("a.txt")).unwrap(), "neuf");
         fs::remove_dir_all(&there).unwrap();
     }
-    fn run(src: &[PathBuf], dest: &Path, exact: bool, mv: bool, ans: Option<Answer>) -> Arc<Job> {
+    pub fn run(src: &[PathBuf], dest: &Path, exact: bool, mv: bool, ans: Option<Answer>) -> Arc<Job> {
         let j = Job::start(Kind::Copy { src: src.to_vec(), dest: dest.into(), exact, mv, clobber: false }, || ());
         let t = Instant::now();
         while !j.finished.load(Relaxed) {
@@ -1868,7 +1939,7 @@ pub mod tests {
         }
         j
     }
-    fn txt(p: PathBuf) -> String {
+    pub fn txt(p: PathBuf) -> String {
         fs::read_to_string(p).unwrap()
     }
 

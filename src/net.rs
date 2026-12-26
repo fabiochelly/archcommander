@@ -1,4 +1,5 @@
-//! Réseau : appareils voisins, et partages Windows (SMB) ouverts par gvfs.
+//! Réseau : appareils voisins, partages Windows (SMB) et serveurs SSH ouverts
+//! par gvfs.
 //!
 //! Un partage monté est un dossier ordinaire sous `/run/user/N/gvfs`, sans
 //! droit administrateur. Rien ne tourne tant que la fenêtre est fermée : la
@@ -22,8 +23,11 @@ pub struct Share {
     pub server: String,
     pub port: Option<u16>,
     pub name: String,
-    /// Imposé par un autre programme qui a monté le partage à ce nom.
+    /// SMB : imposé par un autre programme qui a monté le partage à ce nom.
+    /// SSH : donné dans l'adresse.
     user: Option<String>,
+    /// Serveur SSH entier, sans nom de partage.
+    pub ssh: bool,
 }
 
 static ROOT: LazyLock<PathBuf> = LazyLock::new(|| {
@@ -45,36 +49,53 @@ fn decode(s: &str) -> String {
 
 impl Share {
     pub fn new(server: &str, port: Option<u16>, name: &str) -> Share {
-        Share { server: server.into(), port, name: name.into(), user: None }
+        Share { server: server.into(), port, name: name.into(), user: None, ssh: false }
+    }
+
+    pub fn ssh(server: &str, port: Option<u16>, user: Option<String>) -> Share {
+        Share { server: server.to_lowercase(), port, name: String::new(), user, ssh: true }
     }
 
     fn uri(&self) -> String {
         let user = self.user.as_ref().map_or(String::new(), |u| escape(u) + "@");
-        format!("smb://{user}{}{}/{}", escape(&self.server), self.port.map_or(String::new(), |p| format!(":{p}")), escape(&self.name))
+        format!("{}://{user}{}{}/{}", if self.ssh { "sftp" } else { "smb" }, escape(&self.server), self.port.map_or(String::new(), |p| format!(":{p}")), escape(&self.name))
     }
 
     pub fn same(&self, o: &Share) -> bool {
         let low = |s: &str| s.to_lowercase();
+        if self.ssh || o.ssh {
+            return self.ssh == o.ssh && low(&self.server) == low(&o.server) && self.user == o.user && self.port.unwrap_or(22) == o.port.unwrap_or(22);
+        }
         low(&self.server) == low(&o.server) && low(&self.name) == low(&o.name) && self.port.unwrap_or(445) == o.port.unwrap_or(445)
     }
 
-    /// Nom du dossier de gvfs : « smb-share:server=nas,share=photos ».
+    /// Nom du dossier de gvfs : « smb-share:server=nas,share=photos », « sftp:host=web ».
     fn parse(dir: &str) -> Option<Share> {
         let mut s = Share::new("", None, "");
-        for f in dir.strip_prefix("smb-share:")?.split(',') {
+        let (kind, fields) = dir.split_once(':')?;
+        s.ssh = kind == "sftp";
+        if !s.ssh && kind != "smb-share" {
+            return None;
+        }
+        for f in fields.split(',') {
             let (k, v) = f.split_once('=')?;
             match k {
-                "server" => s.server = decode(v),
+                "server" | "host" => s.server = decode(v),
                 "share" => s.name = decode(v),
                 "port" => s.port = v.parse().ok(),
                 "user" => s.user = Some(decode(v)),
                 _ => {}
             }
         }
-        (!s.server.is_empty() && !s.name.is_empty()).then_some(s)
+        (!s.server.is_empty() && (s.ssh || !s.name.is_empty())).then_some(s)
     }
 
-    fn dir(&self) -> PathBuf {
+    pub fn dir(&self) -> PathBuf {
+        if self.ssh {
+            let port = self.port.map_or(String::new(), |p| format!(",port={p}"));
+            let user = self.user.as_ref().map_or(String::new(), |u| format!(",user={}", escape(u)));
+            return ROOT.join(format!("sftp:host={}{port}{user}", escape(&self.server)));
+        }
         let port = self.port.map_or(String::new(), |p| format!("port={p},"));
         ROOT.join(format!("smb-share:{port}server={},share={}", escape(&self.server.to_lowercase()), escape(&self.name.to_lowercase())))
     }
@@ -85,7 +106,22 @@ impl Share {
     }
 
     pub fn label(&self) -> String {
+        if self.ssh {
+            return self.host();
+        }
         format!("{} sur {}", self.name, self.server.trim_end_matches(".local"))
+    }
+}
+
+impl Share {
+    /// « bob@web:2222 » : ce qui a été écrit dans l'adresse.
+    fn host(&self) -> String {
+        format!("{}{}{}", self.user.as_ref().map_or(String::new(), |u| format!("{u}@")), self.server, self.port.map_or(String::new(), |p| format!(":{p}")))
+    }
+
+    /// Sous quel nom garder ses identifiants au trousseau.
+    fn account(&self) -> String {
+        if self.ssh { format!("ssh:{}", self.host()) } else { self.server.clone() }
     }
 }
 
@@ -108,6 +144,9 @@ pub fn root_label(p: &Path) -> Option<String> {
 /// Le chemin tel qu'on l'écrit : « smb://nas/photos/2024 ».
 pub fn shown(p: &Path) -> Option<String> {
     let (s, rest) = split(p)?;
+    if s.ssh {
+        return Some(format!("sftp://{}{}{}", s.host(), if rest.as_os_str().is_empty() { "" } else { "/" }, rest.display()));
+    }
     let port = s.port.map_or(String::new(), |p| format!(":{p}"));
     let rest = if rest.as_os_str().is_empty() { String::new() } else { format!("/{}", rest.display()) };
     Some(format!("smb://{}{port}/{}{rest}", s.server, s.name))
@@ -132,8 +171,29 @@ fn address(s: &str) -> Option<(String, Option<u16>, String, String)> {
     Some((host.into(), port, decode(share), rest.into()))
 }
 
+/// Serveur et chemin d'une adresse « sftp://bob@web:2222/srv », ou « ssh://… ».
+fn ssh_address(s: &str) -> Option<(Share, String)> {
+    let (k, r) = s.split_once("://")?;
+    if !k.eq_ignore_ascii_case("sftp") && !k.eq_ignore_ascii_case("ssh") {
+        return None;
+    }
+    let (at, path) = r.split_once('/').unwrap_or((r, ""));
+    let (user, host) = at.rsplit_once('@').map_or((None, at), |(u, h)| (Some(u), h));
+    let (host, port) = match host.rsplit_once(':') {
+        Some((h, p)) => (h, Some(p.parse().ok()?)),
+        None => (host, None),
+    };
+    // Un nom qui commence par « - » serait pris pour une option de ssh.
+    let ok = |s: &str| !s.is_empty() && !s.starts_with('-') && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b));
+    (ok(host) && user.is_none_or(ok)).then(|| (Share::ssh(host, port, user.map(Into::into)), path.trim_start_matches('/').into()))
+}
+
 /// Dossier local d'une adresse complète, même si elle n'est pas montée.
 pub fn from_address(s: &str) -> Option<PathBuf> {
+    if let Some((s, rest)) = ssh_address(s) {
+        let d = s.mounted().unwrap_or_else(|| s.dir());
+        return Some(if rest.is_empty() { d } else { d.join(rest) });
+    }
     let (h, p, name, rest) = address(s).filter(|a| !a.2.is_empty())?;
     let s = Share::new(&h, p, &name);
     let d = s.mounted().unwrap_or_else(|| s.dir());
@@ -162,6 +222,10 @@ impl Drop for Login {
 pub enum Fail {
     /// Il faut un nom et un mot de passe ; `true` : ceux donnés sont refusés.
     Auth(bool),
+    /// SSH : le mot de passe seul, ou la phrase de la clé (`key`).
+    Secret { refused: bool, key: bool },
+    /// Serveur SSH jamais vu, et son empreinte.
+    Stranger(String),
     Other(String),
 }
 
@@ -182,13 +246,14 @@ fn end(mut c: Child) {
 }
 
 /// Ouvre le partage : identifiants donnés, sinon ceux du trousseau.
-pub fn connect(s: &Share, login: Option<Login>, keep: bool) -> Result<PathBuf, Fail> {
+/// `trust` : empreinte acceptée d'un serveur SSH encore inconnu.
+pub fn connect(s: &Share, login: Option<Login>, keep: bool, trust: Option<&str>) -> Result<PathBuf, Fail> {
     if let Some(d) = s.mounted() {
         return Ok(d);
     }
     let given = login.is_some();
-    let login = login.or_else(|| recall(&s.server));
-    mount(s, login.as_ref())?;
+    let login = login.or_else(|| recall(&s.account()));
+    mount(s, login.as_ref(), trust)?;
     // gvfs annonce le montage un instant avant que le dossier n'apparaisse.
     let end = Instant::now() + Duration::from_secs(3);
     let d = loop {
@@ -199,14 +264,26 @@ pub fn connect(s: &Share, login: Option<Login>, keep: bool) -> Result<PathBuf, F
         }
     };
     if let Some(l) = login.filter(|_| given && keep) {
-        store(&s.server, &l);
+        store(&s.account(), &l);
     }
     Ok(d)
 }
 
+/// Où arriver sur un serveur SSH : le dossier personnel, que gvfs connaît.
+pub fn landing(s: &Share, d: PathBuf) -> PathBuf {
+    if !s.ssh {
+        return d;
+    }
+    let o = Command::new("gio").args(["mount", "-li"]).env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).output();
+    let t = o.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let uri = s.uri();
+    let home = t.lines().filter_map(|l| l.trim().strip_prefix("default_location=")).find_map(|l| l.strip_prefix(&uri));
+    home.map_or(d.clone(), |h| d.join(decode(h)))
+}
+
 /// `gio mount` pose ses questions sur sa sortie ; on y répond une fois.
-fn mount(s: &Share, login: Option<&Login>) -> Result<(), Fail> {
-    let mut c = Command::new("gio").arg("mount").args(login.is_none().then_some("-a")).arg(s.uri()).env("LC_ALL", "C.UTF-8").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| missing("gio", "glib2"))?;
+fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fail> {
+    let mut c = Command::new("gio").arg("mount").args((login.is_none() && !s.ssh).then_some("-a")).arg(s.uri()).env("LC_ALL", "C.UTF-8").stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|_| missing("gio", "glib2"))?;
     let (mut i, mut o) = (c.stdin.take().unwrap(), c.stdout.take().unwrap());
     let until = Instant::now() + Duration::from_secs(30);
     let (mut buf, mut b, mut asked) = (vec![], [0u8; 1024], 0);
@@ -229,7 +306,30 @@ fn mount(s: &Share, login: Option<&Login>) -> Result<(), Fail> {
             continue;
         }
         let (domain, user) = login.map_or(("", ""), |l| l.user.split_once('\\').unwrap_or(("", &l.user)));
-        let answer = if tail.starts_with("User") {
+        let answer = if s.ssh && tail.starts_with("Choice") {
+            // Première rencontre : seule l'empreinte montrée est acceptée.
+            let Some(print) = fingerprint(s) else {
+                end(c);
+                return Err(Fail::Other("son empreinte ne peut pas être lue ; s'y connecter une fois par « ssh » dans un terminal".into()));
+            };
+            if trust.is_none_or(|p| p != print) {
+                end(c);
+                return Err(Fail::Stranger(print));
+            }
+            "1"
+        } else if s.ssh && tail.starts_with("Password") {
+            asked += 1;
+            let key = String::from_utf8_lossy(&buf).contains("passphrase");
+            match login {
+                Some(l) if asked == 1 => &l.pass,
+                _ => {
+                    end(c);
+                    return Err(Fail::Secret { refused: login.is_some(), key });
+                }
+            }
+        } else if s.ssh && tail.starts_with("User") {
+            ""
+        } else if tail.starts_with("User") {
             asked += 1;
             if login.is_none() || asked > 1 {
                 end(c);
@@ -258,7 +358,35 @@ fn mount(s: &Share, login: Option<&Login>) -> Result<(), Fail> {
     if r.status.success() || e.contains("already mounted") {
         return Ok(());
     }
-    Err(reason(&e, login.is_some()))
+    Err(match reason(&e, login.is_some()) {
+        Fail::Auth(_) if asked > 0 => Fail::Secret { refused: true, key: false },
+        Fail::Auth(_) if s.ssh => Fail::Other("accès refusé : ce serveur n'accepte aucune des clés présentées".into()),
+        Fail::Other(_) if s.ssh && e.contains("refused") => Fail::Other("connexion refusée : aucun service SSH à cette adresse".into()),
+        f => f,
+    })
+}
+
+/// Empreinte que présente ce serveur, demandée à `ssh` : gvfs ne sait plus la
+/// lire. S'arrête avant toute authentification.
+fn fingerprint(s: &Share) -> Option<String> {
+    let mut c = Command::new("ssh");
+    c.args(["-v", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ControlPath=none"]);
+    if let Some(u) = &s.user {
+        c.args(["-l", u]);
+    }
+    if let Some(p) = s.port {
+        c.args(["-p", &p.to_string()]);
+    }
+    let mut c = c.args(["--", &s.server, "true"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().ok()?;
+    crate::ops::wait_exit(&c, 20_000);
+    let _ = c.kill(); // sans effet s'il a fini
+    presented(&String::from_utf8_lossy(&c.wait_with_output().ok()?.stderr))
+}
+
+fn presented(log: &str) -> Option<String> {
+    let l = log.lines().find_map(|l| l.split_once("Server host key: "))?.1;
+    let (kind, print) = l.trim().split_once(' ')?;
+    print.starts_with("SHA256:").then(|| format!("{print} ({})", kind.trim_start_matches("ssh-").to_uppercase()))
 }
 
 fn reason(e: &str, given: bool) -> Fail {
@@ -272,8 +400,12 @@ fn reason(e: &str, given: bool) -> Fail {
         "ce serveur ne partage pas de fichiers".into()
     } else if has(&["No such file", "BAD_NETWORK_NAME", "OBJECT_NAME_NOT_FOUND"]) {
         "ce partage n'existe pas".into()
-    } else if has(&["Unknown host", "NOT_FOUND", "resolve", "Invalid argument"]) {
+    } else if has(&["Unknown host", "Hostname not known", "NOT_FOUND", "resolve", "Invalid argument"]) {
         "serveur introuvable".into()
+    } else if has(&["ost key verification failed", "dentity"]) {
+        "son identité a changé depuis la dernière fois. Si c'est normal (serveur réinstallé), retirer son ancienne ligne de ~/.ssh/known_hosts".into()
+    } else if has(&["Connection failed"]) {
+        "la connexion a échoué".into()
     } else if has(&["not supported", "isn't supported"]) {
         "gvfs ne sait pas ouvrir ce partage (paquet gvfs-smb)".into()
     } else {
@@ -538,7 +670,7 @@ fn read_shares(f: &Found, ip: Ipv4Addr, login: Option<Login>) {
     let files = match r {
         Ok(v) if v.is_empty() && login.is_none() => Files::Locked,
         Ok(v) => Files::Shares(v),
-        Err(Fail::Auth(_)) => Files::Locked,
+        Err(Fail::Secret { .. } | Fail::Stranger(_) | Fail::Auth(_)) => Files::Locked,
         Err(Fail::Other(e)) => Files::Error(e),
     };
     f.edit(ip, |h| h.files = files);
@@ -883,6 +1015,17 @@ mod tests {
             assert_eq!((from_address(a), server_only(a)), (None, None), "{a}");
         }
         assert_eq!(split(Path::new("/home/a")), None);
+        // SSH.
+        for a in ["sftp://web", "sftp://web/srv/www", "sftp://bob@web:2222/été 1"] {
+            let p = from_address(a).unwrap();
+            assert_eq!((shown(&p).as_deref(), Share::parse(split(&p).unwrap().0.dir().file_name().unwrap().to_str().unwrap()).unwrap()), (Some(a), split(&p).unwrap().0));
+            assert_eq!(server_only(a), None);
+        }
+        assert_eq!(from_address("ssh://web/"), from_address("sftp://web"));
+        assert_eq!(Share::ssh("web", None, None).uri(), "sftp://web/");
+        assert!(!Share::ssh("nas", None, None).same(&Share::new("nas", None, "")));
+        assert_eq!((from_address("sftp://-oProxyCommand=x/"), from_address("sftp://-o@web/")), (None, None));
+        assert_eq!(presented("debug1: x\r\ndebug1: Server host key: ssh-ed25519 SHA256:ab+/c\r\n").as_deref(), Some("SHA256:ab+/c (ED25519)"));
     }
 
     #[test]
@@ -914,6 +1057,30 @@ mod tests {
         assert_eq!(reason("gio: x: Anonymous access denied", false), Fail::Auth(false));
     }
 
+    /// Contre un vrai serveur : AC_SSH=alias, avec AC_PASSE pour la phrase de sa clé.
+    #[test]
+    #[ignore]
+    fn ssh_reel() {
+        let v = |k: &str| std::env::var(k).unwrap();
+        let s = Share::ssh(&v("AC_SSH"), None, None);
+        let l = |p: &str| Some(Login { user: String::new(), pass: p.into() });
+        // Inconnu d'abord ; une autre empreinte ne vaut pas accord.
+        let Err(Fail::Stranger(p)) = connect(&s, None, false, None) else { panic!("serveur déjà connu") };
+        assert!(p.starts_with("SHA256:"), "{p}");
+        assert_eq!(connect(&s, None, false, Some("SHA256:autre")), Err(Fail::Stranger(p.clone())));
+        assert_eq!(connect(&s, None, false, Some(&p)), Err(Fail::Secret { refused: false, key: true }));
+        assert_eq!(connect(&s, l("faux"), false, None), Err(Fail::Secret { refused: true, key: true }));
+        let d = connect(&s, l(&v("AC_PASSE")), false, None).unwrap();
+        assert_eq!(d, s.dir());
+        let home = landing(&s, d.clone());
+        assert!(home != d && home.is_dir(), "{}", home.display());
+        crate::ops::tests::reseau(&d.join(v("AC_DOSSIER").trim_start_matches('/')));
+        unmount(&s).unwrap();
+        assert!(matches!(connect(&Share::ssh("mort", None, None), None, false, None), Err(Fail::Other(e)) if e.contains("aucun service")));
+        assert!(matches!(connect(&Share::ssh("change", None, None), None, false, None), Err(Fail::Other(e)) if e.contains("changé")));
+        assert!(matches!(connect(&Share::ssh("refus", None, None), None, false, None), Err(Fail::Other(e)) if e.contains("aucune des clés")));
+    }
+
     /// Contre un vrai serveur : AC_SMB=hôte:port, AC_PARTAGE, AC_NOM, AC_PASSE.
     #[test]
     #[ignore]
@@ -922,16 +1089,16 @@ mod tests {
         let (h, p) = v("AC_SMB").split_once(':').map(|(h, p)| (h.to_string(), p.parse().ok())).unwrap();
         let s = Share::new(&h, p, &v("AC_PARTAGE"));
         let l = |pass: &str| Some(Login { user: v("AC_NOM"), pass: pass.into() });
-        assert_eq!(connect(&s, l("faux"), false), Err(Fail::Auth(true)));
+        assert_eq!(connect(&s, l("faux"), false, None), Err(Fail::Auth(true)));
         assert!(shares(&h, p, l(&v("AC_PASSE")).as_ref()).unwrap().iter().any(|x| x.0.eq_ignore_ascii_case(&s.name)));
-        assert!(matches!(connect(&Share::new(&h, p, "absent"), l(&v("AC_PASSE")), false), Err(Fail::Other(_))));
+        assert!(matches!(connect(&Share::new(&h, p, "absent"), l(&v("AC_PASSE")), false, None), Err(Fail::Other(_))));
         // Gardé, puis repris sans rien donner.
-        let d = connect(&s, l(&v("AC_PASSE")), true).unwrap();
+        let d = connect(&s, l(&v("AC_PASSE")), true, None).unwrap();
         assert_eq!(s.mounted(), Some(d.clone()));
         unmount(&s).unwrap();
         assert_eq!(s.mounted(), None);
         assert_eq!(recall(&h).map(|l| l.pass.clone()), Some(v("AC_PASSE")));
-        assert_eq!(connect(&s, None, false), Ok(d.clone()));
+        assert_eq!(connect(&s, None, false, None), Ok(d.clone()));
         // Une copie par les tâches de l'application, dans les deux sens.
         crate::ops::tests::reseau(&d);
         unmount(&s).unwrap();

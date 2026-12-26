@@ -212,6 +212,13 @@ pub struct EpiIntegration {
     app_icon_setter: super::app_icon::AppTitleIconSetter,
 }
 
+static FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// La fenêtre a le clavier. Se sait même quand elle n'est plus redessinée.
+pub fn focused() -> bool {
+    FOCUSED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 impl EpiIntegration {
     #[allow(clippy::allow_attributes, clippy::too_many_arguments)]
     pub fn new(
@@ -331,6 +338,9 @@ impl EpiIntegration {
 
         // Super+C d'Omarchy arrive en Ctrl+C. Mais Super y devient Ctrl d'un
         // seul coup ; au clavier, on passe par les deux, ou par aucun.
+        if let WindowEvent::Focused(on) = event {
+            FOCUSED.store(*on, std::sync::atomic::Ordering::Relaxed);
+        }
         if let WindowEvent::ModifiersChanged(m) = event {
             let m = m.state();
             self.injected = self.mods.super_key() && !self.mods.control_key() && m.control_key() && !m.super_key();

@@ -30,8 +30,18 @@ impl Goal {
     }
 }
 
+#[derive(Clone, PartialEq)]
+enum How {
+    Login,
+    /// Mot de passe SSH, ou phrase de la clé.
+    Secret(bool),
+    /// Serveur SSH inconnu : son empreinte.
+    Trust(String),
+}
+
 struct Ask {
     goal: Goal,
+    how: How,
     refused: bool,
     fresh: bool,
 }
@@ -46,6 +56,7 @@ pub struct Net {
     addr: String,
     busy: Option<String>,
     note: Option<(String, bool)>,
+    servers: Vec<crate::ssh::Server>,
 }
 
 impl Drop for Net {
@@ -56,13 +67,16 @@ impl Drop for Net {
 
 impl Net {
     pub fn open(ctx: &Context) -> Net {
-        Net { scan: Scan::start(ctx.clone()), cur: String::new(), ask: None, user: String::new(), pass: String::new(), keep: true, addr: String::new(), busy: None, note: None }
+        let d = crate::ssh::dir();
+        let mut servers = crate::ssh::configured(&d);
+        servers.extend(crate::ssh::visited(&d, &servers));
+        Net { scan: Scan::start(ctx.clone()), cur: String::new(), ask: None, user: String::new(), pass: String::new(), keep: true, addr: String::new(), busy: None, note: None, servers }
     }
 
-    fn ask(&mut self, goal: Goal, refused: bool) {
+    fn ask(&mut self, goal: Goal, how: How, refused: bool) {
         self.busy = None;
         self.note = None;
-        self.ask = Some(Ask { goal, refused, fresh: true });
+        self.ask = Some(Ask { goal, how, refused, fresh: true });
     }
 }
 
@@ -77,10 +91,14 @@ pub struct Opened {
 impl App {
     /// Monte le partage à côté, puis y va.
     pub fn join(&mut self, slot: usize, share: Share, rest: PathBuf, login: Option<Login>, keep: bool) {
+        self.join_by(slot, share, rest, login, keep, None);
+    }
+
+    fn join_by(&mut self, slot: usize, share: Share, rest: PathBuf, login: Option<Login>, keep: bool, trust: Option<String>) {
         self.say(format!("Connexion à {}…", share.label()));
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
-            let res = net::connect(&share, login, keep);
+            let res = net::connect(&share, login, keep, trust.as_deref()).map(|d| if rest.as_os_str().is_empty() { net::landing(&share, d) } else { d });
             let _ = tx.send(Msg::Net(Box::new(Opened { slot, share, rest, res })));
             ctx.request_repaint();
         });
@@ -97,18 +115,24 @@ impl App {
                 }
                 self.go(o.slot, if o.rest.as_os_str().is_empty() { d } else { d.join(o.rest) }, None);
             }
-            Err(Fail::Auth(refused)) if shown || self.dialog.is_none() => {
+            Err(e @ (Fail::Auth(_) | Fail::Secret { .. } | Fail::Stranger(_))) if shown || self.dialog.is_none() => {
+                let (how, refused) = match e {
+                    Fail::Secret { refused, key } => (How::Secret(key), refused),
+                    Fail::Stranger(p) => (How::Trust(p), false),
+                    e => (How::Login, e == Fail::Auth(true)),
+                };
                 self.toast = None;
                 if !shown {
                     self.dialog = Some(Dialog::Network(Box::new(Net::open(&self.ctx))));
                 }
                 if let Some(Dialog::Network(n)) = &mut self.dialog {
-                    n.ask(Goal::Share(o.slot, o.share, o.rest), refused);
+                    n.ask(Goal::Share(o.slot, o.share, o.rest), how, refused);
                 }
             }
             Err(e) => {
                 let s = match e {
-                    Fail::Auth(_) => "mot de passe demandé".into(),
+                    Fail::Auth(_) | Fail::Secret { .. } => "mot de passe demandé".into(),
+                    Fail::Stranger(_) => "serveur encore inconnu, à confirmer".into(),
                     Fail::Other(s) => s,
                 };
                 let s = format!("{} : {s}", o.share.label());
@@ -143,7 +167,9 @@ impl App {
         let (mut ok, mut no, mut done) = (false, false, false);
         let mut act = None;
         let close = modal(ctx, th, 760.0, "#reseau", |ui| {
-            if st.ask.is_some() {
+            if let Some(Ask { how: How::Trust(p), goal, .. }) = &st.ask {
+                (ok, no) = trust(ui, th, goal.server(), p);
+            } else if st.ask.is_some() {
                 (ok, no) = login(ui, th, st);
             } else {
                 (act, done) = list(ui, th, st);
@@ -160,6 +186,10 @@ impl App {
             let l = Login { user: st.user.trim().into(), pass: std::mem::take(&mut st.pass) };
             forget(ctx, &mut st.pass);
             match a.goal {
+                Goal::Share(slot, s, rest) if matches!(a.how, How::Trust(_)) => {
+                    st.busy = Some(s.label());
+                    self.join_by(slot, s, rest, None, false, if let How::Trust(p) = a.how { Some(p) } else { None });
+                }
                 Goal::Share(slot, s, rest) => {
                     st.busy = Some(s.label());
                     self.join(slot, s, rest, Some(l), st.keep);
@@ -177,7 +207,7 @@ impl App {
             }
             Some(Act::Leave(s)) => self.leave_share(s),
             Some(Act::Ask(ip, s)) => {
-                st.ask(Goal::List(ip, s), false);
+                st.ask(Goal::List(ip, s), How::Login, false);
                 ctx.request_repaint();
             }
             Some(Act::Web(u)) => {
@@ -200,7 +230,7 @@ impl App {
                     st.scan.add(&h, p, ctx);
                     st.addr.clear();
                 } else {
-                    st.note = Some(("Écrire « serveur » ou « smb://serveur/partage »".into(), true));
+                    st.note = Some(("Écrire « serveur », « smb://serveur/partage » ou « sftp://nom@serveur »".into(), true));
                 }
             }
             Some(Act::Again) => {
@@ -240,16 +270,30 @@ fn login(ui: &mut Ui, th: &Theme, st: &mut Net) -> (bool, bool) {
         Goal::List(_, s) => s.trim_end_matches(".local").to_string(),
         Goal::Share(_, s, _) => s.label(),
     };
-    flair::hero(ui, th, Icon::Lock, th.accent, &title, "Ce partage demande un nom et un mot de passe");
+    let alone = if let How::Secret(key) = a.how { Some(key) } else { None };
+    let sub = match alone {
+        None => "Ce partage demande un nom et un mot de passe",
+        Some(true) => "Cette clé SSH est protégée par une phrase secrète",
+        Some(false) => "Ce serveur demande un mot de passe",
+    };
+    flair::hero(ui, th, Icon::Lock, th.accent, &title, sub);
     let ids = [egui::Id::unique("nom réseau"), egui::Id::unique(SECRET)];
-    let field = |ui: &mut Ui, s: &mut String, k: usize| ui.add(TextEdit::singleline(s).id(ids[k]).return_key(None).password(k == 1).hint_text(["Utilisateur", "Mot de passe"][k]).desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
-    let u = field(ui, &mut st.user, 0);
-    ui.add_space(6.0);
+    let field = |ui: &mut Ui, s: &mut String, k: usize| ui.add(TextEdit::singleline(s).id(ids[k]).return_key(None).password(k == 1).hint_text(["Utilisateur", if alone == Some(true) { "Phrase secrète" } else { "Mot de passe" }][k]).desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
+    let u = alone.is_none().then(|| {
+        let u = field(ui, &mut st.user, 0);
+        ui.add_space(6.0);
+        u
+    });
     let p = field(ui, &mut st.pass, 1);
     if std::mem::take(&mut a.fresh) {
-        if st.user.is_empty() { u.request_focus() } else { p.request_focus() }
+        match &u {
+            Some(u) if st.user.is_empty() => u.request_focus(),
+            _ => p.request_focus(),
+        }
     }
-    let hint = if a.refused {
+    let hint = if a.refused && alone.is_some() {
+        "Refusé"
+    } else if a.refused {
         "Nom ou mot de passe refusé"
     } else if a.goal.server().to_lowercase().contains("freebox") {
         "Ceux du partage Windows, réglés dans Freebox OS : pas ceux de l'espace abonné"
@@ -263,14 +307,32 @@ fn login(ui: &mut Ui, th: &Theme, st: &mut Net) -> (bool, bool) {
     ui.add_space(10.0);
     flair::switch(ui, th, &mut st.keep, "Se souvenir", "Dans le trousseau du bureau : la prochaine fois, le partage s'ouvre seul", th.accent);
     ui.add_space(12.0);
-    let ready = !st.user.trim().is_empty() && !st.pass.is_empty();
+    let named = alone.is_some() || !st.user.trim().is_empty();
+    let ready = named && !st.pass.is_empty();
     let enter = pressed(ui);
-    if enter && !ready && !st.user.trim().is_empty() {
+    if enter && !ready && named {
         p.request_focus();
     }
     let mut r = (false, false);
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
         r.0 = flair::primary(ui, th, "Se connecter", th.accent, ready).clicked() || (ready && enter);
+        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+    });
+    r
+}
+
+/// Premier accès à un serveur SSH : c'est ici qu'un imposteur se démasquerait.
+fn trust(ui: &mut Ui, th: &Theme, server: &str, print: &str) -> (bool, bool) {
+    flair::hero(ui, th, Icon::Lock, th.yellow, server, "Premier accès à ce serveur SSH");
+    ui.label(RichText::new("Son empreinte, à comparer à celle que donne son administrateur :").color(th.text));
+    ui.add_space(4.0);
+    ui.add(egui::Label::new(RichText::new(print).monospace().color(th.bright)).selectable(true).wrap());
+    ui.add_space(4.0);
+    ui.label(RichText::new("Acceptée, elle est notée dans ~/.ssh/known_hosts et n'est plus demandée.").color(th.dim).small());
+    ui.add_space(12.0);
+    let mut r = (false, false);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
+        r.0 = flair::primary(ui, th, "Faire confiance", th.accent, true).clicked() || pressed(ui);
         r.1 = flair::quiet(ui, th, "Annuler").clicked();
     });
     r
@@ -317,6 +379,27 @@ fn color(w: What, th: &Theme) -> Color32 {
 
 fn join(v: &[&str]) -> String {
     v.iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(", ")
+}
+
+/// Une ligne par serveur SSH connu ; ceux ouverts d'ailleurs en plus.
+fn servers(known: &[crate::ssh::Server], th: &Theme) -> Vec<Row> {
+    let up = net::mounts();
+    let mut v: Vec<(Share, String)> = known.iter().map(|s| (s.share(), s.detail())).collect();
+    for (s, _) in up.iter().filter(|m| m.0.ssh) {
+        if !v.iter().any(|x| x.0.same(s)) {
+            v.push((s.clone(), String::new()));
+        }
+    }
+    v.into_iter()
+        .map(|(s, sub)| {
+            let on = up.iter().any(|m| m.0.same(&s));
+            let mut acts = vec![("Ouvrir", Act::Open(s.clone()))];
+            if on {
+                acts.push(("Déconnecter", Act::Leave(s.clone())));
+            }
+            Row { key: format!("ssh/{}", s.label()), inner: true, icon: None, color: th.accent, name: s.label(), sub, right: if on { "connecté".into() } else { String::new() }, tip: String::new(), acts, hit: None }
+        })
+        .collect()
 }
 
 fn rows(hosts: &[Host], th: &Theme) -> (Vec<Row>, Vec<Row>) {
@@ -422,8 +505,11 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
     }
     let (files, rest) = rows(&hosts, th);
-    let cut = files.len();
-    let mut all: Vec<Row> = files.into_iter().chain(rest).collect();
+    let ssh = servers(&st.servers, th);
+    // Titres, et la ligne où chacun commence.
+    let (a, b) = (files.len(), files.len() + ssh.len());
+    let heads = [(0, a, "Disques et partages"), (a, b, "Serveurs SSH"), (b, b + rest.len(), "Autres appareils")];
+    let mut all: Vec<Row> = files.into_iter().chain(ssh).chain(rest).collect();
     // Au départ, le premier partage : Entrée suffit.
     let field = egui::Id::unique("adresse réseau");
     let typing = ui.memory(|m| m.has_focus(field));
@@ -442,9 +528,9 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
         ui.set_width(ui.available_width() - 12.0);
         ui.spacing_mut().item_spacing.y = 2.0;
         for (i, l) in all.iter().enumerate() {
-            if i == 0 || i == cut {
+            if let Some(h) = heads.iter().find(|h| h.0 == i && h.0 < h.1) {
                 ui.add_space(if i == 0 { 0.0 } else { 14.0 });
-                flair::section(ui, th, if i < cut { "Disques et partages" } else { "Autres appareils" });
+                flair::section(ui, th, h.2);
             }
             let (click, go) = line(ui, th, l, i == at, at != old);
             if click || go.is_some() {
@@ -452,7 +538,7 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
                 hit = Some((i, go));
             }
         }
-        if done && cut == 0 {
+        if done && a == 0 {
             ui.add_space(8.0);
             ui.label(RichText::new("Aucun partage trouvé. Son adresse peut être donnée ci-dessous.").color(th.dim));
         }
@@ -467,7 +553,7 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
         }
     });
     ui.add_space(8.0);
-    let r = ui.add(TextEdit::singleline(&mut st.addr).id(field).return_key(None).hint_text("Autre adresse : nas, 192.168.1.20 ou smb://serveur/partage").desired_width(f32::INFINITY).margin(vec2(10.0, 7.0)));
+    let r = ui.add(TextEdit::singleline(&mut st.addr).id(field).return_key(None).hint_text("Autre adresse : nas, smb://serveur/partage ou sftp://nom@serveur").desired_width(f32::INFINITY).margin(vec2(10.0, 7.0)));
     if r.has_focus() && pressed(ui) && !st.addr.trim().is_empty() {
         act = Some(Act::Go(st.addr.clone()));
     }

@@ -54,6 +54,7 @@ impl Place {
         match self.what {
             What::Root | What::Volume(_) => Icon::Disk,
             What::Home => Icon::Folder,
+            What::Share(ref s) if s.ssh => Icon::Computer,
             What::Share(_) | What::Network => Icon::Network,
             What::Trash => Icon::EmptyTrash,
         }
@@ -72,6 +73,8 @@ impl Place {
         Some(match &self.what {
             What::Volume(_) if self.at.is_none() => (Icon::Disk, "Monter", "Monte ce volume et l'ouvre", Cmd::Enter),
             What::Volume(_) if self.removable().is_some() => (Icon::Eject, "Éjecter", "Démonte le volume pour pouvoir le débrancher", Cmd::Eject),
+            What::Share(s) if s.ssh && self.at.is_none() => (Icon::Network, "Connecter", "Ouvre les dossiers de ce serveur", Cmd::Enter),
+            What::Share(s) if s.ssh => (Icon::Eject, "Déconnecter", "Ferme la connexion à ce serveur", Cmd::Eject),
             What::Share(_) if self.at.is_some() => (Icon::Eject, "Déconnecter", "Quitte ce partage réseau", Cmd::Eject),
             What::Share(_) => (Icon::Network, "Connecter", "Ouvre ce partage réseau", Cmd::Enter),
             What::Trash => (Icon::EmptyTrash, "Vider la corbeille", "Supprime définitivement tout son contenu, après confirmation", Cmd::EmptyTrash),
@@ -149,11 +152,22 @@ fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
             shares.push(s);
         }
     }
+    // Les serveurs SSH après les partages, dans l'ordre de leur configuration.
+    let servers = crate::ssh::configured(&crate::ssh::dir());
+    let extra: Vec<Share> = servers.iter().map(|s| s.share()).filter(|s| !shares.iter().any(|x| x.same(s))).collect();
+    shares.extend(extra);
+    let rank = |s: &Share| (s.ssh, servers.iter().position(|x| x.share().same(s)));
+    shares.sort_by_key(rank);
     v.extend(shares.into_iter().map(|s| {
         let at = up.iter().find(|m| m.0.same(&s)).map(|m| m.1.clone());
         let state = if at.is_some() { "connecté" } else { "déconnecté" };
         // Un favori posé sur le partage lui donne son nom.
         let named = marks.iter().find(|m| net::split(&m.1).is_some_and(|(x, rest)| x.same(&s) && rest.as_os_str().is_empty()));
+        if s.ssh {
+            let d = servers.iter().find(|x| x.share().same(&s)).map(|x| x.detail()).filter(|d| !d.is_empty());
+            let info = d.map_or(String::new(), |d| format!(", {d}")) + if at.is_some() { ", connecté" } else { "" };
+            return Place::new(What::Share(s.clone()), named.map_or_else(|| s.label(), |m| m.0.clone()), format!("SSH{info}"), at);
+        }
         match named {
             Some(m) => Place::new(What::Share(s.clone()), m.0.clone(), format!("{}, {state}", s.label()), at),
             None => Place::new(What::Share(s.clone()), s.label(), format!("partage réseau, {state}"), at),
@@ -175,6 +189,7 @@ fn stamp() -> u64 {
     let mut n: Vec<_> = net::mounts().into_iter().map(|m| m.1).collect();
     n.sort();
     n.hash(&mut h);
+    std::fs::metadata(crate::ssh::dir().join("config")).and_then(|m| m.modified()).ok().hash(&mut h);
     h.finish() | 1
 }
 
@@ -320,6 +335,7 @@ impl App {
         match (p.what, p.at) {
             (What::Network, _) => self.run(Cmd::Network),
             (What::Trash, _) => self.run(Cmd::GoTrash),
+            (What::Share(sh), Some(_)) if sh.ssh => self.join(s, sh, PathBuf::new(), None, false),
             (_, Some(at)) => self.go(s, at, None),
             (What::Share(sh), None) => self.join(s, sh, PathBuf::new(), None, false),
             (What::Volume(dev), None) => {

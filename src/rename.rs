@@ -4,7 +4,8 @@
 //! © 2026 Fabio Chelly, MIT) : mêmes jetons, mêmes règles de collision, mêmes
 //! cas de test.
 
-use crate::util::{local, split_ext};
+use crate::meta::Meta;
+use crate::util::{local, split_ext, Local};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::path::{Path, PathBuf};
 
@@ -17,8 +18,8 @@ pub struct Item {
     pub base: String,
     pub ext: String,
     pub mtime: i64,
-    /// Dimensions d'image, vides si ce n'en est pas une.
-    pub dim: Option<(u32, u32)>,
+    /// Ce que dit le fichier de lui-même, lu à la demande.
+    pub meta: Meta,
 }
 
 impl Item {
@@ -34,7 +35,7 @@ impl Item {
             name,
             path,
             mtime,
-            dim: None,
+            meta: Meta::default(),
         }
     }
 }
@@ -46,20 +47,28 @@ pub enum Case {
     Upper,
     Lower,
     Title,
+    /// Majuscule au début seulement.
+    First,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Rule {
     pub expr: String,
     pub find: String,
     pub with: String,
     pub regex: bool,
     pub case: Case,
+    /// Extension en minuscules, sans accents, espaces en « _ ».
+    pub low_ext: bool,
+    pub plain: bool,
+    pub under: bool,
+    /// Deux noms semblables dans la sélection : numérotés plutôt que refusés.
+    pub apart: bool,
 }
 
 impl Default for Rule {
     fn default() -> Self {
-        Rule { expr: "[N].[E]".into(), find: String::new(), with: String::new(), regex: false, case: Case::Keep }
+        Rule { expr: "[N].[E]".into(), find: String::new(), with: String::new(), regex: false, case: Case::Keep, low_ext: false, plain: false, under: false, apart: false }
     }
 }
 
@@ -70,6 +79,8 @@ pub struct Row {
     pub error: Option<&'static str>,
     /// Décalé en « _1 » : la place était prise par un fichier hors sélection.
     pub shifted: bool,
+    /// Donnée absente du fichier, à signaler.
+    pub note: Option<&'static str>,
 }
 
 /// `[Nx:y]` : bornes 1-basées, incluses toutes les deux, négatives depuis la fin.
@@ -133,7 +144,25 @@ pub fn counter(spec: &str, i: usize, count: usize) -> Option<String> {
     Some(format!("{}{:0width$}", if v < 0 { "-" } else { "" }, v.unsigned_abs()))
 }
 
-fn token(spec: &str, f: &Item, i: usize, count: usize) -> Option<String> {
+/// Date selon `fmt` : Y y M D h m s, le reste tel quel.
+fn stamp(fmt: &str, d: Local) -> String {
+    let mut o = String::new();
+    for c in fmt.chars() {
+        match c {
+            'Y' => o += &d.y.to_string(),
+            'y' => o += &format!("{:02}", d.y % 100),
+            'M' => o += &format!("{:02}", d.mo),
+            'D' => o += &format!("{:02}", d.d),
+            'h' => o += &format!("{:02}", d.h),
+            'm' => o += &format!("{:02}", d.mi),
+            's' => o += &format!("{:02}", d.s),
+            c => o.push(c),
+        }
+    }
+    o
+}
+
+fn token(spec: &str, f: &Item, i: usize, count: usize, note: &mut Option<&'static str>) -> Option<String> {
     let c = spec.chars().next()?;
     let rest = &spec[c.len_utf8()..];
     match c {
@@ -143,23 +172,58 @@ fn token(spec: &str, f: &Item, i: usize, count: usize) -> Option<String> {
         'C' => return counter(rest, i, count),
         _ => {}
     }
+    if let Some((of, fmt)) = spec.split_once(':') {
+        return Some(stamp(fmt, match of {
+            "prise" => f.meta.taken.unwrap_or_else(|| {
+                *note = Some("date du fichier");
+                local(f.mtime)
+            }),
+            "fichier" => local(f.mtime),
+            "jour" => local(crate::index::now() as i64),
+            _ => return None,
+        }));
+    }
+    let m = &f.meta;
+    let said = match spec {
+        "appareil" => &m.camera,
+        "objectif" => &m.lens,
+        "artiste" => &m.artist,
+        "titre" => &m.title,
+        "album" => &m.album,
+        "piste" => &m.track,
+        _ => "-",
+    };
+    if said.is_empty() || (matches!(spec, "W" | "H") && m.dim.is_none()) {
+        *note = Some("info absente");
+    }
+    if said != "-" {
+        return Some(said.into());
+    }
     let d = local(f.mtime);
     Some(match spec {
         "P" => f.dir_name.clone(),
-        "W" => f.dim.map_or(String::new(), |d| d.0.to_string()),
-        "H" => f.dim.map_or(String::new(), |d| d.1.to_string()),
-        "Y" => d.y.to_string(),
-        "y" => format!("{:02}", d.y % 100),
-        "M" => format!("{:02}", d.mo),
-        "D" => format!("{:02}", d.d),
-        "h" => format!("{:02}", d.h),
-        "m" => format!("{:02}", d.mi),
-        "s" => format!("{:02}", d.s),
+        "W" => m.dim.map_or(String::new(), |d| d.0.to_string()),
+        "H" => m.dim.map_or(String::new(), |d| d.1.to_string()),
+        "Y" | "y" | "M" | "D" | "h" | "m" | "s" => stamp(spec, d),
         _ => return None,
     })
 }
 
-fn expand(expr: &str, f: &Item, i: usize, count: usize) -> String {
+const SEP: [char; 3] = [' ', '_', '-'];
+
+/// Les `[…]` de l'expression, en octets, et s'ils ont un sens.
+pub fn tokens(expr: &str) -> Vec<(std::ops::Range<usize>, bool)> {
+    let (mut v, mut at) = (vec![], 0);
+    let f = Item::new("/d/a.b".into(), 0, false);
+    while let Some(k) = expr[at..].find('[').map(|k| at + k) {
+        let Some(j) = expr[k..].find(']').map(|j| k + j) else { break };
+        v.push((k..j + 1, token(&expr[k + 1..j], &f, 0, 1, &mut None).is_some()));
+        at = j + 1;
+    }
+    v
+}
+
+pub fn expand(expr: &str, f: &Item, i: usize, count: usize, note: &mut Option<&'static str>) -> String {
     // Sans extension, le point qui la précède n'a pas lieu d'être.
     let bare;
     let expr = if f.ext.is_empty() {
@@ -177,7 +241,16 @@ fn expand(expr: &str, f: &Item, i: usize, count: usize) -> String {
             break;
         };
         let spec = &s[k + 1..k + j];
-        match token(spec, f, i, count) {
+        match token(spec, f, i, count, note) {
+            // Info absente : le séparateur qui l'accompagne part avec elle.
+            Some(v) if v.is_empty() && spec.len() > 1 && spec.bytes().all(|b| b.is_ascii_lowercase()) => {
+                out.truncate(out.trim_end_matches(SEP).len());
+                if out.is_empty() {
+                    s = &s[k + j + 1..];
+                    s = s.trim_start_matches(SEP);
+                    continue;
+                }
+            }
             Some(v) => out.push_str(&v),
             None => out.push_str(&s[k..=k + j]), // jeton inconnu : laissé visible
         }
@@ -202,8 +275,47 @@ fn apply_case(s: String, case: Case) -> String {
             }
             o
         }
+        Case::First => {
+            let l = h.to_lowercase();
+            let k = l.find(char::is_alphabetic).unwrap_or(l.len());
+            let n = l[k..].chars().next().map_or(0, char::len_utf8);
+            format!("{}{}{}", &l[..k], l[k..k + n].to_uppercase(), &l[k + n..])
+        }
     };
     h + t
+}
+
+/// Sans accents ni ligatures, casse gardée. Seuls les accents latins partent.
+fn unaccent(s: &str) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    let mut o = String::new();
+    for c in s.nfd().filter(|c| !('\u{300}'..='\u{36f}').contains(c)) {
+        match c {
+            'œ' => o += "oe",
+            'Œ' => o += "OE",
+            'æ' => o += "ae",
+            'Æ' => o += "AE",
+            'ß' => o += "ss",
+            'ø' => o.push('o'),
+            'Ø' => o.push('O'),
+            'ł' => o.push('l'),
+            'Ł' => o.push('L'),
+            c => o.push(c),
+        }
+    }
+    o.nfc().collect()
+}
+
+fn clean(mut s: String, r: &Rule) -> String {
+    if r.low_ext {
+        let e = split_ext(&s).1.len();
+        let k = s.len() - e;
+        s = format!("{}{}", &s[..k], s[k..].to_lowercase());
+    }
+    if r.plain {
+        s = unaccent(&s);
+    }
+    if r.under { s.trim().replace(char::is_whitespace, "_") } else { s }
 }
 
 /// `$1` suivi d'une lettre ou d'un chiffre serait lu `$1x` par la crate regex.
@@ -237,24 +349,27 @@ pub fn compute(items: &[Item], r: &Rule, present: &FxHashSet<PathBuf>) -> Result
         None
     };
     let with = js_replacement(&r.with);
+    let mut notes = vec![None; items.len()];
     let raws: Vec<String> = items
         .iter()
         .enumerate()
         .map(|(i, f)| {
-            let s = expand(&r.expr, f, i, items.len());
+            let s = expand(&r.expr, f, i, items.len(), &mut notes[i]);
             let s = match &re {
                 Some(re) => re.replace_all(&s, with.as_str()).into_owned(),
                 None if r.find.is_empty() => s,
                 None => s.replace(&r.find, &r.with),
             };
-            apply_case(s, r.case).trim().to_string()
+            clean(apply_case(s, r.case), r).trim().to_string()
         })
         .collect();
-    Ok(settle(items, raws, present))
+    let mut rows = settle(items, raws, present, r.apart);
+    rows.iter_mut().zip(notes).for_each(|(r, n)| r.note = n);
+    Ok(rows)
 }
 
 /// Vérifie les noms voulus, dans l'ordre : interdits, doublons, places prises.
-pub fn settle(items: &[Item], raws: Vec<String>, present: &FxHashSet<PathBuf>) -> Vec<Row> {
+pub fn settle(items: &[Item], raws: Vec<String>, present: &FxHashSet<PathBuf>, apart: bool) -> Vec<Row> {
     // Un fichier de la sélection qui bouge libère sa place ; un qui ne bouge
     // pas la tient, exactement comme un fichier extérieur.
     let leaving: FxHashSet<&Path> = items.iter().zip(&raws).filter(|(f, n)| f.name != **n).map(|(f, _)| f.path.as_path()).collect();
@@ -265,7 +380,7 @@ pub fn settle(items: &[Item], raws: Vec<String>, present: &FxHashSet<PathBuf>) -
         .zip(raws)
         .map(|(f, n)| {
             let still = n == f.name;
-            let mut row = Row { changed: !still, error: None, shifted: false, after: n };
+            let mut row = Row { changed: !still, error: None, shifted: false, note: None, after: n };
             row.error = match row.after.as_str() {
                 "" => Some("nom vide"),
                 s if s.contains('/') => Some("« / » interdit"),
@@ -276,7 +391,7 @@ pub fn settle(items: &[Item], raws: Vec<String>, present: &FxHashSet<PathBuf>) -
             let mut key = f.dir.join(&row.after);
             if row.error.is_none() && !still {
                 let taken = |p: &Path| seen.contains(p) || ((present.contains(p) || own.contains(p)) && !leaving.contains(p));
-                if seen.contains(&key) {
+                if seen.contains(&key) && !apart {
                     row.error = Some("doublon");
                 } else if taken(&key) {
                     let (h, e) = split_ext(&row.after);
@@ -455,11 +570,34 @@ mod tests {
         ex(&p[..1], "[M]-[m].[E]", &["12-07.jpg"]);
         ex(&p[..1], "[YMD].[E]", &["[YMD].jpg"]);
         let mut a = f("a.jpg");
-        a.dim = Some((1920, 1080));
+        a.meta.dim = Some((1920, 1080));
         ex(&[a, f("note.txt")], "[N]-[W]x[H].[e]", &["a-1920x1080.jpg", "note-x.txt"]);
         ex(&[f("note.txt")], "[W][H]", &[" <nom vide>"]);
         ex(&[Item::new("/d/my.folder".into(), 0, true)], "[N]-[E]x", &["my.folder-x"]);
         ex(&[Item::new("/d/Documents".into(), 0, true), Item::new("/d/Makefile".into(), 0, false)], "[N].[E]", &["Documents", "Makefile"]);
+    }
+
+    #[test]
+    fn prise_de_vue_et_nettoyage() {
+        let mut a = f("a.JPG");
+        a.meta.taken = Some(Local { y: 2024, mo: 7, d: 14, h: 15, mi: 32, s: 9 });
+        a.meta.camera = "EOS R6".into();
+        let e = |x: &str| Rule { expr: x.into(), ..Default::default() };
+        let v = [a.clone(), f("b.jpg")];
+        ex(&v, "[prise:Y-M-D_hms]_[appareil].[E]", &["2024-07-14_153209_EOS R6.JPG", "2026-12-25_090703.jpg"]);
+        ex(&v[1..], "[artiste] - [N]_[titre]_[album].[E]", &["b.jpg"]);
+        ex(&v[..1], "[fichier:D-M-y] [autre:Y] [titre]", &["25-12-26 [autre:Y]"]);
+        let notes = |x: &str| compute(&v, &e(x), &Default::default()).unwrap().iter().map(|r| r.note).collect::<Vec<_>>();
+        assert_eq!(notes("[prise:Y]"), [None, Some("date du fichier")]);
+        assert_eq!(notes("[appareil][C]"), [None, Some("info absente")]);
+        assert_eq!(notes("[N]"), [None, None]);
+        // Rafale : même seconde, donc même nom, départagé.
+        let r = Rule { apart: true, ..e("[prise:Y].[e]") };
+        assert_eq!(go(&[a.clone(), a.clone(), a], &r, &["2024_1.jpg"]), ["2024.jpg", "2024_2.jpg *", "2024_3.jpg *"]);
+        let r = Rule { low_ext: true, plain: true, under: true, ..Default::default() };
+        assert_eq!(go(&[f("Été à Nœux.JPG"), f("が 한 e\u{301}.TXT"), f(".Bashrc")], &r, &[]), ["Ete_a_Noeux.jpg", "が_한_e.txt", ".Bashrc"]);
+        assert_eq!(go(&[f("12 ÉTÉ Au Lac.txt")], &Rule { case: Case::First, ..Default::default() }, &[]), ["12 Été au lac.txt"]);
+        assert_eq!(tokens("a[N]é[zz][C:1]["), [(1..4, true), (6..10, false), (10..15, true)]);
     }
 
     #[test]

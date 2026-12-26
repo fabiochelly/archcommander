@@ -37,6 +37,7 @@ pub struct Config {
     pub opacite_terminal: f32,
     pub historique_terminal: usize,
     pub lecture_claude: f32,
+    pub notifications: bool,
 }
 
 impl Default for Config {
@@ -55,6 +56,7 @@ impl Default for Config {
             opacite_terminal: 0.75,
             historique_terminal: 10_000,
             lecture_claude: 2.0,
+            notifications: true,
         }
     }
 }
@@ -70,6 +72,7 @@ pub enum Kind {
     Text(&'static str),
     /// Fichier de police.
     Font(&'static str),
+    Switch,
 }
 
 /// Un réglage, tel que l'éditeur le montre.
@@ -85,7 +88,7 @@ const fn key(group: &'static str, key: &'static str, label: &'static str, doc: &
     Key { key, group, label, doc, kind }
 }
 
-use Kind::{Font, Number, Text};
+use Kind::{Font, Number, Switch, Text};
 /// Tous les réglages. Un test vérifie qu'il n'en manque aucun.
 pub const KEYS: &[Key] = &[
     key("Apparence", "taille_police", "Taille du texte", "Listes, menus et boîtes.", Number(9.0, 24.0, 0.5, "pt")),
@@ -93,6 +96,7 @@ pub const KEYS: &[Key] = &[
     key("Apparence", "police", "Police de l'interface", "Fichier .ttf ou .otf.", Font("Inter")),
     key("Apparence", "police_mono", "Police à chasse fixe", "Terminaux et code. Fichier .ttf ou .otf.", Font("Monolisa Nerd, sinon JetBrains Mono")),
     key("Navigation", "defilement", "Vitesse de défilement", "Molette et trackpad. 2 : deux fois plus vite.", Number(0.25, 5.0, 0.25, "×")),
+    key("Navigation", "notifications", "Notifications du bureau", "Tâche longue finie, ratée ou en attente d'une réponse, quand la fenêtre n'est pas active.", Switch),
     key("Terminal", "taille_terminal", "Taille du texte", "12 correspond à « size=9 » de foot.", Number(6.0, 32.0, 0.5, "pt")),
     key("Terminal", "opacite_terminal", "Opacité du fond", "1 : opaque. En dessous, on voit au travers.", Number(0.0, 1.0, 0.05, "")),
     key("Terminal", "historique_terminal", "Historique", "Lignes gardées. Vaut pour les terminaux ouverts ensuite.", Number(0.0, 100_000.0, 1000.0, "lignes")),
@@ -112,6 +116,7 @@ impl Key {
     pub fn check(&self, v: &Value) -> Option<Value> {
         match self.kind {
             Number(min, max, step, _) => Some(self.number(v.as_f64()?.clamp(min, max), step)),
+            Switch => v.is_boolean().then(|| v.clone()),
             Text(_) | Font(_) => v.as_str().map(|s| s.trim().into()),
         }
     }
@@ -227,6 +232,8 @@ pub struct State {
     pub level: u8,
     /// Dernières commandes choisies dans la palette.
     pub recent: Vec<String>,
+    /// Derniers modèles de nom du renommage multiple.
+    pub renames: Vec<String>,
     pub size: [f32; 2],
     /// Échelle de l'écran, pour préparer les icônes avant la fenêtre.
     pub scale: f32,
@@ -244,6 +251,7 @@ impl Default for State {
             bars: true,
             level: 2,
             recent: vec![],
+            renames: vec![],
             size: [1280.0, 800.0],
             scale: 1.0,
             slots: Default::default(),

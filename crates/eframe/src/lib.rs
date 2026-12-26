@@ -196,7 +196,7 @@ mod native;
 
 /// Arch Commander : demande une image, si possible par [`App::shortcut`].
 #[cfg(all(not(target_arch = "wasm32"), feature = "glow"))]
-pub use native::damage::{delays, wake};
+pub use native::{damage::{delays, wake}, epi_integration::focused};
 
 #[cfg(target_os = "macos")]
 #[cfg(any(feature = "glow", feature = "wgpu_no_default_features"))]

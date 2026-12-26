@@ -208,6 +208,14 @@ fn row(ui: &mut Ui, th: &Theme, k: &'static Key, old: Option<&Value>, p: &mut Pr
                     out = Some(Some(x.into()));
                 }
             }
+            Kind::Switch => {
+                let mut on = now.as_bool().unwrap_or(true);
+                let was = on;
+                flair::switch(ui, th, &mut on, if was { "Oui" } else { "Non" }, k.doc, th.accent);
+                if on != was {
+                    out = Some(Some(on.into()));
+                }
+            }
             Kind::Text(empty) | Kind::Font(empty) => {
                 ui.label(hint(k.doc));
                 let set = old.and_then(Value::as_str).unwrap_or_default();

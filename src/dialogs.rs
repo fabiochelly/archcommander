@@ -8,8 +8,8 @@ use crate::index::path_key;
 use crate::openers::Opener;
 use crate::ops::{Answer, Edit, Job, Kind, Need};
 use crate::panel::{elide, name_of, select_text, Source};
-use crate::rename::{self, Case, Item, Rule};
-use crate::theme::{mix, Theme};
+use crate::rename_ui::Multi;
+use crate::theme::Theme;
 use crate::util::{date, expand_tilde, human, thousands, tilde};
 use crate::viewer::Viewer;
 use egui::{pos2, vec2, Align, Align2, Color32, Context, FontId, Key, Layout, Rect, RichText, Sense, Stroke, TextEdit, Ui};
@@ -206,12 +206,12 @@ pub fn modal(ctx: &Context, th: &Theme, width: f32, title: &str, body: impl FnOn
         .should_close()
 }
 
-fn enter(ui: &Ui) -> bool {
+pub fn enter(ui: &Ui) -> bool {
     ui.input(|i| i.key_pressed(Key::Enter))
 }
 
 /// Boutons alignés à droite ; rend (valider, annuler).
-fn buttons(ui: &mut Ui, th: &Theme, ok: &str, enabled: bool, danger: bool) -> (bool, bool) {
+pub fn buttons(ui: &mut Ui, th: &Theme, ok: &str, enabled: bool, danger: bool) -> (bool, bool) {
     let r = buttons_and(ui, th, ok, enabled, danger, None);
     (r.0, r.1)
 }
@@ -251,7 +251,7 @@ fn preview(ui: &mut Ui, th: &Theme, v: &[PathBuf]) {
     }
 }
 
-fn plural(n: usize) -> String {
+pub fn plural(n: usize) -> String {
     if n > 1 { format!("{} éléments", thousands(n as u64)) } else { "1 élément".into() }
 }
 
@@ -1309,306 +1309,6 @@ impl App {
         }
         keep && !close
     }
-}
-
-// ----------------------------------------------------- renommage multiple
-#[derive(PartialEq, Clone, Copy)]
-enum Tool {
-    None,
-    Ruler,
-    Counter,
-}
-
-pub struct Multi {
-    items: Vec<Item>,
-    rule: Rule,
-    rows: Result<Vec<rename::Row>, String>,
-    present: FxHashSet<PathBuf>,
-    archive: Option<PathBuf>,
-    fresh: bool,
-    caret: usize,
-    tool: Tool,
-    sample: usize,
-    pick: Option<(usize, usize)>,
-    cnt: [String; 3],
-    dims: bool,
-}
-
-pub fn multi(app: &mut App) -> Dialog {
-    let t = app.tab();
-    let (items, present, archive) = if let Source::Archive(a) = &t.src {
-        let it: Vec<Item> = t.targets().iter().map(|e| Item::new(a.full(&e.name).into(), e.mtime, e.is_dir)).collect();
-        (it, a.names().into_iter().map(PathBuf::from).collect(), Some(a.file.clone()))
-    } else {
-        let it: Vec<Item> = t.targets().iter().map(|e| Item::new(t.path_of(e), e.mtime, e.is_dir)).collect();
-        let p = rename::present_in(&it);
-        (it, p, None)
-    };
-    let mut m = Multi {
-        rows: Ok(vec![]),
-        items,
-        present,
-        archive,
-        rule: Rule::default(),
-        fresh: true,
-        caret: 3,
-        tool: Tool::None,
-        sample: 0,
-        pick: None,
-        cnt: ["1".into(), "1".into(), String::new()],
-        dims: false,
-    };
-    m.recompute();
-    Dialog::Multi(Box::new(m))
-}
-
-impl Multi {
-    fn recompute(&mut self) {
-        // Dimensions : lues (en-têtes seuls) la première fois qu'on les demande.
-        if !self.dims && self.archive.is_none() && (self.rule.expr.contains("[W]") || self.rule.expr.contains("[H]")) {
-            use rayon::prelude::*;
-            self.dims = true;
-            self.items.par_iter_mut().for_each(|i| {
-                i.dim = image::ImageReader::open(&i.path).ok().and_then(|r| r.with_guessed_format().ok()).and_then(|r| r.into_dimensions().ok());
-            });
-        }
-        self.rows = rename::compute(&self.items, &self.rule, &self.present);
-    }
-
-    fn insert(&mut self, t: &str) {
-        let at = self.rule.expr.char_indices().nth(self.caret).map_or(self.rule.expr.len(), |x| x.0);
-        self.rule.expr.insert_str(at, t);
-        self.caret += t.chars().count();
-        self.recompute();
-    }
-}
-
-const TOKENS: &[(&str, &str, &str)] = &[
-    ("N", "[N]", "le nom, sans l'extension"),
-    ("Nx:y", "", "une partie du nom, à choisir sur la règle"),
-    ("E", "[E]", "l'extension"),
-    ("e", "[e]", "l'extension en minuscules"),
-    ("C", "", "un compteur"),
-    ("P", "[P]", "le nom du dossier parent"),
-    ("Y", "[Y]", "l'année (date du fichier)"),
-    ("M", "[M]", "le mois"),
-    ("D", "[D]", "le jour"),
-    ("h", "[h]", "l'heure"),
-    ("m", "[m]", "les minutes"),
-    ("s", "[s]", "les secondes"),
-    ("W", "[W]", "la largeur de l'image"),
-    ("H", "[H]", "la hauteur de l'image"),
-];
-
-impl App {
-    fn multi_ui(&mut self, ctx: &Context, th: &Theme, m: &mut Multi) -> bool {
-        let (mut apply, mut cancel) = (false, false);
-        let mut hint = String::new();
-        let size = self.cfg.taille_police;
-        // Échap ferme d'abord l'outil ouvert.
-        let tool_open = m.tool != Tool::None;
-        let close = modal(ctx, th, (ctx.content_rect().width() * 0.86).min(980.0), &format!("Renommage multiple — {}", plural(m.items.len())), |ui| {
-            let id = egui::Id::unique("mr-expr");
-            let was = m.rule.expr.clone();
-            let out = TextEdit::singleline(&mut m.rule.expr).id(id).font(FontId::monospace(size + 1.0)).desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)).show(ui);
-            if std::mem::take(&mut m.fresh) {
-                select_text(ctx, id, 0, 3); // [N] seul : taper remplace le nom
-                ctx.memory_mut(|x| x.request_focus(id));
-            }
-            if let Some(c) = out.cursor_range {
-                m.caret = c.primary.index.into();
-            }
-            let mut dirty = was != m.rule.expr;
-            let mut add: Option<String> = None;
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                for (l, tok, h) in TOKENS {
-                    let tool = match *l { "Nx:y" => Tool::Ruler, "C" => Tool::Counter, _ => Tool::None };
-                    let b = ui.add(egui::Button::new(RichText::new(*l).monospace()).selected(tool != Tool::None && m.tool == tool));
-                    if b.hovered() {
-                        hint = format!("[{l}] : {h}");
-                    }
-                    if b.clicked() {
-                        if tool == Tool::None {
-                            add = Some(tok.to_string());
-                        } else {
-                            m.tool = if m.tool == tool { Tool::None } else { tool };
-                        }
-                    }
-                }
-            });
-            match m.tool {
-                Tool::Ruler => add = add.or(ruler(ui, th, m, size)),
-                Tool::Counter => {
-                    ui.horizontal(|ui| {
-                        for (i, (l, w)) in [("Début", 60.0), ("Pas", 45.0), ("Chiffres", 45.0)].into_iter().enumerate() {
-                            ui.label(RichText::new(l).color(th.dim));
-                            let alpha = !m.cnt[0].is_empty() && m.cnt[0].bytes().all(|b| b.is_ascii_alphabetic());
-                            ui.add_enabled(i != 2 || !alpha, TextEdit::singleline(&mut m.cnt[i]).id(egui::Id::unique("compteur").with(i)).desired_width(w).hint_text(if i == 2 { "auto" } else { "1" }));
-                        }
-                        let or = |s: &str| if s.is_empty() { "1".to_string() } else { s.to_string() };
-                        let mut spec = format!(":{}:{}", or(&m.cnt[0]), or(&m.cnt[1]));
-                        if !m.cnt[2].is_empty() {
-                            spec += &format!(":{}", m.cnt[2]);
-                        }
-                        let n = m.items.len();
-                        let at = |i| rename::counter(&spec, i, n);
-                        let ok = at(0).is_some() && at(n - 1).is_some();
-                        let mut s: Vec<String> = (0..n.min(6)).filter_map(at).collect();
-                        if n > 6 {
-                            s.push("…".into());
-                            s.extend(at(n - 1));
-                        }
-                        if ui.add_enabled(ok, egui::Button::new(format!("Insérer [C{spec}]"))).clicked() {
-                            add = Some(format!("[C{spec}]"));
-                            m.tool = Tool::None;
-                        }
-                        ui.label(RichText::new(if ok { s.join("   ") } else { "série impossible".into() }).monospace().color(if ok { th.text } else { th.red }));
-                    });
-                }
-                Tool::None => {}
-            }
-            if let Some(t) = add {
-                m.insert(&t);
-                select_text(ctx, id, m.caret, m.caret);
-                ctx.memory_mut(|x| x.request_focus(id));
-            }
-            ui.horizontal(|ui| {
-                for (l, c) in [("MAJUSCULES", Case::Upper), ("minuscules", Case::Lower), ("Première Lettre", Case::Title)] {
-                    let mut on = m.rule.case == c;
-                    if ui.checkbox(&mut on, l).changed() {
-                        m.rule.case = if on { c } else { Case::Keep };
-                        dirty = true;
-                    }
-                }
-            });
-            ui.horizontal(|ui| {
-                let w = (ui.available_width() - 330.0) / 2.0;
-                ui.label(RichText::new("Chercher").color(th.dim));
-                dirty |= ui.add(TextEdit::singleline(&mut m.rule.find).id(egui::Id::unique("multi-chercher")).desired_width(w)).changed();
-                ui.label(RichText::new("Remplacer par").color(th.dim));
-                dirty |= ui.add(TextEdit::singleline(&mut m.rule.with).id(egui::Id::unique("multi-remplacer")).desired_width(w)).changed();
-                dirty |= ui.checkbox(&mut m.rule.regex, "regex").changed();
-            });
-            if dirty {
-                m.recompute();
-            }
-
-            // -------------------------------------------------- aperçu
-            // Au moins dix lignes (si la fenêtre le permet), au plus la place disponible.
-            let room = (ctx.content_rect().height() - if m.tool == Tool::None { 330.0 } else { 410.0 }).max(100.0);
-            let h = (m.items.len() as f32 * 24.0).max(240.0).min(room);
-            egui::Frame::new().fill(th.deep).corner_radius(6).inner_margin(6).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = 0.0;
-                ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-                egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h).auto_shrink(false).show_rows(ui, 24.0, m.items.len(), |ui, range| {
-                    for i in range {
-                        let (r, re) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::click());
-                        let p = ui.painter();
-                        let f = FontId::proportional(size);
-                        if i == m.sample && m.tool == Tool::Ruler {
-                            p.rect_filled(r, 3.0, th.raised);
-                        }
-                        if re.clicked() {
-                            (m.sample, m.pick) = (i, None);
-                        }
-                        p.text(r.left_center() + vec2(34.0, 0.0), Align2::RIGHT_CENTER, i + 1, FontId::monospace(size - 2.0), th.dim);
-                        let half = (r.width() - 90.0) / 2.0;
-                        let y = |g: &egui::Galley| r.center().y - g.size().y / 2.0;
-                        let g = elide(p, &m.items[i].name, f.clone(), th.dim, half);
-                        p.galley(pos2(r.left() + 46.0, y(&g)), g, th.dim);
-                        let x = r.left() + 50.0 + half;
-                        p.text(pos2(x + 8.0, r.center().y), Align2::CENTER_CENTER, "→", f.clone(), th.dim);
-                        if let Some(row) = m.rows.as_ref().ok().and_then(|v| v.get(i)) {
-                            let (c, note) = match (row.error, row.shifted, row.changed) {
-                                (Some(e), ..) => (th.red, format!("   {e}")),
-                                (_, true, _) => (th.yellow, "   nom déjà pris".into()),
-                                (_, _, true) => (th.bright, String::new()),
-                                _ => (mix(th.bg, th.dim, 0.8), String::new()),
-                            };
-                            let g = elide(p, &format!("{}{note}", row.after), f, c, half);
-                            p.galley(pos2(x + 24.0, y(&g)), g, c);
-                        }
-                    }
-                });
-            });
-            let (msg, c, ok) = match &m.rows {
-                Err(e) => (e.clone(), th.red, false),
-                Ok(v) => {
-                    let (n, bad, sh) = (v.iter().filter(|r| r.changed && r.error.is_none()).count(), v.iter().filter(|r| r.error.is_some()).count(), v.iter().filter(|r| r.shifted).count());
-                    if bad > 0 {
-                        (format!("{bad} nom(s) à corriger"), th.red, false)
-                    } else if sh > 0 {
-                        (format!("{n} à renommer, dont {sh} décalé(s) en _1"), th.yellow, true)
-                    } else {
-                        (format!("{n} à renommer"), th.dim, n > 0)
-                    }
-                }
-            };
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(if hint.is_empty() { msg } else { hint }).color(c));
-                let (a, b) = buttons(ui, th, "Renommer", ok, false);
-                (apply, cancel) = (a || (ok && enter(ui)), b);
-            });
-        });
-        if apply {
-            let rows = m.rows.as_ref().unwrap();
-            let plan: Vec<(PathBuf, PathBuf)> = m.items.iter().zip(rows).filter(|(_, r)| r.changed).map(|(i, r)| (i.path.clone(), i.dir.join(&r.after))).collect();
-            if let Some(archive) = &m.archive {
-                let s = |p: PathBuf| p.to_string_lossy().into_owned();
-                self.start(Kind::Modify { archive: archive.clone(), edits: vec![Edit::Rename(plan.into_iter().map(|(a, b)| (s(a), s(b))).collect())] });
-            } else {
-                let Some((done, err)) = self.rename_plan(plan) else { return false };
-                match err {
-                    Some(e) => self.warn(format!("{e} ({} renommé(s) avant l'arrêt)", done.len())),
-                    None => self.say(format!("{} renommé(s)", done.len())),
-                }
-                self.undo = done;
-                self.tab_mut().marks.clear();
-                self.reload_both();
-            }
-        }
-        if close && tool_open {
-            m.tool = Tool::None;
-            return true;
-        }
-        !(apply || cancel || close)
-    }
-}
-
-/// La règle [Nx:y] : une case par lettre, on glisse sur la partie à garder.
-fn ruler(ui: &mut Ui, th: &Theme, m: &mut Multi, size: f32) -> Option<String> {
-    let c: Vec<char> = m.items[m.sample].base.chars().collect();
-    let cw = ((ui.available_width() - 4.0) / c.len().max(1) as f32).min(size * 0.95);
-    let (r, re) = ui.allocate_exact_size(vec2(ui.available_width(), 42.0), Sense::click_and_drag());
-    let p = ui.painter();
-    let at = |x: f32| (((x - r.left()) / cw).max(0.0) as usize).min(c.len().saturating_sub(1));
-    let down = re.is_pointer_button_down_on();
-    if let Some(q) = re.interact_pointer_pos().filter(|_| down) {
-        let i = at(q.x);
-        m.pick = Some(match m.pick {
-            Some((a, _)) if !ui.input(|i| i.pointer.any_pressed()) => (a, i),
-            _ => (i, i),
-        });
-    }
-    let sel = m.pick.map(|(a, b)| (a.min(b), a.max(b)));
-    for (i, ch) in c.iter().enumerate() {
-        let cell = Rect::from_min_size(pos2(r.left() + i as f32 * cw, r.top()), vec2(cw, 24.0));
-        let on = sel.is_some_and(|(a, b)| (a..=b).contains(&i));
-        p.rect_filled(cell.shrink(0.5), 2.0, if on { th.sel } else { th.deep });
-        p.text(cell.center(), Align2::CENTER_CENTER, ch, FontId::monospace(size.min(cw * 1.5)), if on { th.bright } else { th.text });
-        if i == 0 || (i + 1) % 5 == 0 {
-            p.text(pos2(cell.center().x, r.top() + 32.0), Align2::CENTER_CENTER, i + 1, FontId::monospace(size - 4.0), th.dim);
-        }
-    }
-    let (a, b) = sel?;
-    let tok = if a == b { format!("[N{}]", a + 1) } else { format!("[N{}:{}]", a + 1, b + 1) };
-    if re.drag_stopped() || re.clicked() {
-        m.pick = None;
-        return Some(tok);
-    }
-    None
 }
 
 #[cfg(test)]

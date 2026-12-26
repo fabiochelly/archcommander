@@ -226,7 +226,7 @@ impl Tab {
     }
 
     pub fn focus_name(&mut self, name: &str) -> bool {
-        let r = (0..self.view.len()).find(|&r| self.entry(r).is_some_and(|e| e.name == name));
+        let r = (0..self.view.len()).find(|&r| self.entry(r).map_or(name == ".." && self.is_up(r), |e| e.name == name));
         if let Some(r) = r {
             self.cur = r;
             self.reveal = true;
@@ -821,7 +821,7 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
             v.push((Icon::Restore, if n > 1 { format!("Restaurer ({n})") } else { "Restaurer".into() }, "Remet la sélection à son emplacement d'origine", th.accent, n > 0 || tab.current().is_some(), Cmd::Restore));
         }
     } else if crate::net::split(&tab.dir).is_some() {
-        v.push((Icon::Eject, "Déconnecter".into(), "Quitte ce partage réseau", th.accent, true, Cmd::Eject));
+        v.push((Icon::Eject, "Déconnecter".into(), "Ferme la connexion à ce partage ou ce serveur", th.accent, true, Cmd::Eject));
     } else if crate::special::is_media(&tab.dir) {
         let m = crate::special::target(&crate::special::mounts_shown(), &tab.dir, tab.current_path().as_deref());
         match m {
@@ -1663,9 +1663,24 @@ impl Panel {
                         b.max.x = x - 6.0;
                     }
                 }
+                let count = crate::carets::counters(&nm.text, i);
+                if !count.is_empty() && row.error.is_none() {
+                    // Ce que donne le compteur : le nom entier, ou sa seule valeur s'il manque de place.
+                    let typed = lp.layout_no_wrap(nm.text.clone(), font.clone(), th.bright).size().x;
+                    let room = b.width() - typed - 30.0;
+                    let whole = lp.layout_no_wrap(format!("→ {}", row.after), small.clone(), th.accent);
+                    let g = if whole.size().x <= room { whole } else { lp.layout_no_wrap(count.iter().map(|c| c.1.as_str()).collect::<Vec<_>>().join(" "), small.clone(), th.accent) };
+                    let x = b.right() - g.size().x - 8.0;
+                    lp.galley(pos2(x, cy - g.size().y / 2.0), g, th.accent);
+                    b.max.x = x - 6.0;
+                }
                 let (left, g) = laid(&nm.text, nm.at, b);
                 let ip = lp.with_clip_rect(b.shrink2(vec2(3.0, 0.0)).intersect(area));
                 let x_of = |i: usize| left + g.pos_from_cursor(egui::text::CCursor::new(i)).left();
+                for (r, _) in &count {
+                    let n = |b: usize| nm.text[..b].chars().count();
+                    ip.rect_filled(Rect::from_min_max(pos2(x_of(n(r.start)), b.top() + 3.0), pos2(x_of(n(r.end)), b.bottom() - 3.0)), 3.0, alpha(th.accent, 0.24));
+                }
                 let (from, to) = nm.range();
                 if from != to {
                     ip.rect_filled(Rect::from_min_max(pos2(x_of(from), b.top() + 3.0), pos2(x_of(to), b.bottom() - 3.0)), 3.0, alpha(th.accent, 0.42));
@@ -1813,7 +1828,7 @@ impl Panel {
         let mut x = foot.left() + 14.0;
         if let Some(m) = &self.multi {
             let (bad, n) = (m.errors(), m.names.len());
-            let (s, c) = if bad > 0 { (format!("{bad} nom(s) à corriger sur {n}"), th.red) } else { (format!("{n} curseurs  ·  Entrée valide, Échap annule"), th.accent) };
+            let (s, c) = if bad > 0 { (format!("{bad} nom(s) à corriger sur {n}"), th.red) } else { (format!("{n} curseurs  ·  /1 ou /001 : compteur  ·  Entrée valide, Échap annule"), th.accent) };
             let g = elide(&p, &s, small, c, limit - x);
             p.galley(pos2(x, cy - g.size().y / 2.0), g, c);
         } else if !tab.filter.is_empty() {

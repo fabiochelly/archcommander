@@ -45,6 +45,38 @@ pub enum Out {
     Window,
 }
 
+/// Compteurs d'un nom : `/1`, `/001`, `/100`, `/a`, et un `/` de plus pour finir
+/// si un chiffre suit. « / » est le seul signe qu'aucun nom ne peut contenir :
+/// rien d'autre ne peut être pris pour un compteur. Octets, et valeur au rang `i`.
+pub fn counters(s: &str, i: usize) -> Vec<(std::ops::Range<usize>, String)> {
+    let (mut v, mut at) = (vec![], 0);
+    while let Some(k) = s[at..].find('/').map(|k| at + k) {
+        at = k + 1;
+        let t = &s[at..];
+        let digits = t.bytes().take_while(u8::is_ascii_digit).count();
+        let letters = t.chars().take_while(|c| c.is_alphanumeric()).count();
+        let (n, val) = if (1..=18).contains(&digits) {
+            // Autant de chiffres que tapés, ni plus ni moins.
+            (digits, t[..digits].parse::<u64>().ok().map(|n| format!("{:0digits$}", n + i as u64)))
+        } else if letters == 1 && t.as_bytes()[0].is_ascii_alphabetic() {
+            (1, crate::rename::counter(&t[..1], i, i + 1))
+        } else {
+            continue;
+        };
+        let Some(val) = val else { continue };
+        at += n;
+        at += usize::from(s[at..].starts_with('/'));
+        v.push((k..at, val));
+    }
+    v
+}
+
+fn numbered(s: &str, i: usize) -> String {
+    let mut o = s.to_string();
+    counters(s, i).into_iter().rev().for_each(|(r, v)| o.replace_range(r, &v));
+    o
+}
+
 fn byte(s: &str, i: usize) -> usize {
     s.char_indices().nth(i).map_or(s.len(), |x| x.0)
 }
@@ -147,8 +179,11 @@ impl Carets {
     /// Même contrôle que la fenêtre de renommage multiple, mais un nom déjà
     /// pris est refusé au lieu d'être décalé dans le dos de l'utilisateur.
     fn check(&mut self) {
-        self.rows = settle(&self.items, self.names.iter().map(|n| n.text.clone()).collect(), &self.present);
+        self.rows = settle(&self.items, self.names.iter().enumerate().map(|(i, n)| numbered(&n.text, i)).collect(), &self.present, false);
         for r in &mut self.rows {
+            if r.after.contains('/') {
+                r.error = Some("compteur : /1, /001, /a");
+            }
             if r.shifted {
                 r.error = Some("existe déjà");
             }
@@ -370,6 +405,29 @@ mod tests {
         assert_eq!(c.errors(), 2);
         ty(&mut c, "/");
         assert_eq!(c.errors(), 2);
+    }
+
+    #[test]
+    fn compteur_dans_les_noms() {
+        let after = |t: &str| {
+            let mut c = set(&["x.jpg", "y.jpg", "z.jpg"], &[]);
+            k(&mut c, Key::F2, NO);
+            ty(&mut c, t);
+            assert_eq!(texts(&c)[0], format!("{t}.jpg"));
+            c.rows.iter().map(|r| r.error.map_or_else(|| r.after.trim_end_matches(".jpg").to_string(), |_| "!".into())).collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(after("/1"), "1 2 3");
+        assert_eq!(after("p-/001"), "p-001 p-002 p-003");
+        assert_eq!(after("/99_/A"), "99_A 100_B 101_C");
+        assert_eq!(after("/9/2024"), "92024 102024 112024");
+        assert_eq!(after("/a/bis"), "abis bbis cbis");
+        assert_eq!(after(":1/1"), ":11 :12 :13");
+        for bad in ["/", "a/", "/1//", "/ab", "/é", "/1234567890123456789"] {
+            assert_eq!(after(bad), "! ! !", "{bad}");
+        }
+        let mut c = set(&["x.jpg", "y.jpg"], &["y1.jpg"]);
+        ty(&mut c, "/0");
+        assert_eq!((c.errors(), c.rows[1].error), (1, Some("existe déjà")));
     }
 
     #[test]

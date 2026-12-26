@@ -4,9 +4,10 @@ use crate::archive::{is_archive, stem, Archive};
 use crate::cmd::{Cmd, MENUS, SPLITS};
 use crate::config::{Bookmark, Config, Doc, SideState, State, TabState};
 use crate::dialogs::{Dialog, FindUi, Mode, Prompt, PromptKind};
-use crate::index::{path_key, Index};
+use crate::index::Index;
 use crate::listing::{self, Entry, Mask, Sort};
 use crate::openers::{self, Opener, Openers};
+use crate::ops::undo::{Deed, What};
 use crate::ops::{explain, Job, Kind};
 use crate::panel::{compare, menu_items, name_of, Act, Landing, Look, Order, Panel, Pull, Source, Tab};
 use crate::theme::{self, alpha, mix, Theme};
@@ -313,6 +314,7 @@ pub struct App {
     quick_view: Option<Viewer>,
     /// Suite de l'aperçu ou de la visionneuse.
     pub reel: crate::viewer::Reel,
+    rings: crate::rings::Rings,
     /// Dernier coup d'œil aux disques, quand « Ordinateur » est affiché.
     pub places_at: Instant,
     peek: Option<Peek>,
@@ -330,7 +332,10 @@ pub struct App {
     /// Réintégrations en cours : la tâche, la note, et la version réintégrée.
     putting: Vec<(Arc<Job>, PathBuf, Option<std::time::SystemTime>)>,
     last_track: Instant,
-    pub undo: Vec<(PathBuf, PathBuf)>,
+    /// Ce que Ctrl+Z peut défaire, le plus récent à la fin.
+    pub deeds: Vec<Deed>,
+    /// Renommage protégé en cours d'annulation.
+    undoing: Option<Vec<(PathBuf, PathBuf)>>,
     press: Option<Press>,
     wheel: crate::wheel::Wheel,
     active: Option<bool>,
@@ -483,6 +488,7 @@ impl App {
             quick: false,
             quick_view: None,
             reel: Default::default(),
+            rings: Default::default(),
             places_at: t0,
             peek: None,
             chord: None,
@@ -495,7 +501,8 @@ impl App {
             tracked: if probe { vec![] } else { crate::opened::resume(&crate::opened::dir()) },
             putting: vec![],
             last_track: t0,
-            undo: vec![],
+            deeds: vec![],
+            undoing: None,
             press: None,
             wheel: Default::default(),
             active: None,
@@ -1400,11 +1407,55 @@ impl App {
     }
 
     pub fn start(&mut self, k: Kind) {
-        self.jobs.push(Job::start(k, wake(&self.ctx)));
+        let j = Job::start(k, wake(&self.ctx));
+        if self.cfg.notifications {
+            crate::notice::watch(j.clone());
+        }
+        self.jobs.push(j);
         let ix = self.ix.clone();
         let t = self.tab_mut();
         t.marks.clear();
         t.recalc(&ix);
+    }
+
+    pub fn did_rename(&mut self, v: Vec<(PathBuf, PathBuf)>) {
+        // Annuler un renommage protégé repasse par ici : ne pas le refaire ensuite.
+        if !v.is_empty() && self.undoing.take().as_ref() != Some(&v) {
+            self.did(Deed::names(v));
+        }
+    }
+
+    fn did(&mut self, d: Deed) {
+        const MAX: usize = 100;
+        if self.deeds.len() == MAX {
+            self.deeds.remove(0);
+        }
+        self.deeds.push(d);
+    }
+
+    fn undo_last(&mut self) {
+        if self.running() {
+            return self.warn("Annuler : attendre la fin de la tâche en cours, ou l'arrêter");
+        }
+        let Some(d) = self.deeds.pop() else { return self.warn("Rien à annuler") };
+        match d.what {
+            What::Names(v) => {
+                let plan: Vec<_> = v.into_iter().map(|(a, b)| (b, a)).collect();
+                self.undoing = Some(plan.clone());
+                let Some((_, err)) = self.rename_plan(plan) else { return };
+                self.undoing = None;
+                match err {
+                    Some(e) => self.warn(e),
+                    None => self.say(format!("Annulé : {}", d.title)),
+                }
+                self.reload_both();
+            }
+            What::Traces(v) if v.is_empty() => self.warn(format!("Ne peut pas être annulé : {}", d.title)),
+            What::Traces(what) => {
+                let title = if d.fixed { format!("{} (en partie seulement)", d.title) } else { d.title };
+                self.start(Kind::Undo { title, what });
+            }
+        }
     }
 
     fn poll_jobs(&mut self) {
@@ -1424,6 +1475,9 @@ impl App {
                 break; // on attendra que la boîte ouverte se ferme
             }
             let j = self.jobs.remove(i);
+            if let Some(d) = Deed::of(&j) {
+                self.did(Deed { title: d.title.trim_start_matches("Annulation : ").into(), ..d });
+            }
             if !j.touched.is_empty() {
                 let (ix, j) = (self.ix.clone(), j.clone());
                 std::thread::spawn(move || ix.force(j.touched.iter().filter(|p| p.is_dir()).cloned().collect::<Vec<_>>()));
@@ -1440,6 +1494,8 @@ impl App {
                 });
             } else if j.cancel.load(Relaxed) {
                 self.warn(format!("Annulé : {}", j.title));
+            } else if let Some(t) = j.title.strip_prefix("Annulation : ") {
+                self.say(format!("Annulé : {t}"));
             } else if j.started.elapsed() > Duration::from_secs(2) {
                 self.say(format!("Terminé : {}", j.title));
             }
@@ -1707,7 +1763,7 @@ impl App {
                     self.panels[s].rename = Some((n.clone(), n, true));
                 }
             }
-            MultiRename if !self.tab().targets().is_empty() => self.dialog = Some(crate::dialogs::multi(self)),
+            MultiRename if !self.tab().targets().is_empty() => self.dialog = Some(crate::rename_ui::multi(self)),
             RotateLeft | RotateRight if !self.tab().can_rotate() => self.warn("Rotation : pour des JPEG et des PNG seulement"),
             RotateLeft | RotateRight => {
                 let (v, tx, ctx) = (self.tab().target_paths(), self.tx.clone(), self.ctx.clone());
@@ -1722,18 +1778,7 @@ impl App {
                     ctx.request_repaint();
                 });
             }
-            UndoRename => {
-                let plan: Vec<_> = std::mem::take(&mut self.undo).into_iter().map(|(a, b)| (b, a)).collect();
-                if plan.is_empty() {
-                    return self.warn("Aucun renommage à annuler");
-                }
-                let Some((done, err)) = self.rename_plan(plan) else { return };
-                match err {
-                    Some(e) => self.warn(e),
-                    None => self.say(format!("{} nom(s) rétabli(s)", done.len())),
-                }
-                self.reload_both();
-            }
+            Undo => self.undo_last(),
             Pack if need(&targets) => {
                 self.pack_dialog();
             }
@@ -1762,7 +1807,12 @@ impl App {
             }
             Link if need(&targets) => {
                 let d = self.other().dir.clone();
+                let new: Vec<_> = targets.iter().filter_map(|t| Some(d.join(t.file_name()?))).filter(|p| std::fs::symlink_metadata(p).is_err()).collect();
                 self.attempt(crate::admin::Step::Link { targets, dir: d }, "Lien créé".into());
+                let new: Vec<_> = new.into_iter().filter(|p| p.is_symlink()).collect();
+                if !new.is_empty() {
+                    self.did(Deed::made(new));
+                }
             }
             Props => {
                 if let Some(p) = self.tab().current_path() {
@@ -1898,6 +1948,7 @@ impl App {
                 self.quick = !self.quick;
                 self.quick_view = None;
                 self.peek = None;
+                self.rings = Default::default();
             }
             Hidden => {
                 self.st.hidden = !self.st.hidden;
@@ -2004,8 +2055,10 @@ impl App {
                     self.modify(crate::ops::Edit::New { member, dir: rel.ends_with('/') });
                     return;
                 }
+                let new = crate::ops::undo::first_new(&dir, &rel);
                 match crate::ops::create(&dir, &rel) {
                     Ok(p) => {
+                        self.did(Deed::made(new.into_iter().collect()));
                         let first = p.strip_prefix(&dir).ok().and_then(|r| r.iter().next()).map(|n| n.to_string_lossy().into_owned());
                         self.go(self.focus, dir, first);
                     }
@@ -2181,7 +2234,7 @@ impl App {
             Some(e) => self.warn(format!("{e} ({} renommé(s) avant l'arrêt)", done.len())),
             None => self.say(format!("{} renommé(s)", done.len())),
         }
-        self.undo = done;
+        self.did_rename(done);
         self.reload_both();
     }
 
@@ -2205,7 +2258,7 @@ impl App {
         let res = crate::ops::valid_name(new.as_ref()).and_then(|_| crate::ops::rename_noreplace(&from, &to));
         match res {
             Ok(()) => {
-                self.undo = vec![(from, to)];
+                self.did_rename(vec![(from, to)]);
                 let d = self.panels[slot].tab().dir.clone();
                 self.load(slot, Nav { dir: d, want: Some(new), kind: NavKind::Reload });
                 self.panels[slot].tab_mut().reveal = true;
@@ -2736,6 +2789,7 @@ impl App {
             (true, _, _, Key::L) => GoPath,
             (true, _, _, Key::H) => Hidden,
             (true, _, _, Key::V) => ClipPaste,
+            (true, _, false, Key::Z) => Undo,
             (true, _, _, Key::Insert) => ClipCopy,
             (true, _, _, Key::Backslash) => GoRoot,
             (true, _, _, Key::ArrowLeft | Key::ArrowRight) => OpenOther,
@@ -3358,7 +3412,7 @@ impl App {
         let th = &self.th;
         let t = self.panels[self.focus].tab();
         let on = |c: Cmd| match c {
-            Cmd::UndoRename => !self.undo.is_empty(),
+            Cmd::Undo => !self.deeds.is_empty(),
             Cmd::RotateLeft | Cmd::RotateRight => self.tab().can_rotate(),
             Cmd::Back => !t.back.is_empty(),
             Cmd::Forward => !t.fwd.is_empty(),
@@ -3519,21 +3573,19 @@ impl App {
         }
         self.peek = None;
         let t = self.tab();
-        let Some(p) = t.current_path() else {
+        // Sur « .. », le dossier du panneau lui-même.
+        let here = || (matches!(t.src, Source::Dir | Source::List(..)) && t.loaded).then(|| t.dir.clone());
+        let Some(p) = t.current_path().or_else(here) else {
             ui.painter().rect_filled(rect, 0.0, self.th.bg);
             return;
         };
-        if t.current().is_some_and(|e| e.is_dir) {
+        if t.current().is_none_or(|e| e.is_dir) {
             self.quick_view = None;
-            let d = self.ix.get(path_key(&p));
-            let pt = ui.painter_at(rect);
-            pt.rect_filled(rect, 0.0, self.th.bg);
-            let c = rect.center();
-            pt.text(c - vec2(0.0, 40.0), Align2::CENTER_CENTER, name_of(&p), FontId::proportional(self.cfg.taille_police + 5.0), self.th.bright);
-            if let Some(d) = d {
-                pt.text(c - vec2(0.0, 6.0), Align2::CENTER_CENTER, human(d.size), FontId::proportional(self.cfg.taille_police + 10.0), self.th.accent);
-                let s = format!("{} fichiers, {} dossiers", crate::util::thousands(d.files as u64), crate::util::thousands(d.dirs as u64));
-                pt.text(c + vec2(0.0, 24.0), Align2::CENTER_CENTER, s, FontId::proportional(self.cfg.taille_police), self.th.dim);
+            match self.rings.ui(ui, rect, &p, &self.ix, &self.th, self.cfg.taille_police) {
+                Some(crate::rings::Go::Into(d)) => self.go(self.focus, d, Some("..".into())),
+                Some(crate::rings::Go::On(f)) if !self.st.hidden && name_of(&f).starts_with('.') => self.say("Fichier caché : « . » pour voir les fichiers cachés"),
+                Some(crate::rings::Go::On(f)) => self.reveal(&f),
+                None => {}
             }
             return;
         }
