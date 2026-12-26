@@ -412,9 +412,83 @@ pub struct Panel {
     pub tab_next: f64,
     /// Bords de l'onglet actif à l'écran, pour le contour du panneau.
     pub tab_x: egui::Rangef,
+    /// Bords de la rangée à l'écran et son défilement, au dernier affichage.
+    pub tab_view: egui::Rangef,
+    pub tab_off: f32,
     /// Dernière place de la souris : la lumière des onglets survolés.
     pub light: egui::Pos2,
     pub wave: Option<Wave>,
+    /// Onglets en train de s'écarter ou de se ranger, pendant un déplacement.
+    pub glide: Option<Glide>,
+    /// Où tomberait l'onglet tenu à la souris, s'il était lâché ici.
+    pub landing: Option<Landing>,
+}
+
+/// Onglet tenu à la souris, vu d'un panneau.
+#[derive(Clone, Copy)]
+pub struct Pull {
+    /// Son rang, dans le panneau d'où il vient.
+    pub own: Option<usize>,
+    /// Il tomberait dans ce panneau ; la souris est sur la barre d'onglets.
+    pub here: bool,
+    pub band: bool,
+    pub pos: egui::Pos2,
+    /// Endroit où il est tenu, de 0 (bord gauche) à 1.
+    pub grab: f32,
+    /// Largeur de son texte, comme `tab_widths` l'attend.
+    pub text: f32,
+}
+
+/// Place réservée : rang une fois lâché, bord gauche et largeur dans la rangée.
+#[derive(Clone, Copy)]
+pub struct Landing {
+    pub at: usize,
+    pub x: f32,
+    pub w: f32,
+}
+
+/// Bord gauche et largeur affichés, qui rejoignent peu à peu ceux voulus.
+pub struct Glide {
+    pub tabs: Vec<[f32; 2]>,
+    slot: Option<[f32; 2]>,
+    end: f32,
+}
+
+impl Glide {
+    /// Avance vers le but ; vrai une fois arrivé.
+    fn step(&mut self, tabs: &[[f32; 2]], slot: Option<[f32; 2]>, end: f32, dt: f32) -> bool {
+        let k = 1.0 - (-22.0 * dt).exp();
+        let mut done = true;
+        let mut go = |v: &mut f32, to: f32| {
+            *v += (to - *v) * k;
+            if (to - *v).abs() < 0.4 { *v = to } else { done = false }
+        };
+        for (v, to) in self.tabs.iter_mut().zip(tabs) {
+            go(&mut v[0], to[0]);
+            go(&mut v[1], to[1]);
+        }
+        go(&mut self.end, end);
+        // La place réservée paraît là où il faut, puis glisse.
+        self.slot = slot.map(|to| {
+            let mut v = self.slot.unwrap_or([to[0] + to[1] * 0.2, to[1] * 0.6]);
+            go(&mut v[0], to[0]);
+            go(&mut v[1], to[1]);
+            v
+        });
+        done
+    }
+}
+
+/// Rang, entre des onglets larges de `ws`, dont le bord est le plus près de `x`.
+fn nearest_gap(ws: &[f32], x: f32) -> usize {
+    let (mut best, mut edge) = ((x.abs(), 0), 0.0);
+    for (i, w) in ws.iter().enumerate() {
+        edge += w;
+        if (x - edge).abs() < best.0 {
+            best = ((x - edge).abs(), i + 1);
+        }
+    }
+    best.1
 }
 
 /// Hauteur de la barre d'onglets.
@@ -515,6 +589,50 @@ fn light_tab(p: &Painter, tr: Rect, light: egui::Pos2, lift: f32, th: &Theme) {
     p.add(egui::epaint::PathShape { points: v, closed: false, fill: Color32::TRANSPARENT, stroke: egui::epaint::PathStroke::new_uv(1.25, shade) });
 }
 
+/// Contour d'un onglet, ouvert en bas, coins de rayon `k`.
+fn tab_shape(r: Rect, k: f32) -> Vec<egui::Pos2> {
+    let mut v = vec![r.left_bottom()];
+    for (c, from, to) in [(r.left_top() + vec2(k, k), 180.0f32, 270.0f32), (r.right_top() + vec2(-k, k), 270.0, 360.0)] {
+        v.extend((0..=6).map(|i| c + k * egui::Vec2::angled((from + (to - from) * i as f32 / 6.0).to_radians())));
+    }
+    v.push(r.right_bottom());
+    v
+}
+
+/// Place où tombera l'onglet tenu : sa forme en pointillés, à peine teintée.
+fn landing_mark(p: &Painter, tr: Rect, th: &Theme) {
+    const R: f32 = 7.5;
+    let r = Rect::from_min_max(pos2(tr.left() + 3.0, tr.top() + 1.0), pos2(tr.right() - 3.0, tr.bottom() - 1.0));
+    if r.width() < 2.0 * R {
+        return;
+    }
+    p.rect_filled(r, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, alpha(th.glow, 0.05));
+    p.extend(egui::Shape::dashed_line(&tab_shape(r, R), Stroke::new(1.25, alpha(th.glow, 0.6)), 4.0, 4.0));
+}
+
+/// L'onglet tenu, tel quel, qui coulisse dans la rangée : `r` est sa place à l'écran.
+pub fn held_tab(p: &Painter, r: Rect, t: &Tab, size: f32, th: &Theme) {
+    p.rect_filled(r, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, th.bg);
+    let edge = Rect::from_min_max(r.min + vec2(0.75, 0.75), pos2(r.right() - 0.75, r.bottom()));
+    p.line(tab_shape(edge, 7.5), Stroke::new(1.25, th.glow));
+    // Même hauteur que les libellés voisins : la forme s'arrête 1 px plus haut.
+    let mid = r.center().y + 0.5;
+    let at = pos2(r.left() + 16.0, mid);
+    let title = t.title();
+    if let Some(s) = t.term() {
+        let (i, c) = term_icon(s, th, true);
+        crate::icons::tinted_paint(p, at, i, th, c);
+    } else {
+        icon(p, at, tab_kind(t), &title, th, 1.0);
+    }
+    let g = elide(p, &title, FontId::proportional(size), th.bright, r.width() - 38.0);
+    p.galley(pos2(r.left() + 29.0, mid - g.size().y / 2.0), g, th.bright);
+}
+
+fn tab_kind(t: &Tab) -> Kind {
+    if t.is_dir() { Kind::Folder } else if matches!(t.src, Source::Archive(_)) { Kind::Archive } else { Kind::Other }
+}
+
 /// Défilement qui montre l'onglet de `a` à `b` en bougeant le moins possible.
 fn reveal_tab(to: f32, a: f32, b: f32, view: f32) -> f32 {
     to.min(a).max(b - view)
@@ -526,6 +644,11 @@ impl Panel {
     }
     pub fn tab_mut(&mut self) -> &mut Tab {
         &mut self.tabs[self.active]
+    }
+    /// L'onglet lâché s'est posé en `l` : la lumière en part.
+    pub fn landed(&mut self, now: f64, l: Landing, lit: bool) {
+        let x = self.tab_view.min - self.tab_off + l.x + l.w / 2.0;
+        self.wave = Some(Wave { start: now, x, lit });
     }
 }
 
@@ -547,6 +670,9 @@ pub enum Act {
     OpenTab(PathBuf),
     SelectTab(usize),
     CloseTab(usize),
+    /// Appui sur un onglet, qu'on va peut-être déplacer : rang, endroit tenu
+    /// (0 à 1), largeur à l'écran et largeur du texte.
+    HoldTab(usize, f32, f32, f32),
     /// Double-clic sur l'onglet d'un dossier : liste des favoris.
     Favorites,
     Sort(Sort),
@@ -570,6 +696,8 @@ pub struct Look<'a> {
     pub start: f32,
     /// Élément survolé par un glisser-déposer.
     pub dragging: bool,
+    /// Onglet en cours de déplacement.
+    pub pull: Option<Pull>,
     /// Le presse-papiers interne contient quelque chose.
     pub clip: bool,
     /// Noms coupés dans le dossier de ce panneau.
@@ -843,17 +971,82 @@ impl Panel {
             // Icône et marges comprises. La croix, au survol seulement, prend sa
             // place sur le texte.
             let text: Vec<f32> = self.tabs.iter().map(|t| (p.layout_no_wrap(t.title(), font.clone(), th.text).size().x.ceil() + 39.0).clamp(TAB_MIN, TAB_MAX)).collect();
-            let (ws, over) = tab_widths(&text, r.width() - 48.0);
+            // L'onglet tenu quitte la rangée ; une place s'ouvre là où il irait.
+            // Seul de son panneau, il y reste : un panneau n'est jamais vide.
+            let pull = lk.pull;
+            let here = pull.filter(|d| d.here);
+            let out = pull.and_then(|d| d.own).filter(|_| n > 1 || here.is_some());
+            let rest: Vec<usize> = (0..n).filter(|i| Some(*i) != out).collect();
+            let want: Vec<f32> = rest.iter().map(|&i| text[i]).chain(here.map(|d| d.text)).collect();
+            let (mut ws, over) = tab_widths(&want, r.width() - 48.0);
+            let gap = here.map(|d| {
+                let w = ws.pop().unwrap_or(TAB_MIN);
+                let x = d.pos.x - d.grab * w - self.tab_view.min + self.tab_off;
+                (if d.band { nearest_gap(&ws, x) } else { d.own.unwrap_or(rest.len()) }, w)
+            });
             // Bords gauches, puis le bout de la rangée.
-            let xs: Vec<f32> = std::iter::once(0.0).chain(ws.iter().scan(0.0, |x, w| { *x += w; Some(*x) })).collect();
+            let (mut xs, mut goal, mut slot) = (vec![0.0f32], vec![[0.0f32; 2]; n], None);
+            for k in 0..=rest.len() {
+                let x = xs[xs.len() - 1];
+                if let Some((at, w)) = gap.filter(|g| g.0 == k) {
+                    slot = Some([x, w]);
+                    if let Some(o) = out {
+                        goal[o] = [x, w];
+                    }
+                    self.landing = Some(Landing { at, x, w });
+                    xs.push(x + w);
+                }
+                if let Some(&i) = rest.get(k) {
+                    let x = xs[xs.len() - 1];
+                    goal[i] = [x, ws[k]];
+                    xs.push(x + ws[k]);
+                }
+            }
+            if gap.is_none() {
+                self.landing = None;
+            }
+            let end = xs[xs.len() - 1];
             // Trop d'onglets : ils défilent, flèches et « + » restent à droite.
             let view = Rect::from_min_max(pos2(r.left() + 8.0, r.top()), pos2(r.right() - if over { 104.0 } else { 40.0 }, r.bottom()));
-            let max = (xs[n] - view.width()).max(0.0);
+            let max = (end - view.width()).max(0.0);
             let mut off = 0.0;
+            // Où chacun est dessiné : déjà en place, ou en train d'y glisser.
+            if pull.is_some() && self.glide.is_none() {
+                self.glide = Some(Glide { tabs: goal.clone(), slot, end });
+            }
+            let dt = ui.input(|i| i.stable_dt).min(0.04);
+            if self.glide.as_ref().is_some_and(|g| g.tabs.len() != n) {
+                self.glide = None;
+            }
+            if let Some(g) = &mut self.glide {
+                if !g.step(&goal, slot, end, dt) {
+                    ui.ctx().request_repaint();
+                } else if pull.is_none() {
+                    self.glide = None;
+                }
+            }
+            let (at, slot, end) = match &self.glide {
+                Some(g) => (g.tabs.clone(), g.slot, g.end),
+                None => (goal.clone(), slot, end),
+            };
             if over {
                 let seen = (self.active, n, view.width() as i32);
-                if std::mem::replace(&mut self.tab_seen, seen) != seen {
-                    self.tab_to = reveal_tab(self.tab_to, xs[self.active], xs[self.active + 1], view.width());
+                if let Some(d) = pull {
+                    match self.landing {
+                        // Tenu contre un bout de la rangée : elle défile.
+                        Some(_) if d.band => {
+                            let edge = (d.pos.x - view.right() + 30.0).max(0.0) - (view.left() + 30.0 - d.pos.x).max(0.0);
+                            self.tab_to += edge.clamp(-40.0, 40.0) * 16.0 * dt;
+                            if (edge < 0.0 && self.tab_to > 0.0) || (edge > 0.0 && self.tab_to < max) {
+                                ui.ctx().request_repaint();
+                            }
+                        }
+                        Some(l) => self.tab_to = reveal_tab(self.tab_to, l.x, l.x + l.w, view.width()),
+                        None => {}
+                    }
+                } else if std::mem::replace(&mut self.tab_seen, seen) != seen {
+                    let [x, w] = goal[self.active];
+                    self.tab_to = reveal_tab(self.tab_to, x, x + w, view.width());
                 }
                 if ui.rect_contains_pointer(r) {
                     let d = crate::wheel::take(ui.ctx());
@@ -885,13 +1078,21 @@ impl Panel {
                 self.tab_to = self.tab_to.clamp(0.0, max);
                 off = ui.ctx().animate_value_with_time(id.with("onglets-defilement"), self.tab_to, 0.12);
             }
+            (self.tab_view, self.tab_off) = (view.x_range(), off);
             let whole = &p;
             let p = p.with_clip_rect(if over { view.intersect(p.clip_rect()) } else { p.clip_rect() });
             if let Some(q) = ui.input(|i| i.pointer.hover_pos()) {
                 self.light = q;
             }
+            if let Some([x, w]) = slot {
+                let tr = Rect::from_min_size(pos2(view.left() + x - off, r.top() + 5.0), vec2(w, r.height() - 5.0));
+                landing_mark(&p, tr, th);
+            }
             for (i, t) in self.tabs.iter().enumerate() {
-                let (x, w) = (view.left() + xs[i] - off, ws[i]);
+                if Some(i) == out {
+                    continue;
+                }
+                let (x, w) = (view.left() + at[i][0] - off, at[i][1]);
                 let tr = Rect::from_min_max(pos2(x, r.top() + 5.0), pos2(x + w, r.bottom()));
                 if over && (tr.right() <= view.left() || tr.left() >= view.right()) {
                     continue;
@@ -899,7 +1100,7 @@ impl Panel {
                 let re = ui.interact(if over { tr.intersect(view) } else { tr }, id.with(("onglet", i)), Sense::click());
                 let on = i == self.active;
                 let top = egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 };
-                let hover = ui.rect_contains_pointer(if over { tr.intersect(view) } else { tr });
+                let hover = pull.is_none() && ui.rect_contains_pointer(if over { tr.intersect(view) } else { tr });
                 let lift = ui.ctx().animate_bool_with_time_and_easing(id.with(("lueur", i)), hover, 0.14, egui::emath::easing::cubic_out);
                 if on {
                     // Il se fond dans le panneau ; `outline` trace leur contour commun.
@@ -910,18 +1111,17 @@ impl Panel {
                     // La forme qu'il prendra une fois actif : elle se lève, et la
                     // lumière y suit la souris.
                     light_tab(&p, tr, self.light, lift, th);
-                } else if i + 1 != self.active && i + 1 < self.tabs.len() {
+                } else if pull.is_none() && i + 1 != self.active && i + 1 < self.tabs.len() {
                     p.vline(tr.right(), (tr.top() + 11.0)..=(tr.bottom() - 11.0), Stroke::new(1.0, th.line));
                 }
                 let under = if on { th.bg } else { th.deep };
-                let k = if t.is_dir() { Kind::Folder } else if matches!(t.src, Source::Archive(_)) { Kind::Archive } else { Kind::Other };
                 let title = t.title();
-                let at = pos2(tr.left() + 16.0, tr.center().y);
+                let o = pos2(tr.left() + 16.0, tr.center().y);
                 if let Some(s) = t.term() {
                     let (i, c) = term_icon(s, th, on);
-                    crate::icons::tinted_paint(&p, at, i, th, c);
+                    crate::icons::tinted_paint(&p, o, i, th, c);
                 } else {
-                    icon(&p, at, k, &title, th, if on { 1.0 } else { 0.7 });
+                    icon(&p, o, tab_kind(t), &title, th, if on { 1.0 } else { 0.7 });
                 }
                 let c = if on && lk.focused { th.bright } else if on { th.text } else { mix(th.dim, th.bright, 0.6 * lift) };
                 let alone = n == 1 && t.term().is_none();
@@ -931,8 +1131,9 @@ impl Panel {
                 if w - end > 14.0 {
                     p.galley(pos2(tr.left() + 29.0, tr.center().y - g.size().y / 2.0), g, c);
                 }
-                if !alone && hover && (!over || tr.right() <= view.right() + 4.0) {
-                    let close = Rect::from_center_size(pos2(tr.right() - 14.0, tr.center().y), vec2(18.0, 18.0));
+                let close = Rect::from_center_size(pos2(tr.right() - 14.0, tr.center().y), vec2(18.0, 18.0));
+                let cross = !alone && hover && (!over || tr.right() <= view.right() + 4.0);
+                if cross {
                     let cr = ui.interact(close, id.with(("fermer", i)), Sense::click());
                     if cr.hovered() {
                         p.rect_filled(close, 4.0, mix(under, th.text, 0.14));
@@ -945,6 +1146,9 @@ impl Panel {
                         acts.push(Act::CloseTab(i));
                         continue;
                     }
+                }
+                if pull.is_some() {
+                    continue;
                 }
                 let twice = if t.term().is_some() { "renommer" } else { "dossiers favoris  (g)" };
                 let re = re.on_hover_ui(|ui| {
@@ -959,6 +1163,9 @@ impl Panel {
                     }
                     // L'onglet déjà ouvert : son panneau prend la main.
                     acts.push(if i == self.active { Act::Focus } else { Act::SelectTab(i) });
+                    if !(cross && close.contains(self.light)) {
+                        acts.push(Act::HoldTab(i, ((self.light.x - tr.left()) / w).clamp(0.0, 1.0), w, text[i]));
+                    }
                 }
             }
             whole.set(back, if glass { pierced(band, self.tab_x, th.deep) } else { egui::Shape::rect_filled(band, 0.0, th.deep) });
@@ -976,7 +1183,7 @@ impl Panel {
                     p.add(m);
                 };
                 // Pas sur l'onglet actif s'il est entier : il reste net jusqu'au bord.
-                let (a, w) = (xs[self.active] - off, ws[self.active]);
+                let (a, w) = (at[self.active][0] - off, at[self.active][1]);
                 if off > 0.5 && !(-0.5..22.0).contains(&a) {
                     fade(view.left(), view.left() + 22.0);
                 }
@@ -984,7 +1191,7 @@ impl Panel {
                     fade(view.right(), view.right() - 22.0);
                 }
             }
-            let o = pos2(if over { view.right() + 80.0 } else { view.left() + xs[n] + 17.0 }, r.center().y + 2.5);
+            let o = pos2(if over { view.right() + 80.0 } else { view.left() + end + 17.0 }, r.center().y + 2.5);
             let br = Rect::from_center_size(o, vec2(28.0, 28.0));
             let re = ui.interact(br, id.with("nouvel-onglet"), Sense::click());
             if re.hovered() {
@@ -1289,7 +1496,7 @@ impl Panel {
         let row_rect = |row: usize| Rect::from_min_size(pos2(area.left() + PAD, area.top() + row as f32 * rh - tab.top), vec2(area.width() - 2.0 * PAD, rh));
         // Fonds : rayures et survol, puis la sélection, puis le curseur.
         for row in shown_rows.clone() {
-            let hot = over == Some(row) && resp.hovered() && !lk.dragging;
+            let hot = over == Some(row) && resp.hovered() && !lk.dragging && lk.pull.is_none();
             if hot || row % 2 == 1 {
                 lp.rect_filled(row_rect(row), 5.0, mix(th.bg, th.text, if hot { 0.085 } else { 0.028 }));
             }
@@ -1694,6 +1901,14 @@ mod tests {
         assert_eq!(reveal_tab(0.0, 200.0, 300.0, 350.0), 0.0);
         assert_eq!(reveal_tab(0.0, 500.0, 600.0, 350.0), 250.0);
         assert_eq!(reveal_tab(250.0, 100.0, 200.0, 350.0), 100.0);
+    }
+    #[test]
+    fn place_la_plus_proche() {
+        let ws = [100.0, 60.0, 100.0];
+        for (x, k) in [(-50.0, 0), (49.0, 0), (51.0, 1), (129.0, 1), (131.0, 2), (209.0, 2), (900.0, 3)] {
+            assert_eq!(nearest_gap(&ws, x), k, "{x}");
+        }
+        assert_eq!(nearest_gap(&[], 40.0), 0);
     }
     #[test]
     fn largeur_des_onglets() {

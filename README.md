@@ -176,6 +176,8 @@ là : 7z, bsdtar, wl-copy, zoxide, rsync, udisksctl.
 
 Tous les onglets ont la même largeur, réduite seulement quand la place manque ; la croix paraît au survol. Double-clic : dossiers favoris, ou renommer pour un terminal. Quand ils ne tiennent plus, ils défilent : flèches `‹` `›` à droite (rester appuyé continue) ou molette sur la barre. L'onglet actif revient toujours à l'écran.
 
+Tirer un onglet le déplace, dans sa rangée ou vers l'autre panneau : les autres s'écartent et un contour en pointillés montre où il tombera. Lâché sur la liste de l'autre panneau, il se met au bout. Échap, ou le lâcher sur son propre panneau, le repose. Un terminal continue de tourner. Le seul onglet d'un panneau y laisse son dossier.
+
 ## Renommer à plusieurs curseurs
 
 Curseurs posés à la fin des noms, avant l'extension. Flèches, Ctrl+flèches, Début, Fin, Maj pour sélectionner, Ctrl+A, Ctrl+Z / Ctrl+Y ; F2 sélectionne le nom, puis tout. Un clic place tous les curseurs au même endroit. Coller autant de lignes que de noms en donne une à chacun. Entrée ou un clic ailleurs valide, Échap annule ; rien n'est renommé tant qu'un nom est en rouge.

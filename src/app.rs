@@ -8,7 +8,7 @@ use crate::index::{path_key, Index};
 use crate::listing::{self, Entry, Mask, Sort};
 use crate::openers::{self, Opener, Openers};
 use crate::ops::{explain, Job, Kind};
-use crate::panel::{compare, menu_items, name_of, Act, Look, Order, Panel, Source, Tab};
+use crate::panel::{compare, menu_items, name_of, Act, Landing, Look, Order, Panel, Pull, Source, Tab};
 use crate::theme::{self, alpha, mix, Theme};
 use crate::util::{duration, expand_tilde, home, human, normalize, tilde};
 use crate::viewer::Viewer;
@@ -184,6 +184,24 @@ impl Waste {
     }
 }
 
+/// Onglet sous le bouton de la souris ; `live` dès qu'elle a vraiment bougé.
+struct TabDrag {
+    from: usize,
+    i: usize,
+    /// Nombre d'onglets au départ : s'il change, on abandonne.
+    n: usize,
+    grab: f32,
+    w: f32,
+    text: f32,
+    start: egui::Pos2,
+    live: bool,
+    /// Bord gauche à l'écran, et son retard sur la place voulue.
+    x: f32,
+    lag: f32,
+    /// Panneau visé et souris sur la rangée, à l'image précédente.
+    last: (usize, bool),
+}
+
 struct Press {
     n: char,
     /// Touche physique : son nom change si Maj est relâchée avant elle.
@@ -297,6 +315,7 @@ pub struct App {
     last_key: Option<Key>,
     last_seek: String,
     drag: Option<(usize, Vec<PathBuf>)>,
+    tab_drag: Option<TabDrag>,
     fonts: egui::FontDefinitions,
     /// Polices de secours trouvées par fontconfig, et caractères déjà cherchés.
     spare: Vec<(PathBuf, u32)>,
@@ -389,6 +408,10 @@ impl App {
                 tab_x: egui::Rangef::NOTHING,
                 light: Default::default(),
                 wave: None,
+                glide: None,
+                landing: None,
+                tab_view: egui::Rangef::new(0.0, 0.0),
+                tab_off: 0.0,
                 tabs,
                 rename: None,
                 multi: None,
@@ -453,6 +476,7 @@ impl App {
             last_key: None,
             last_seek: String::new(),
             drag: None,
+            tab_drag: None,
             fonts,
             spare: vec![],
             sought: Default::default(),
@@ -824,7 +848,10 @@ impl App {
             Msg::Sorted { slot, of, order, view } => {
                 let (ix, hidden) = (self.ix.clone(), self.st.hidden);
                 // L'onglet a pu changer de rang entre-temps.
-                for t in &mut self.panels[slot].tabs {
+                // Ou de panneau : le sien d'abord, puis l'autre.
+                let (a, b) = self.panels.split_at_mut(1);
+                let (own, other) = if slot == 0 { (&mut a[0], &mut b[0]) } else { (&mut b[0], &mut a[0]) };
+                for t in own.tabs.iter_mut().chain(&mut other.tabs) {
                     if t.sorting && Arc::ptr_eq(&t.entries, &of) {
                         t.sorting = false;
                         if t.order(hidden) == order {
@@ -2170,6 +2197,14 @@ impl App {
     fn keys(&mut self) {
         let mut alt = self.ctx.input(|i| i.modifiers.alt);
         let mut keys = std::mem::take(&mut self.keys).into_iter().peekable();
+        // Un onglet à la main : Échap le repose, le reste attend.
+        if self.tab_drag.as_ref().is_some_and(|d| d.live) {
+            if keys.any(|e| matches!(e, Event::Key { key: Key::Escape, pressed: true, .. })) {
+                self.tab_drag = None;
+                self.esc_held = Some(Instant::now());
+            }
+            return;
+        }
         while let Some(e) = keys.next() {
             if self.viewer.is_some() {
                 self.viewer_key(e);
@@ -2659,6 +2694,10 @@ impl App {
                     self.select_tab(slot, i);
                 }
                 Act::CloseTab(i) => self.close_tab(slot, i),
+                Act::HoldTab(i, grab, w, text) => {
+                    let Some(start) = self.ctx.input(|i| i.pointer.latest_pos()) else { continue };
+                    self.tab_drag = Some(TabDrag { from: slot, i, n: self.panels[slot].tabs.len(), grab, w, text, start, live: false, x: start.x - grab * w, lag: 0.0, last: (slot, true) });
+                }
                 Act::NameTab(i) => {
                     self.set_focus(slot);
                     self.select_tab(slot, i);
@@ -2705,6 +2744,114 @@ impl App {
                 Act::Cmd(c) => self.run(c),
             }
         }
+    }
+
+    /// Suit l'onglet tenu : ce que chaque panneau doit en montrer.
+    fn pull_tab(&mut self, rects: [Rect; 2], full: Rect) -> [Option<Pull>; 2] {
+        let Some(d) = &mut self.tab_drag else { return [None; 2] };
+        let (held, freed, pos) = self.ctx.input(|i| (i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.latest_pos()));
+        let from = &self.panels[d.from];
+        // Lâché sans avoir bougé, ou la rangée a changé entre-temps.
+        let lost = from.active != d.i || from.tabs.len() != d.n || self.dialog.is_some();
+        let Some(pos) = pos.filter(|_| !lost && (held || freed)) else {
+            self.tab_drag = None;
+            return [None; 2];
+        };
+        d.live |= held && pos.distance(d.start) > 6.0;
+        if !d.live {
+            if !held {
+                self.tab_drag = None;
+            }
+            return [None; 2];
+        }
+        // Hors de la fenêtre, ou sur son propre panneau : il revient à sa place.
+        let (inside, near) = (full.contains(pos), if pos.x < (rects[0].right() + rects[1].left()) / 2.0 { 0 } else { 1 });
+        let to = if inside && !self.quick { near } else { d.from };
+        let band = inside && rects[to].x_range().contains(pos.x) && pos.y < rects[to].top() + crate::panel::TABS_H + 14.0;
+        [0, 1].map(|s| Some(Pull { own: (s == d.from).then_some(d.i), here: s == to, band, pos, grab: d.grab, text: d.text }))
+    }
+
+    /// L'onglet tenu coulisse dans la rangée ; lâché, il prend sa place.
+    fn drop_tab_held(&mut self, pulls: [Option<Pull>; 2], rects: [Rect; 2]) {
+        let Some(d) = self.tab_drag.as_mut().filter(|d| d.live) else { return };
+        let Some((to, pull)) = pulls.iter().enumerate().find_map(|(s, p)| p.filter(|p| p.here).map(|p| (s, p))) else { return };
+        let Some(land) = self.panels[to].landing else { return };
+        self.ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        let q = &self.panels[to];
+        let (view, off) = (q.tab_view, q.tab_off);
+        if self.ctx.input(|i| i.pointer.primary_down()) {
+            // Il prend peu à peu la largeur de sa place.
+            let dt = self.ctx.input(|i| i.stable_dt).min(0.04);
+            let gap = land.w - d.w;
+            d.w += if gap.abs() > 0.5 { gap * (1.0 - (-18.0 * dt).exp()) } else { gap };
+            // Sur la rangée il suit la souris ; ailleurs il attend à sa place.
+            let goal = if pull.band {
+                (pull.pos.x - d.grab * d.w).min(view.max - d.w).max(view.min)
+            } else {
+                view.min - off + land.x
+            };
+            if !pull.band || d.last != (to, pull.band) {
+                d.lag = d.x - goal;
+            }
+            d.last = (to, pull.band);
+            d.lag *= (-20.0 * dt).exp();
+            if d.lag.abs() < 0.4 {
+                d.lag = 0.0;
+            }
+            d.x = goal + d.lag;
+            if d.lag != 0.0 || gap.abs() > 0.5 {
+                self.ctx.request_repaint();
+            }
+            // Posé sur la rangée, au-dessus du trait du panneau.
+            let top = rects[to].top();
+            let r = Rect::from_min_max(pos2(d.x, top + 5.0), pos2(d.x + d.w, top + crate::panel::TABS_H - 1.0));
+            let p = self.ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("onglet-tenu")));
+            crate::panel::held_tab(&p, r, self.panels[d.from].tab(), self.cfg.taille_police, &self.th);
+            return;
+        }
+        let (from, i, x, w) = (d.from, d.i, d.x - view.min + off, d.w);
+        self.tab_drag = None;
+        // De là où on le lâche, il glisse jusqu'à sa place.
+        self.move_tab(from, i, to, land, [x, w]);
+        self.ctx.request_discard("onglet déplacé");
+    }
+
+    fn move_tab(&mut self, from: usize, i: usize, to: usize, land: Landing, seen: [f32; 2]) {
+        let at = land.at;
+        if from == to {
+            let p = &mut self.panels[from];
+            let t = p.tabs.remove(i);
+            p.tabs.insert(at, t);
+            p.active = at;
+            if let Some(g) = &mut p.glide {
+                g.tabs.remove(i);
+                g.tabs.insert(at, seen);
+            }
+        } else {
+            let p = &mut self.panels[from];
+            let t = if p.tabs.len() == 1 {
+                // Jamais de panneau sans onglet : son dossier reste.
+                let stay = Tab::new(p.tab().dir.clone(), p.tab().sort, p.tab().rev);
+                std::mem::replace(&mut p.tabs[0], stay)
+            } else {
+                if let Some(g) = &mut p.glide {
+                    g.tabs.remove(i);
+                }
+                p.tabs.remove(i)
+            };
+            p.active = p.active.min(p.tabs.len() - 1);
+            let q = &mut self.panels[to];
+            q.tabs.insert(at, t);
+            if let Some(g) = &mut q.glide {
+                g.tabs.insert(at, seen);
+            }
+            self.set_focus(to);
+            self.select_tab(from, self.panels[from].active);
+            self.select_tab(to, at);
+        }
+        let now = self.ctx.input(|i| i.time);
+        self.panels[to].landed(now, land, from == to);
+        self.save_at = Some(Instant::now() + Duration::from_millis(300));
     }
 
     fn drop_files(&mut self) {
@@ -3280,6 +3427,7 @@ impl eframe::App for App {
             && self.chord.is_none()
             && self.press.is_none()
             && self.drag.is_none()
+            && self.tab_drag.is_none()
             && self.waste.is_none()
             && !self.watch
             && !self.running()
@@ -3432,6 +3580,7 @@ impl eframe::App for App {
                 on.then_some(rects[s])
             });
             around(ui.painter(), area, holes, self.th.deep);
+            let pulls = self.pull_tab(rects, full);
             for slot in 0..2 {
                 if self.quick && slot != self.focus {
                     // À hauteur du panneau voisin ; la rangée d'onglets reste au menu.
@@ -3457,6 +3606,7 @@ impl eframe::App for App {
                     window: focused && self.dialog.is_none(),
                     start: if slot == 0 { MENU_W } else { 0.0 },
                     dragging: self.drag.is_some(),
+                    pull: pulls[slot],
                     clip: self.clip.is_some(),
                     cut: self.clip.as_ref().and_then(|_| self.cut.get(&self.panels[slot].tab().dir)),
                 };
@@ -3488,6 +3638,7 @@ impl eframe::App for App {
                 ui.painter().vline(sx, (area.top() + crate::panel::TABS_H - 1.0)..=area.bottom(), Stroke::new(2.0, self.th.accent));
             }
             self.drop_files();
+            self.drop_tab_held(pulls, rects);
         }
         self.overlay(full);
         if let Some(j) = self.question() {
