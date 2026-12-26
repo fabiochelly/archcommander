@@ -1,14 +1,80 @@
+<div align="center">
+
 # ArchCommander
 
-Gestionnaire de fichiers à deux panneaux pour Linux : les gestes de Total
-Commander, les touches de yazi, les tailles de dossiers toujours affichées.
+**Le gestionnaire de fichiers à deux panneaux pour Linux :**
+**les gestes de Total Commander, les touches de yazi, et beaucoup de choses en plus.**
 
-    cargo build --release
-    ./target/release/archcommander [GAUCHE] [DROITE]
+![Une liste de photos à gauche, l'aperçu de l'image à droite](docs/images/apercu.webp)
 
-Installation pour l'utilisateur courant :
+</div>
 
+Écrit en Rust, tout au clavier ou tout à la souris, aux couleurs du thème [Omarchy](https://omarchy.org).
+
+## Ce qu'il sait faire
+
+### Voir ce qui prend de la place
+
+La taille de chaque dossier est toujours affichée, sans attendre. `q` la montre en anneaux : on survole, on clique, on est dans le dossier.
+
+![Le contenu d'un dossier en anneaux colorés, avec la liste des plus lourds](docs/images/anneaux.webp)
+
+### Renommer cent fichiers d'un coup
+
+Ctrl+M : date de prise de vue, compteur, appareil photo, titre d'un morceau, partie du nom… Chaque option montre ce qu'elle donne sur un vrai fichier.
+
+![La fenêtre de renommage multiple](docs/images/renommer.webp)
+
+Ou directement dans la liste : F2, et un curseur s'ouvre dans chaque nom. `/001` y pose un compteur.
+
+![Dix noms modifiés en même temps, numérotés de 001 à 010](docs/images/compteur.webp)
+
+### Tout voir sans rien ouvrir
+
+Images, PDF, vidéos avec leur pellicule, musique, archives, polices, bases de données, classeurs : `q` ouvre l'aperçu dans l'autre panneau.
+
+![La fiche d'une vidéo : image, pellicule, pistes](docs/images/video.webp)
+
+### Comparer deux fichiers ou deux dossiers
+
+`=` les met côte à côte dans la fenêtre, avec reprise d'un bloc et édition. `Alt+=` compare à la version git.
+
+![Deux fichiers comparés, les différences reliées](docs/images/comparer.webp)
+
+### Et aussi
+
+| | |
+|---|---|
+| **Annuler** | Ctrl+Z défait copies, déplacements, renommages et mises à la corbeille |
+| **SSH** | les serveurs de `~/.ssh/config` s'ouvrent comme un dossier : copier, éditer, créer |
+| **Réseau** | disques de box, NAS et partages Windows trouvés tout seuls, en une touche |
+| **Terminaux** | dans des onglets, et ils survivent à la fermeture de la fenêtre |
+| **Claude Code** | l'icône de l'onglet dit s'il travaille, a fini ou attend une réponse |
+| **Archives** | zip, 7z, tar… s'ouvrent comme un dossier, et on y modifie les fichiers |
+| **Droits** | le mot de passe administrateur est demandé quand il le faut, puis l'action reprend |
+| **Recherche** | par nom et dans les fichiers ; filtre approché qui pardonne une faute |
+| **Photos** | rotation sans perte des JPG et PNG |
+| **Copie** | nombre de fils adapté au disque, place vérifiée avant, un seul fil vers une clé USB |
+| **Notifications** | une longue copie finie, ratée ou qui attend une réponse se signale |
+| **Mémoire** | qui occupe la RAM, et de quoi la libérer |
+| **Palette** | F1 trouve toute commande, favori ou onglet en quelques lettres |
+
+## Installer
+
+Il faut Rust.
+
+    git clone https://github.com/fabiochelly/archcommander
+    cd archcommander
+    cargo build --release --locked
     ./install.sh            # lanceur et icône ; --retirer pour les enlever
+
+Sans installer : `./target/release/archcommander [GAUCHE] [DROITE]`
+
+## Sommaire
+
+[Touches](#touches) · [Terminaux](#terminaux) · [Archives](#archives) · [Mémoire](#mémoire-du-système) · [Réseau et SSH](#réseau) ·
+[Tailles](#tailles-des-dossiers) · [Réglages](#réglages) · [Ordinateur](#ordinateur) · [Dossiers spéciaux et droits](#dossiers-spéciaux-et-droits) ·
+[Onglets](#onglets) · [Renommage multiple](#renommage-multiple-ctrlm) · [Plusieurs curseurs](#renommer-à-plusieurs-curseurs) · [Mesurer](#mesurer)
 
 ## Touches
 
