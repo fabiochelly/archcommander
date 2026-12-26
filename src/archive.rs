@@ -321,7 +321,7 @@ pub fn verify(file: &Path) -> Result<(), String> {
     }
     // Pour afficher une archive abîmée, ce qui s'en lit suffit ; pas ici.
     let (o, _) = mtree(file)?;
-    if o.status.success() { Archive::open(file).map(drop) } else { Err("l'archive obtenue est illisible".into()) }
+    if o.status.success() { Ok(()) } else { Err("l'archive obtenue est illisible".into()) }
 }
 
 fn mtree(file: &Path) -> Result<(std::process::Output, Members), String> {

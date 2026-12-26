@@ -127,25 +127,51 @@ pub fn paint(p: &Painter, c: Pos2, icon: Icon, th: &Theme, fade: f32) {
 
 /// Icône blanche, teintée au dessin : sa couleur change sans refaire la planche.
 pub fn tinted_paint(p: &Painter, c: Pos2, icon: Icon, th: &Theme, tint: Color32) {
-    let ppp = p.pixels_per_point();
-    let px = (16.0 * ppp).round().max(1.0) as usize;
-    let cell = px + 2;
-    let rows = SVG.len().div_ceil(COLS);
-    let key = (px, th.accent, th.dark);
-    let cache = p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Atlas>>>(Id::unique("icones")).clone());
-    let mut a = cache.lock().unwrap();
-    if a.tex.is_none() || a.key != key {
-        let img = READY.lock().unwrap().take().filter(|r| r.0 == key).map_or_else(|| atlas(px, th), |r| r.1);
-        a.tex = Some(p.ctx().load_texture("icones", img, TextureOptions::LINEAR));
-        a.key = key;
+    let mut s = Sheet::new(p, th);
+    s.add(c, icon, tint);
+    p.add(s.shape());
+}
+
+/// Plusieurs icônes en un seul dessin. Mêlée au texte, chacune en coûte deux
+/// à la carte : le sien, et celui du texte qui la suit.
+pub struct Sheet {
+    ppp: f32,
+    px: usize,
+    mesh: egui::Mesh,
+}
+
+impl Sheet {
+    pub fn new(p: &Painter, th: &Theme) -> Self {
+        let ppp = p.pixels_per_point();
+        let px = (16.0 * ppp).round().max(1.0) as usize;
+        let key = (px, th.accent, th.dark);
+        let cache = p.ctx().data_mut(|d| d.get_temp_mut_or_default::<Arc<Mutex<Atlas>>>(Id::unique("icones")).clone());
+        let mut a = cache.lock().unwrap();
+        if a.tex.is_none() || a.key != key {
+            let img = READY.lock().unwrap().take().filter(|r| r.0 == key).map_or_else(|| atlas(px, th), |r| r.1);
+            a.tex = Some(p.ctx().load_texture("icones", img, TextureOptions::LINEAR));
+            a.key = key;
+        }
+        Sheet { ppp, px, mesh: egui::Mesh::with_texture(a.tex.as_ref().unwrap().id()) }
     }
-    let i = icon as usize;
-    let k = vec2((COLS * cell) as f32, (rows * cell) as f32);
-    let o = vec2((i % COLS * cell) as f32, (i / COLS * cell) as f32);
-    let uv = Rect::from_min_size((o / k).to_pos2(), egui::Vec2::splat(px as f32) / k);
-    // Sur des pixels entiers : chaque texel tombe sur un pixel.
-    let min = pos2((c.x * ppp - px as f32 / 2.0).round() / ppp, (c.y * ppp - px as f32 / 2.0).round() / ppp);
-    p.image(a.tex.as_ref().unwrap().id(), Rect::from_min_size(min, egui::Vec2::splat(px as f32 / ppp)), uv, tint);
+
+    /// Ajoute l'icône (16 points) centrée en `c`.
+    pub fn add(&mut self, c: Pos2, icon: Icon, tint: Color32) {
+        let (ppp, px) = (self.ppp, self.px);
+        let cell = px + 2;
+        let rows = SVG.len().div_ceil(COLS);
+        let i = icon as usize;
+        let k = vec2((COLS * cell) as f32, (rows * cell) as f32);
+        let o = vec2((i % COLS * cell) as f32, (i / COLS * cell) as f32);
+        let uv = Rect::from_min_size((o / k).to_pos2(), egui::Vec2::splat(px as f32) / k);
+        // Sur des pixels entiers : chaque texel tombe sur un pixel.
+        let min = pos2((c.x * ppp - px as f32 / 2.0).round() / ppp, (c.y * ppp - px as f32 / 2.0).round() / ppp);
+        self.mesh.add_rect_with_uv(Rect::from_min_size(min, egui::Vec2::splat(px as f32 / ppp)), uv, tint);
+    }
+
+    pub fn shape(self) -> egui::Shape {
+        if self.mesh.is_empty() { egui::Shape::Noop } else { egui::Shape::mesh(self.mesh) }
+    }
 }
 
 /// Dossiers aux couleurs du thème ; palette claire d'IntelliJ sur fond clair.

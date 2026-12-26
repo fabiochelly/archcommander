@@ -724,11 +724,17 @@ impl Runner<'_> {
                     }
                     let next = out.join(step.to_string());
                     fs::create_dir(&next)?;
-                    let next = next.join(&name);
+                    // Étape intermédiaire, relue aussitôt : zstd au plus rapide, sans
+                    // passer par le compresseur, parfois très lent, de l'archive.
+                    let half = step == 0 && !add.is_empty() && matches!(crate::archive::format(&name), Some(crate::archive::Format::Tar(t)) if !t.is_empty());
+                    let next = next.join(if half { "etape.tar.zst" } else { &name });
                     let mut at = OsString::from("@");
                     at.push(&cur);
                     let mut c = Command::new("bsdtar");
                     c.arg("-caf").arg(&next);
+                    if half {
+                        c.arg("--options=zstd:compression-level=1");
+                    }
                     if step == 0 {
                         for d in &del {
                             c.arg("--exclude").arg(format!("^{}", crate::archive::escape_glob(d)));

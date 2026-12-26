@@ -268,6 +268,9 @@ struct Slot {
     soon: bool,
 }
 
+/// Dossiers mesurés de front : beaucoup de petits occupent ainsi tous les fils.
+const LOT: usize = 32;
+
 /// Répit laissé à l'affichage avant de revérifier des tailles déjà connues.
 const RESPITE: Duration = Duration::from_millis(400);
 
@@ -278,9 +281,16 @@ struct Queue {
     slots: [Slot; 2],
     forced: Vec<PathBuf>,
     settles: Vec<Settle>,
-    current: Option<(PathBuf, Arc<AtomicBool>)>,
+    current: Option<(Vec<PathBuf>, Arc<AtomicBool>)>,
     active: bool,
     quit: bool,
+}
+
+impl Queue {
+    /// Plus pressé que le lot du panneau `of` : Espace, ou le premier panneau.
+    fn urgent(&self, of: Option<usize>) -> bool {
+        of.is_some_and(|s| !self.forced.is_empty() || (s == 1 && !self.slots[0].todo.is_empty()))
+    }
 }
 
 pub struct Index {
@@ -399,11 +409,15 @@ impl Index {
         } else {
             (s.started, s.next, s.soon) = (Some(t), None, soon);
         }
-        s.todo = todo;
+        // Déjà en cours de mesure : pas une seconde fois.
+        if let Some((lot, _)) = q.current.as_ref().filter(|c| !c.1.load(Relaxed)) {
+            todo.retain(|p| !lot.contains(p));
+        }
+        q.slots[slot].todo = todo;
         // Un calcul devenu inutile (on a changé de dossier) est interrompu.
-        let still = |p: &PathBuf| q.slots.iter().any(|s| s.all.contains(p)) || q.forced.contains(p);
-        if let Some((p, c)) = &q.current {
-            if !still(p) {
+        if let Some((lot, c)) = &q.current {
+            let seen: FxHashSet<&PathBuf> = q.slots.iter().flat_map(|s| &s.all).chain(&q.forced).collect();
+            if !lot.iter().any(|p| seen.contains(p)) {
                 c.store(true, Relaxed);
             }
         }
@@ -531,19 +545,25 @@ impl Index {
         let mut crew: Option<rayon::ThreadPool> = None;
         let mut skips = read_skips();
         loop {
-            let (path, cancel) = {
+            let (lot, of, cancel) = {
                 let mut q = self.queue.lock().unwrap();
                 loop {
                     if q.quit {
                         return;
                     }
-                    if let Some(p) = q.forced.pop().or_else(|| {
-                        let [a, b] = &mut q.slots;
-                        a.todo.pop().or_else(|| b.todo.pop())
-                    }) {
+                    let mut of = None;
+                    let mut lot: Vec<PathBuf> = q.forced.pop().into_iter().collect();
+                    if lot.is_empty() {
+                        let i = usize::from(q.slots[0].todo.is_empty());
+                        of = Some(i);
+                        let t = &mut q.slots[i].todo;
+                        lot = t.split_off(t.len().saturating_sub(LOT));
+                        lot.reverse();
+                    }
+                    if !lot.is_empty() {
                         let c = Arc::new(AtomicBool::new(false));
-                        q.current = Some((p.clone(), c.clone()));
-                        break (p, c);
+                        q.current = Some((lot.clone(), c.clone()));
+                        break (lot, of, c);
                     }
                     // File vide : planifier la prochaine revérification.
                     let t = Instant::now();
@@ -587,20 +607,45 @@ impl Index {
                     skips = read_skips();
                 }
             };
-            let key = path_key(&path);
-            let live = Arc::new(AtomicU64::new(0));
-            let known = self.get(key).is_some();
-            if !known {
-                self.live.write().unwrap().insert(key, live.clone());
-            }
-            let r = scan(crew.get_or_insert_with(make), &path, &skips, &cancel, &live);
-            if !known {
-                self.live.write().unwrap().remove(&key);
-            }
+            let crew = crew.get_or_insert_with(make);
+            let (tx, rx) = std::sync::mpsc::channel();
+            // Chaque taille s'affiche dès qu'elle est connue, sans attendre le lot.
+            crew.in_place_scope(|s| {
+                for path in &lot {
+                    let (tx, skips, cancel, crew) = (tx.clone(), &skips, &cancel, &*crew);
+                    s.spawn(move |_| {
+                        // Pas commencé, et plus pressé attend : le remettre en file.
+                        if let Some(i) = of {
+                            let mut q = self.queue.lock().unwrap();
+                            if q.urgent(of) {
+                                let s = &mut q.slots[i];
+                                if s.all.contains(path) && !s.todo.contains(path) {
+                                    s.todo.push(path.clone());
+                                }
+                                return;
+                            }
+                        }
+                        let key = path_key(path);
+                        let live = Arc::new(AtomicU64::new(0));
+                        let known = self.get(key).is_some();
+                        if !known {
+                            self.live.write().unwrap().insert(key, live.clone());
+                        }
+                        let r = scan(crew, path, skips, cancel, &live);
+                        let _ = tx.send((path, known, r));
+                    });
+                }
+                drop(tx);
+                for (path, known, r) in rx {
+                    if !known {
+                        self.live.write().unwrap().remove(&path_key(path));
+                    }
+                    if let Some((tot, found)) = r {
+                        self.commit(path, tot, found);
+                    }
+                }
+            });
             self.queue.lock().unwrap().current = None;
-            if let Some((tot, found)) = r {
-                self.commit(&path, tot, found);
-            }
         }
     }
 
@@ -912,6 +957,42 @@ mod tests {
         let back = cached(&file);
         assert_eq!((back.len(), back.get(path_key(&r)).unwrap().size), (6, 107));
         assert_eq!(back.get(path_key(&r.join("rien"))), None);
+        std::fs::remove_dir_all(r).unwrap();
+    }
+
+    /// Plusieurs lots, deux panneaux, relectures et Espace en plein calcul :
+    /// chaque taille finit par arriver, et elle est juste.
+    #[test]
+    fn lots() {
+        let r = std::env::temp_dir().join(format!("ac-index-lots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&r);
+        let kids = |side: &str| (0..150).map(|i| r.join(side).join(i.to_string())).collect::<Vec<_>>();
+        let (a, b) = (kids("a"), kids("b"));
+        for (i, d) in a.iter().chain(&b).enumerate() {
+            std::fs::create_dir_all(d.join("x/y")).unwrap();
+            std::fs::write(d.join("x/y/f"), vec![0; i + 1]).unwrap();
+        }
+        for _ in 0..5 {
+            let ix = Index::start(Default::default(), r.join("cache.bin"), r.join("rien"), || ());
+            ix.show(1, &r.join("b"), b.clone());
+            ix.show(0, &r.join("b"), b[..20].to_vec());
+            ix.show(0, &r.join("a"), a.clone());
+            for _ in 0..5 {
+                ix.show(1, &r.join("b"), b.clone());
+                ix.force([a[3].clone()]);
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            let t = Instant::now();
+            for (i, d) in a.iter().chain(&b).enumerate() {
+                let d = loop {
+                    if let Some(d) = ix.get(path_key(d)) { break d }
+                    assert!(t.elapsed() < Duration::from_secs(20), "{} jamais mesuré", d.display());
+                    std::thread::sleep(Duration::from_millis(1));
+                };
+                assert_eq!((d.size, d.files, d.dirs), (i as u64 + 1, 1, 2));
+            }
+            ix.shutdown();
+        }
         std::fs::remove_dir_all(r).unwrap();
     }
 }

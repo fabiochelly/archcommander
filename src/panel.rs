@@ -594,9 +594,31 @@ pub fn elide(p: &Painter, s: &str, f: FontId, c: Color32, w: f32) -> std::sync::
 /// Texte calé à droite de `at`, tous les chiffres à la même largeur : d'une
 /// ligne à l'autre ils tombent les uns sous les autres, dans la police normale.
 pub fn figures(p: &Painter, at: egui::Pos2, s: &str, f: &FontId, c: Color32) -> f32 {
-    let (g, w) = p.ctx().fonts_mut(|x| {
-        let (j, w) = figures_job(s, f, c, |c| x.glyph_width(f, c));
-        (x.layout_job(j), w)
+    // Largeurs lues une fois par image et par police : sinon 26 lectures par
+    // date, les deux tiers du temps passé à dessiner une liste.
+    thread_local!(static SEEN: std::cell::RefCell<(u64, Vec<(FontId, [f32; 128])>)> = const { std::cell::RefCell::new((0, Vec::new())) });
+    let pass = p.ctx().cumulative_pass_nr();
+    let (g, w) = SEEN.with_borrow_mut(|(at, fonts)| {
+        if std::mem::replace(at, pass) != pass {
+            fonts.clear();
+        }
+        let i = fonts.iter().position(|x| x.0 == *f).unwrap_or_else(|| {
+            fonts.push((f.clone(), [f32::NAN; 128]));
+            fonts.len() - 1
+        });
+        let known = &mut fonts[i].1;
+        p.ctx().fonts_mut(|x| {
+            let (j, w) = figures_job(s, f, c, |c| match known.get_mut(c as usize) {
+                Some(w) => {
+                    if w.is_nan() {
+                        *w = x.glyph_width(f, c);
+                    }
+                    *w
+                }
+                None => x.glyph_width(f, c),
+            });
+            (x.layout_job(j), w)
+        })
     });
     p.galley(pos2(at.x - w, at.y - g.size().y / 2.0), g, c);
     w
@@ -604,7 +626,7 @@ pub fn figures(p: &Painter, at: egui::Pos2, s: &str, f: &FontId, c: Color32) -> 
 
 fn figures_job(s: &str, f: &FontId, c: Color32, mut width: impl FnMut(char) -> f32) -> (LayoutJob, f32) {
     let cell = ('0'..='9').map(&mut width).fold(0.0, f32::max);
-    let mut j = LayoutJob { break_on_newline: false, wrap: TextWrapping { max_width: f32::INFINITY, ..Default::default() }, ..Default::default() };
+    let mut j = LayoutJob { text: String::with_capacity(s.len()), sections: Vec::with_capacity(s.len()), break_on_newline: false, wrap: TextWrapping { max_width: f32::INFINITY, ..Default::default() }, ..Default::default() };
     // Blanc laissé à droite du chiffre précédent.
     let (mut left, mut total) = (0.0, 0.0);
     for d in s.chars() {
@@ -1326,6 +1348,9 @@ impl Panel {
             }
             seen && (ms / 500) % 2 == 0
         });
+        // Toutes les icônes en un seul dessin, sous le texte des lignes.
+        let icons_at = lp.add(egui::Shape::Noop);
+        let mut sheet = crate::icons::Sheet::new(&lp, th);
         for row in shown_rows {
             let rr = Rect::from_min_size(pos2(area.left(), area.top() + row as f32 * rh - tab.top), vec2(area.width(), rh));
             let e = tab.entry(row);
@@ -1345,7 +1370,7 @@ impl Panel {
             let fade = if cut { 0.4 } else if e.hidden() { 0.62 } else { 1.0 };
             let ink = |c: Color32| if fade < 1.0 { mix(th.bg, c, fade) } else { c };
             let k = kind(e);
-            icon(&lp, spot, k, &e.name, th, fade);
+            sheet.add(spot, crate::icons::pick(k, &e.name), alpha(Color32::WHITE, fade));
             let col = ink(if e.broken { th.red } else if marked { picked } else if e.is_dir || solid { th.bright } else { th.text });
             if let Some((m, i)) = self.multi.as_ref().and_then(|m| m.row(&e.name).map(|i| (m, i))) {
                 // Nom en cours de frappe, avec son curseur et sa sélection.
@@ -1443,6 +1468,7 @@ impl Panel {
                 figures(&lp, pos2(x_date + date_w - 10.0, cy), &date(t), &small, ink(soft));
             }
         }
+        lp.set(icons_at, sheet.shape());
         if tab.loaded && !tab.stale && tab.shown().next().is_none() {
             let s = if !tab.filter.is_empty() { "Rien ne correspond au filtre" } else if tab.entries.is_empty() { "Dossier vide" } else { "Uniquement des éléments cachés (touche . )" };
             lp.text(area.center_top() + vec2(0.0, 60.0), Align2::CENTER_CENTER, s, font.clone(), th.dim);

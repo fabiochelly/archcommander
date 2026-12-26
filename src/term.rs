@@ -41,7 +41,7 @@ struct Shared {
     /// Réveille le fil de lecture.
     wake: OwnedFd,
     /// Écritures que le pty n'a pas encore pu prendre.
-    queue: Mutex<Vec<u8>>,
+    queue: Mutex<std::collections::VecDeque<u8>>,
     shell: i32,
     /// Groupe au premier plan.
     front: AtomicI32,
@@ -89,7 +89,7 @@ impl Shared {
             }
         }
         if !b.is_empty() {
-            q.extend_from_slice(b);
+            q.extend(b);
             drop(q);
             self.poke();
         }
@@ -1095,7 +1095,7 @@ fn pump(term: &FairMutex<Term<Proxy>>, s: &Shared, screen: Vec<u8>) {
         }
         if fds[0].revents().contains(PollFlags::OUT) {
             let mut q = s.queue.lock().unwrap();
-            if let Ok(n) = (&s.file).write(&q) {
+            if let Ok(n) = (&s.file).write(q.as_slices().0) {
                 q.drain(..n);
             }
         }
