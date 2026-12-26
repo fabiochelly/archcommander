@@ -336,7 +336,16 @@ impl EpiIntegration {
             self.injected = self.mods.super_key() && !self.mods.control_key() && m.control_key() && !m.super_key();
             self.mods = m;
         }
+        let before = egui_winit.egui_input_mut().events.len();
         let response = egui_winit.on_window_event(window, event);
+        // Touche maintenue : dit à l'application par le clavier, sans attendre qu'egui le devine.
+        if let WindowEvent::KeyboardInput { event: k, .. } = event {
+            for e in egui_winit.egui_input_mut().events.iter_mut().skip(before) {
+                if let egui::Event::Key { repeat, .. } = e {
+                    *repeat = k.repeat;
+                }
+            }
+        }
         // Dit à l'application par un relâché de la touche Copier, juste après.
         if self.injected
             && let WindowEvent::KeyboardInput { event: k, .. } = event

@@ -116,7 +116,7 @@ signalées en français dans le code :
 - `alacritty_terminal` 0.26.0 : lignes d'historique compactes (`grid/row.rs`,
   `term/pack.rs`) ;
 - `eframe` 0.38.1 : seul le rectangle qui a changé est redessiné, et une image
-  identique n'est pas envoyée (`native/damage.rs`). Une frappe ou une sortie de terminal ne repasse pas par
+  identique n'est pas envoyée (`native/damage.rs`). Une touche maintenue est signalée comme telle. Une frappe ou une sortie de terminal ne repasse pas par
   l'interface : `App::shortcut` (`src/app.rs`) ne refait que le terminal, et une
   image complète suit au plus tard 0,5 s après. `cargo run --features verif`
   redessine tout après chaque image partielle et signale tout pixel différent.

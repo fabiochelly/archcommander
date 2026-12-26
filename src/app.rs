@@ -366,9 +366,7 @@ pub struct App {
     side: usize,
     /// Dernier Échap resté sans effet : un second, aussitôt, quitte.
     esc: Option<Instant>,
-    esc_held: Option<Instant>,
-    /// Touche enfoncée et sa dernière répétition ; `fresh` : elle vient de l'être.
-    held: Option<(Key, Instant)>,
+    /// La touche vient d'être enfoncée ; faux quand elle se répète.
     fresh: bool,
     /// Sous-menu ouvert dans le menu principal.
     menu_sub: Option<usize>,
@@ -524,8 +522,6 @@ impl App {
             clear: None,
             side: PLANK,
             esc: None,
-            esc_held: None,
-            held: None,
             fresh: false,
             menu_sub: None,
             logo: None,
@@ -2376,7 +2372,6 @@ impl App {
         if self.tab_drag.as_ref().is_some_and(|d| d.live) {
             if keys.any(|e| matches!(e, Event::Key { key: Key::Escape, pressed: true, .. })) {
                 self.tab_drag = None;
-                self.esc_held = Some(Instant::now());
             }
             return;
         }
@@ -2417,24 +2412,17 @@ impl App {
                 Event::Cut => self.run(Cmd::ClipCut),
                 Event::Paste(_) | Event::PasteImage(_) => self.run(Cmd::ClipPaste),
                 Event::Key { key, physical_key, pressed: false, .. } => {
-                    self.held.take_if(|h| h.0 == key);
-                    if key == Key::Escape {
-                        self.esc_held = None;
-                    }
                     let same = |p: &Press| p.key == physical_key.or(Some(key)) || key.name() == p.n.to_string();
                     if self.press.as_ref().is_some_and(same) {
                         self.slot_release();
                     }
                 }
-                // Échap maintenu ne vaut pas un double appui (la répétition n'est
-                // pas encore marquée ici ; une seconde, si le relâché s'est perdu).
-                Event::Key { key: Key::Escape, pressed: true, .. } if self.esc_held.replace(Instant::now()).is_some_and(|t| t.elapsed() < Duration::from_secs(1)) => {}
-                Event::Key { key, modifiers: m, physical_key, .. } => {
+                // Échap maintenu ne vaut pas un double appui.
+                Event::Key { key: Key::Escape, repeat: true, .. } => {}
+                Event::Key { key, modifiers: m, physical_key, repeat, .. } => {
                     alt = m.alt;
                     self.last_key = physical_key.or(Some(key));
-                    // Même repère que pour Échap.
-                    let now = Instant::now();
-                    self.fresh = self.held.replace((key, now)).is_none_or(|h| h.0 != key || now - h.1 > Duration::from_secs(1));
+                    self.fresh = !repeat;
                     self.key(key, m, physical_key);
                 }
                 _ => {}
