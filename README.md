@@ -108,6 +108,9 @@ Sans installer : `./target/release/archcommander [GAUCHE] [DROITE]`
 | `q` ou Ctrl+Q, Ctrl+T, `.` | aperçu, onglet, fichiers cachés |
 | Échap deux fois de suite | quitter (le premier annule d'abord sélection, filtre ou aperçu) |
 
+Le panneau où se pose la souris prend la main, comme les fenêtres sous Hyprland : la frappe va là où l'on regarde. Le traverser
+sans s'arrêter ne change rien, et après un Tab la souris immobile laisse faire (réglage `survol_actif`).
+
 Un clic sur un en-tête trie, un second inverse : Nom, Ext (puis nom),
 Fichiers, Taille, Modifié. Maj+clic coche l'intervalle,
 ou le décoche si ses deux bouts sont déjà cochés.
@@ -119,6 +122,14 @@ compare un fichier à sa version git, ou ouvre la fusion s'il est en conflit.
 
 Sur un dossier, `q` montre ce qui y pèse, en anneaux : chaque anneau est un niveau de plus. Un clic sur une part ou sur
 une ligne de la liste y entre (ou va au fichier), un clic au centre remonte. Sur « .. », c'est le dossier du panneau.
+
+« Carte », en haut des anneaux, ou `Q` : le dossier entier en pleine fenêtre, un rectangle par fichier, d'autant plus grand qu'il est
+lourd. La couleur dit l'âge, de l'orange (cette semaine) au bleu (plus de trois ans) : un grand rectangle bleu est un gros
+fichier oublié. `T` colore plutôt par type, et un clic dans la légende ne garde qu'une couleur.
+
+- Un clic entre d'un niveau, sur le nom d'un dossier droit dans lui ; `←` ou le chemin remonte ; Entrée montre l'élément dans le panneau ; Échap ferme.
+- Clic droit ou Espace coche, d'un dossier à l'autre ; le total à libérer s'affiche, et Suppr met le tout à la corbeille, après confirmation.
+- Ce qui est trop petit pour se voir est regroupé (« 340 autres »). L'âge d'un dossier dessiné d'un bloc est la moyenne de ses fichiers, ou sa propre date.
 
 `F3` et l'aperçu `q` montrent les pages des PDF (poppler) et les images :
 Ctrl+molette zoome sous le pointeur, on défile ou on tire dans les deux sens.
@@ -234,12 +245,17 @@ Entrée ouvre un partage ; le nom et le mot de passe ne sont demandés que s'il 
 trousseau du bureau si « Se souvenir » est coché. Un clic sur un appareil copie son adresse.
 
 - Un partage ouvert est un dossier ordinaire : favoris, onglets, copie, aperçu. Un favori ou un onglet
-  sur un partage fermé s'y reconnecte seul. « Déconnecter » est au bout de la barre du chemin.
+  sur un partage fermé s'y reconnecte seul. « Déconnecter » est au bout de la barre du chemin et ramène à la liste.
 - `smb://serveur/partage/dossier` (ou `\\serveur\partage`) s'écrit aussi dans Ctrl+L.
 - Les serveurs de `~/.ssh/config` (et de `known_hosts`, s'il n'est pas brouillé) sont dans cette fenêtre et ceux de la configuration dans
-  « Ordinateur ». Entrée ouvre le dossier personnel du serveur, puis tout s'y fait comme ailleurs. `ssh` fait la connexion : clés, agent, ports et
+  « Ordinateur », sous « Serveurs SSH ». Entrée ouvre le dossier personnel du serveur, puis tout s'y fait comme ailleurs. `ssh` fait la connexion : clés, agent, ports et
   rebonds de la configuration s'appliquent. Une empreinte inconnue est montrée avant d'être acceptée ; une empreinte qui a changé est refusée.
   `sftp://nom@serveur:port/dossier` s'écrit aussi dans Ctrl+L. gvfs n'y crée pas de liens symboliques.
+- Dans « Serveurs SSH », F7 crée une connexion et F4 modifie celle du curseur : nom, adresse, port, utilisateur et clé. Tout va dans
+  `~/.ssh/config`, donc `ssh` en profite aussi ; le reste du fichier n'est pas touché, et `ssh` le relit avant qu'il soit remplacé.
+- Un `RemoteCommand` empêche d'ouvrir les dossiers d'un serveur. À la première connexion, trois lignes ajoutées en tête de `~/.ssh/config` le lèvent
+  pour eux seuls (OpenSSH 10 ou plus), et un message le dit : `ssh` dans un terminal garde sa commande.
+  S'il commence par « cd /dossier », c'est là qu'on arrive ; sinon, dans le dossier personnel.
 - Pas de corbeille sur un partage : la suppression y est définitive, et la fenêtre le dit.
 - La recherche se fait à l'ouverture de la fenêtre, sur le réseau local seulement : annonces mDNS, un
   paquet vide par adresse (510 au plus), puis les ports 80, 443 et 445 de ceux qui répondent.
@@ -270,7 +286,7 @@ là : 7z, bsdtar, wl-copy, zoxide, rsync, udisksctl.
 
 Le niveau au-dessus de `/` : remonter encore (`←`, Retour arrière, `..`), l'icône en tête du chemin, ou Alt+F1, Alt+F2, `M`. Le panneau montre
 le système, le dossier personnel, les disques montés ou non avec leur place libre, les partages réseau (ouverts, ou
-connus par un favori), les serveurs SSH, le réseau et la corbeille. Entrée ouvre, et monte ou se connecte s'il le faut ; les boutons du
+connus par un favori), les serveurs SSH, rangés ensemble sous une seule ligne, le réseau et la corbeille. Entrée ouvre, et monte ou se connecte s'il le faut ; les boutons du
 haut suivent la ligne : « Monter », « Éjecter », « Connecter », « Déconnecter », « Vider la corbeille ». Un disque
 branché ou débranché apparaît ou disparaît seul. Aucune commande de fichier n'agit ici.
 

@@ -20,6 +20,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 pub const NAME: &str = "Ordinateur";
+/// Le sous-ensemble où sont rangés les serveurs SSH.
+pub const SERVERS: &str = "Serveurs SSH";
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum What {
@@ -28,6 +30,8 @@ pub enum What {
     /// Périphérique, vide pour un montage réseau du système.
     Volume(String),
     Share(Share),
+    /// Mène aux serveurs SSH.
+    Servers,
     Network,
     Trash,
 }
@@ -50,11 +54,16 @@ impl Place {
         Place { what, label: label.into(), info: info.into(), at, space }
     }
 
+    fn ssh(&self) -> bool {
+        matches!(&self.what, What::Share(s) if s.ssh)
+    }
+
     fn icon(&self) -> Icon {
         match self.what {
             What::Root | What::Volume(_) => Icon::Disk,
             What::Home => Icon::Folder,
-            What::Share(ref s) if s.ssh => Icon::Computer,
+            What::Share(ref s) if s.ssh => Icon::Server,
+            What::Servers => Icon::Server,
             What::Share(_) | What::Network => Icon::Network,
             What::Trash => Icon::EmptyTrash,
         }
@@ -77,6 +86,7 @@ impl Place {
             What::Share(s) if s.ssh => (Icon::Eject, "Déconnecter", "Ferme la connexion à ce serveur", Cmd::Eject),
             What::Share(_) if self.at.is_some() => (Icon::Eject, "Déconnecter", "Quitte ce partage réseau", Cmd::Eject),
             What::Share(_) => (Icon::Network, "Connecter", "Ouvre ce partage réseau", Cmd::Enter),
+            What::Servers => (Icon::Add, "Nouvelle connexion…", "Ajoute une connexion à ~/.ssh/config", Cmd::SshNew),
             What::Trash => (Icon::EmptyTrash, "Vider la corbeille", "Supprime définitivement tout son contenu, après confirmation", Cmd::EmptyTrash),
             _ => return None,
         })
@@ -130,7 +140,44 @@ fn root_device(table: &str) -> String {
     table.lines().filter_map(of).next_back().unwrap_or_default()
 }
 
-/// Tout ce qu'il y a à montrer. `marks` : partages connus par les favoris.
+/// Partages réseau, puis serveurs SSH : ouverts, en favori ou configurés.
+fn shares(marks: &[(String, PathBuf)]) -> Vec<Place> {
+    let up = net::mounts();
+    let mut shares: Vec<Share> = up.iter().map(|m| m.0.clone()).collect();
+    for s in marks.iter().filter_map(|m| net::split(&m.1)).map(|x| x.0) {
+        if !shares.iter().any(|x| x.same(&s)) {
+            shares.push(s);
+        }
+    }
+    // Les serveurs SSH après les partages, dans l'ordre de leur configuration.
+    let servers = crate::ssh::configured(&crate::ssh::dir());
+    let extra: Vec<Share> = servers.iter().map(|s| s.share()).filter(|s| !shares.iter().any(|x| x.same(s))).collect();
+    shares.extend(extra);
+    let rank = |s: &Share| {
+        let i = servers.iter().position(|x| x.share().same(s));
+        (s.ssh, i.is_none(), i)
+    };
+    shares.sort_by_key(rank);
+    let place = |s: Share| {
+        let at = up.iter().find(|m| m.0.same(&s)).map(|m| m.1.clone());
+        let state = if at.is_some() { "connecté" } else { "déconnecté" };
+        // Un favori posé sur le partage lui donne son nom.
+        let named = marks.iter().find(|m| net::split(&m.1).is_some_and(|(x, rest)| x.same(&s) && rest.as_os_str().is_empty()));
+        if s.ssh {
+            let d = servers.iter().find(|x| x.share().same(&s)).map(|x| x.detail()).filter(|d| !d.is_empty());
+            let info = d.map_or(String::new(), |d| format!(", {d}")) + if at.is_some() { ", connecté" } else { "" };
+            return Place::new(What::Share(s.clone()), named.map_or_else(|| s.label(), |m| m.0.clone()), format!("SSH{info}"), at);
+        }
+        match named {
+            Some(m) => Place::new(What::Share(s.clone()), m.0.clone(), format!("{}, {state}", s.label()), at),
+            None => Place::new(What::Share(s.clone()), s.label(), format!("partage réseau, {state}"), at),
+        }
+    };
+    shares.into_iter().map(place).collect()
+}
+
+/// Tout ce qu'il y a à montrer, les deux niveaux ensemble (voir `level`).
+/// `marks` : partages connus par les favoris.
 fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
     let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let root = root_device(&table);
@@ -145,36 +192,17 @@ fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
         let info = format!("{fs}, {}", at.display());
         Place { what: What::Volume(String::new()), label: dev, info, at: Some(at), space: None }
     }));
-    let up = net::mounts();
-    let mut shares: Vec<Share> = up.iter().map(|m| m.0.clone()).collect();
-    for s in marks.iter().filter_map(|m| net::split(&m.1)).map(|x| x.0) {
-        if !shares.iter().any(|x| x.same(&s)) {
-            shares.push(s);
-        }
+    let (ssh, shares): (Vec<_>, Vec<_>) = shares(marks).into_iter().partition(Place::ssh);
+    v.extend(shares);
+    {
+        let (n, on) = (ssh.len(), ssh.iter().filter(|p| p.at.is_some()).count());
+        let s = |n: usize| if n > 1 { "s" } else { "" };
+        let info = if n == 0 { "aucune connexion enregistrée".into() } else { format!("{n} serveur{}", s(n)) + &if on > 0 { format!(", {on} connecté{}", s(on)) } else { String::new() } };
+        v.push(Place::new(What::Servers, SERVERS, info, None));
     }
-    // Les serveurs SSH après les partages, dans l'ordre de leur configuration.
-    let servers = crate::ssh::configured(&crate::ssh::dir());
-    let extra: Vec<Share> = servers.iter().map(|s| s.share()).filter(|s| !shares.iter().any(|x| x.same(s))).collect();
-    shares.extend(extra);
-    let rank = |s: &Share| (s.ssh, servers.iter().position(|x| x.share().same(s)));
-    shares.sort_by_key(rank);
-    v.extend(shares.into_iter().map(|s| {
-        let at = up.iter().find(|m| m.0.same(&s)).map(|m| m.1.clone());
-        let state = if at.is_some() { "connecté" } else { "déconnecté" };
-        // Un favori posé sur le partage lui donne son nom.
-        let named = marks.iter().find(|m| net::split(&m.1).is_some_and(|(x, rest)| x.same(&s) && rest.as_os_str().is_empty()));
-        if s.ssh {
-            let d = servers.iter().find(|x| x.share().same(&s)).map(|x| x.detail()).filter(|d| !d.is_empty());
-            let info = d.map_or(String::new(), |d| format!(", {d}")) + if at.is_some() { ", connecté" } else { "" };
-            return Place::new(What::Share(s.clone()), named.map_or_else(|| s.label(), |m| m.0.clone()), format!("SSH{info}"), at);
-        }
-        match named {
-            Some(m) => Place::new(What::Share(s.clone()), m.0.clone(), format!("{}, {state}", s.label()), at),
-            None => Place::new(What::Share(s.clone()), s.label(), format!("partage réseau, {state}"), at),
-        }
-    }));
     v.push(Place::new(What::Network, "Réseau", "appareils et partages à proximité", None));
     v.push(Place::new(What::Trash, "Corbeille", "", None));
+    v.extend(ssh);
     v
 }
 
@@ -224,6 +252,11 @@ fn mount(dev: String, slot: usize, tx: Sender<Msg>, ctx: egui::Context) {
     });
 }
 
+/// Un des deux niveaux : les serveurs SSH, ou tout le reste.
+fn level(v: &[Place], servers: bool) -> Vec<Place> {
+    v.iter().filter(|p| p.ssh() == servers).cloned().collect()
+}
+
 /// Ligne à mettre sous le curseur en venant de ce dossier.
 fn row_of(v: &[Place], from: &Path) -> usize {
     let deep = |p: &Place| match (&p.what, &p.at) {
@@ -240,6 +273,11 @@ impl Tab {
 
     pub fn place(&self) -> Option<&Place> {
         self.places()?.get(self.cur)
+    }
+
+    /// Au niveau des serveurs SSH, sous « Ordinateur ».
+    pub fn in_servers(&self) -> bool {
+        self.places().is_some_and(|v| v.first().is_some_and(Place::ssh))
     }
 
     fn set_places(&mut self, v: Arc<Vec<Place>>, cur: usize) {
@@ -281,11 +319,30 @@ impl App {
                 vec![Place::new(What::Root, "Système", "/", Some("/".into()))]
             }
         };
+        // Un serveur SSH, ou leur liste, est derrière une seule ligne.
+        let t = self.panels[slot].tab();
+        let row = row_of(&v, &t.dir);
+        let outer = level(&v, false);
+        let row = if t.in_servers() || v[row].ssh() { outer.iter().position(|p| p.what == What::Servers).unwrap_or(0) } else { outer.iter().position(|p| *p == v[row]).unwrap_or(0) };
+        self.show_places(slot, outer, row);
+    }
+
+    /// Affiche les serveurs SSH, un niveau sous « Ordinateur ».
+    pub fn servers(&mut self, slot: usize) {
+        let v = level(&shares(&self.shares_known()), true);
+        if v.is_empty() {
+            self.computer(slot);
+            return self.say("Aucun serveur SSH : « Nouvelle connexion… » en ajoute un");
+        }
+        let row = row_of(&v, &self.panels[slot].tab().dir);
+        self.show_places(slot, v, row);
+    }
+
+    fn show_places(&mut self, slot: usize, v: Vec<Place>, row: usize) {
         self.drop_listing(slot);
         let p = &mut self.panels[slot];
         (p.rename, p.multi, p.path_edit) = (None, None, None);
         let t = p.tab_mut();
-        let row = row_of(&v, &t.dir);
         let old = std::mem::replace(&mut t.dir, "/".into());
         if let Some(e) = t.current().map(|e| e.name.clone()) {
             t.mem.insert(old.clone(), e);
@@ -303,9 +360,11 @@ impl App {
     }
 
     pub fn on_places(&mut self, v: Vec<Place>) {
-        let v = Arc::new(v);
+        let [outer, servers] = [false, true].map(|s| Arc::new(level(&v, s)));
         for t in self.panels.iter_mut().flat_map(|p| &mut p.tabs) {
             let Some(was) = t.place().map(|p| p.what.clone()).or_else(|| t.places().map(|_| What::Root)) else { continue };
+            // Le dernier serveur retiré, il ne reste que le niveau du dessus.
+            let v = if t.in_servers() && !servers.is_empty() { &servers } else { &outer };
             let cur = v.iter().position(|p| p.what == was).unwrap_or(t.cur);
             t.set_places(v.clone(), cur);
         }
@@ -333,6 +392,7 @@ impl App {
         let s = self.focus;
         let Some(p) = self.tab().place().cloned() else { return };
         match (p.what, p.at) {
+            (What::Servers, _) => self.servers(s),
             (What::Network, _) => self.run(Cmd::Network),
             (What::Trash, _) => self.run(Cmd::GoTrash),
             (What::Share(sh), Some(_)) if sh.ssh => self.join(s, sh, PathBuf::new(), None, false),
@@ -362,7 +422,9 @@ impl App {
 pub fn row(p: &Painter, th: &Theme, r: Rect, x: f32, place: &Place, size: f32, solid: bool) {
     let (cy, small) = (r.center().y, FontId::proportional(size - 1.5));
     let soft = if solid { mix(th.dim, th.bright, 0.5) } else { th.dim };
-    let off = place.at.is_none() && matches!(place.what, What::Volume(_) | What::Share(_));
+    // Un serveur SSH est toujours prêt : c'est « connecté » qui se remarque.
+    let off = place.at.is_none() && !place.ssh() && matches!(place.what, What::Volume(_) | What::Share(_));
+    let live = place.at.is_some() && place.ssh();
     crate::icons::paint(p, pos2(r.left() + 25.0, cy), place.icon(), th, if off { 0.45 } else { 1.0 });
     let mut right = r.right() - 18.0;
     if let Some((free, all)) = place.space {
@@ -388,8 +450,9 @@ pub fn row(p: &Painter, th: &Theme, r: Rect, x: f32, place: &Place, size: f32, s
     p.galley(pos2(x, cy - g.size().y / 2.0), g, ink);
     let left = x + w + 14.0;
     if right - left > 50.0 && !place.info.is_empty() {
-        let g = elide(p, &place.info, small, soft, right - left);
-        p.galley(pos2(left, cy - g.size().y / 2.0), g, soft);
+        let ink = if live { th.green } else { soft };
+        let g = elide(p, &place.info, small, ink, right - left);
+        p.galley(pos2(left, cy - g.size().y / 2.0), g, ink);
     }
 }
 
@@ -416,6 +479,14 @@ mod tests {
         let t = "30 1 0:26 /@ / rw shared:1 - btrfs /dev/mapper/r rw\n40 30 0:50 / /mnt/mon\\040nas rw - nfs4 nas:/films rw\n41 30 0:51 / /proc rw - proc proc rw\n";
         assert_eq!(root_device(t), "/dev/mapper/r");
         assert_eq!(remote(t), [("nas:/films".to_string(), PathBuf::from("/mnt/mon nas"), "nfs4".to_string())]);
+    }
+
+    #[test]
+    fn serveurs_a_part() {
+        let p = |w| Place { what: w, label: String::new(), info: String::new(), at: None, space: None };
+        let v = [p(What::Root), p(What::Share(Share::new("nas", None, "films"))), p(What::Servers), p(What::Trash), p(What::Share(Share::ssh("web", None, None)))];
+        assert_eq!(level(&v, false), v[..4]);
+        assert_eq!(level(&v, true), v[4..]);
     }
 
     #[test]

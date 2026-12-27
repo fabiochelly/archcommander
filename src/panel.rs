@@ -175,7 +175,7 @@ impl Tab {
             Source::Archive(a) if a.inner.is_empty() => a.label.clone(),
             Source::Archive(a) => a.inner.rsplit('/').next().unwrap_or("").into(),
             Source::Term(s) => s.title(&self.dir),
-            Source::Places(_) => crate::places::NAME.into(),
+            Source::Places(_) => if self.in_servers() { crate::places::SERVERS } else { crate::places::NAME }.into(),
         }
     }
 
@@ -651,6 +651,7 @@ pub fn held_tab(p: &Painter, r: Rect, t: &Tab, size: f32, th: &Theme) {
 
 fn tab_icon(p: &Painter, at: egui::Pos2, t: &Tab, title: &str, th: &Theme, fade: f32) {
     let k = match t.src {
+        Source::Places(_) if t.in_servers() => return crate::icons::paint(p, at, crate::icons::Icon::Server, th, fade),
         Source::Places(_) => return crate::icons::paint(p, at, crate::icons::Icon::Computer, th, fade),
         Source::Dir => Kind::Folder,
         Source::Archive(_) => Kind::Archive,
@@ -808,7 +809,12 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
             v.push((Icon::Extract, "Extraire tout".into(), "Extrait l'archive entière dans un dossier à côté d'elle", th.accent, true, Cmd::UnpackAll));
         }
     } else if let Source::Places(_) = &tab.src {
-        v.push((Icon::Network, "Réseau…".into(), "Appareils et partages à proximité, ou une adresse à taper", th.accent, true, Cmd::Network));
+        if tab.in_servers() {
+            v.push((Icon::Add, "Nouvelle…".into(), "Ajoute une connexion à ~/.ssh/config (F7)", th.accent, true, Cmd::SshNew));
+            v.push((Icon::Pencil, "Modifier…".into(), "Nom, adresse, utilisateur, port et clé de cette connexion (F4)", th.accent, true, Cmd::SshEdit));
+        } else {
+            v.push((Icon::Network, "Réseau…".into(), "Appareils et partages à proximité, ou une adresse à taper", th.accent, true, Cmd::Network));
+        }
         if let Some((i, s, tip, c)) = tab.place().and_then(crate::places::Place::actions) {
             v.push((i, s.into(), tip, if c == Cmd::EmptyTrash { th.red } else { th.accent }, true, c));
         }
@@ -1288,6 +1294,9 @@ impl Panel {
             segs.reverse();
             if let Source::Places(_) = &tab.src {
                 segs = vec![(crate::places::NAME.into(), Act::Focus)];
+                if tab.in_servers() {
+                    segs = vec![(crate::places::NAME.into(), Act::Cmd(crate::cmd::Cmd::Volumes)), (crate::places::SERVERS.into(), Act::Focus)];
+                }
             }
             match &tab.src {
                 Source::Archive(a) => {
@@ -1329,7 +1338,7 @@ impl Panel {
             let cp = p.with_clip_rect(Rect::from_min_max(r.min, pos2(right - 8.0, r.bottom())));
             let mut x = r.left() + 12.0;
             let mut hit = false;
-            let here = matches!(tab.src, Source::Places(_));
+            let here = matches!(tab.src, Source::Places(_)) && !tab.in_servers();
             let b = Rect::from_center_size(pos2(x + 8.0, r.center().y), vec2(24.0, 24.0));
             let re = ui.interact(b, id.with("ordinateur"), Sense::click()).on_hover_text("Ordinateur : volumes et réseau");
             if re.hovered() && !here {
@@ -1407,7 +1416,7 @@ impl Panel {
         let name_w = x_count - x_name;
         let places = tab.places().cloned();
         if places.is_some() {
-            head(x_name, 200.0, "Disques, montages et réseau", None, false);
+            head(x_name, 200.0, if tab.in_servers() { "Connexions de ~/.ssh/config" } else { "Disques, montages et réseau" }, None, false);
         } else {
             head(x_name, 52.0, "Nom", Some(Sort::Name), false);
             head(x_name + 64.0, 48.0, "Ext", Some(Sort::Ext), false);

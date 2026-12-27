@@ -171,6 +171,7 @@ pub enum Dialog {
     Errors { title: String, list: Vec<String>, denied: Vec<PathBuf>, sudo: bool },
     Memory(Box<crate::ram_ui::Ram>),
     Network(Box<crate::net_ui::Net>),
+    Ssh(Box<crate::ssh_ui::Form>),
     Help(String),
     Palette(Box<crate::palette::Palette>),
     Favs(crate::palette::Favs),
@@ -466,6 +467,7 @@ impl App {
             }
             Dialog::Memory(m) => self.ram_ui(&ctx, &th, m),
             Dialog::Network(n) => self.net_ui(&ctx, &th, n),
+            Dialog::Ssh(f) => self.ssh_ui(&ctx, &th, f),
             Dialog::Help(q) => {
                 let mut fresh = q.is_empty() && ctx.memory(|m| m.focused().is_none());
                 let close = modal(&ctx, &th, 860.0, "Raccourcis clavier", |ui| {

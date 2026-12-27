@@ -38,6 +38,7 @@ pub struct Config {
     pub historique_terminal: usize,
     pub lecture_claude: f32,
     pub notifications: bool,
+    pub survol_actif: bool,
 }
 
 impl Default for Config {
@@ -57,6 +58,7 @@ impl Default for Config {
             historique_terminal: 10_000,
             lecture_claude: 2.0,
             notifications: true,
+            survol_actif: true,
         }
     }
 }
@@ -96,6 +98,7 @@ pub const KEYS: &[Key] = &[
     key("Apparence", "police", "Police de l'interface", "Fichier .ttf ou .otf.", Font("Inter")),
     key("Apparence", "police_mono", "Police à chasse fixe", "Terminaux et code. Fichier .ttf ou .otf.", Font("Monolisa Nerd, sinon JetBrains Mono")),
     key("Navigation", "defilement", "Vitesse de défilement", "Molette et trackpad. 2 : deux fois plus vite.", Number(0.25, 5.0, 0.25, "×")),
+    key("Navigation", "survol_actif", "Le panneau survolé prend la main", "Sans cliquer : la frappe va là où se trouve la souris.", Switch),
     key("Navigation", "notifications", "Notifications du bureau", "Tâche longue finie, ratée ou en attente d'une réponse, quand la fenêtre n'est pas active.", Switch),
     key("Terminal", "taille_terminal", "Taille du texte", "12 correspond à « size=9 » de foot.", Number(6.0, 32.0, 0.5, "pt")),
     key("Terminal", "opacite_terminal", "Opacité du fond", "1 : opaque. En dessous, on voit au travers.", Number(0.0, 1.0, 0.05, "")),

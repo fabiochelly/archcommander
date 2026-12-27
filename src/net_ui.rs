@@ -86,6 +86,8 @@ pub struct Opened {
     share: Share,
     rest: PathBuf,
     res: Result<PathBuf, Fail>,
+    /// `~/.ssh/config` a dû être complété pour y arriver.
+    fixed: bool,
 }
 
 impl App {
@@ -98,14 +100,27 @@ impl App {
         self.say(format!("Connexion à {}…", share.label()));
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
-            let res = net::connect(&share, login, keep, trust.as_deref()).map(|d| if rest.as_os_str().is_empty() { net::landing(&share, d) } else { d });
-            let _ = tx.send(Msg::Net(Box::new(Opened { slot, share, rest, res })));
+            let mut res = net::connect(&share, login.clone(), keep, trust.as_deref());
+            let mut fixed = false;
+            if res == Err(Fail::Command) {
+                // Rien n'a encore été demandé au serveur : lever l'obstacle, et reprendre.
+                res = match crate::ssh_ui::unlock_config(&share.server) {
+                    Ok(()) => {
+                        fixed = true;
+                        net::connect(&share, login, keep, trust.as_deref())
+                    }
+                    Err(e) => Err(Fail::Other(e)),
+                };
+            }
+            let res = res.map(|d| if rest.as_os_str().is_empty() { net::landing(&share, d) } else { d });
+            let _ = tx.send(Msg::Net(Box::new(Opened { slot, share, rest, res, fixed })));
             ctx.request_repaint();
         });
     }
 
     pub fn joined(&mut self, o: Opened) {
         use crate::dialogs::Dialog;
+        let label = o.share.label();
         let shown = matches!(self.dialog, Some(Dialog::Network(_)));
         match o.res {
             Ok(d) => {
@@ -114,6 +129,9 @@ impl App {
                     self.dialog = None;
                 }
                 self.go(o.slot, if o.rest.as_os_str().is_empty() { d } else { d.join(o.rest) }, None);
+                if o.fixed {
+                    self.say(format!("{label} : connecté. ~/.ssh/config complété pour ouvrir les dossiers malgré RemoteCommand"));
+                }
             }
             Err(e @ (Fail::Auth(_) | Fail::Secret { .. } | Fail::Stranger(_))) if shown || self.dialog.is_none() => {
                 let (how, refused) = match e {
@@ -133,6 +151,7 @@ impl App {
                 let s = match e {
                     Fail::Auth(_) | Fail::Secret { .. } => "mot de passe demandé".into(),
                     Fail::Stranger(_) => "serveur encore inconnu, à confirmer".into(),
+                    Fail::Command => "son RemoteCommand, dans ~/.ssh/config, empêche d'ouvrir ses dossiers".into(),
                     Fail::Other(s) => s,
                 };
                 let s = format!("{} : {s}", o.share.label());
@@ -149,7 +168,12 @@ impl App {
     pub fn leave_share(&mut self, share: Share) {
         for s in 0..2 {
             if net::split(&self.panels[s].tab().dir).is_some_and(|x| x.0 == share) {
-                self.go(s, crate::util::home(), None);
+                // De retour dans la liste d'où l'on était parti.
+                match self.panels[s].tab().term() {
+                    Some(_) => self.go(s, crate::util::home(), None),
+                    None if share.ssh => self.servers(s),
+                    None => self.computer(s),
+                }
             }
         }
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());

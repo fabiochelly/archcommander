@@ -25,7 +25,7 @@ pub struct Share {
     pub name: String,
     /// SMB : imposé par un autre programme qui a monté le partage à ce nom.
     /// SSH : donné dans l'adresse.
-    user: Option<String>,
+    pub user: Option<String>,
     /// Serveur SSH entier, sans nom de partage.
     pub ssh: bool,
 }
@@ -226,6 +226,8 @@ pub enum Fail {
     Secret { refused: bool, key: bool },
     /// Serveur SSH jamais vu, et son empreinte.
     Stranger(String),
+    /// SSH : son `RemoteCommand` interdit sftp.
+    Command,
     Other(String),
 }
 
@@ -269,7 +271,8 @@ pub fn connect(s: &Share, login: Option<Login>, keep: bool, trust: Option<&str>)
     Ok(d)
 }
 
-/// Où arriver sur un serveur SSH : le dossier personnel, que gvfs connaît.
+/// Où arriver sur un serveur SSH : là où mène son `RemoteCommand`, sinon le
+/// dossier personnel, que gvfs connaît.
 pub fn landing(s: &Share, d: PathBuf) -> PathBuf {
     if !s.ssh {
         return d;
@@ -278,7 +281,13 @@ pub fn landing(s: &Share, d: PathBuf) -> PathBuf {
     let t = o.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
     let uri = s.uri();
     let home = t.lines().filter_map(|l| l.trim().strip_prefix("default_location=")).find_map(|l| l.strip_prefix(&uri));
-    home.map_or(d.clone(), |h| d.join(decode(h)))
+    let home = home.map_or(d.clone(), |h| d.join(decode(h)));
+    let start = crate::ssh::configured(&crate::ssh::dir()).into_iter().find(|x| x.share().same(s)).and_then(|x| x.start);
+    let start = start.map(|p| match p.strip_prefix("~/") {
+        Some(r) => home.join(r),
+        None => d.join(p.trim_matches('/')),
+    });
+    start.filter(|p| p.is_dir()).unwrap_or(home)
 }
 
 /// `gio mount` pose ses questions sur sa sortie ; on y répond une fois.
@@ -358,6 +367,11 @@ fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fa
     if r.status.success() || e.contains("already mounted") {
         return Ok(());
     }
+    if s.ssh && e.contains("Connection failed") {
+        if let Some(f) = ask_ssh(s, &["-s"], "sftp").and_then(|e| why(&e)) {
+            return Err(f);
+        }
+    }
     Err(match reason(&e, login.is_some()) {
         Fail::Auth(_) if asked > 0 => Fail::Secret { refused: true, key: false },
         Fail::Auth(_) if s.ssh => Fail::Other("accès refusé : ce serveur n'accepte aucune des clés présentées".into()),
@@ -366,21 +380,36 @@ fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fa
     })
 }
 
-/// Empreinte que présente ce serveur, demandée à `ssh` : gvfs ne sait plus la
-/// lire. S'arrête avant toute authentification.
-fn fingerprint(s: &Share) -> Option<String> {
+/// Ce que dit `ssh` sans jamais rien demander, avec ces options et cet ordre.
+fn ask_ssh(s: &Share, opts: &[&str], order: &str) -> Option<String> {
     let mut c = Command::new("ssh");
-    c.args(["-v", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ControlPath=none"]);
+    c.args(["-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes", "-o", "ConnectTimeout=10", "-o", "ControlPath=none"]).args(opts);
     if let Some(u) = &s.user {
         c.args(["-l", u]);
     }
     if let Some(p) = s.port {
         c.args(["-p", &p.to_string()]);
     }
-    let mut c = c.args(["--", &s.server, "true"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().ok()?;
+    let mut c = c.args(["--", &s.server, order]).env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).spawn().ok()?;
     crate::ops::wait_exit(&c, 20_000);
     let _ = c.kill(); // sans effet s'il a fini
-    presented(&String::from_utf8_lossy(&c.wait_with_output().ok()?.stderr))
+    Some(String::from_utf8_lossy(&c.wait_with_output().ok()?.stderr).into_owned())
+}
+
+/// Empreinte que présente ce serveur, demandée à `ssh` : gvfs ne sait plus la
+/// lire. S'arrête avant toute authentification.
+fn fingerprint(s: &Share) -> Option<String> {
+    // Un `RemoteCommand` de la configuration ferait refuser tout autre ordre.
+    presented(&ask_ssh(s, &["-v", "-o", "RemoteCommand=none"], "true")?)
+}
+
+/// gvfs dit seulement « Connection failed » : la raison, d'après `ssh`.
+fn why(e: &str) -> Option<Fail> {
+    if e.contains("Cannot execute command-line and remote command") {
+        return Some(Fail::Command);
+    }
+    let known = ["timed out", "No route to host", "Network is unreachable", "resolve"];
+    known.iter().any(|k| e.contains(k)).then(|| reason(e, false))
 }
 
 fn presented(log: &str) -> Option<String> {
@@ -670,7 +699,7 @@ fn read_shares(f: &Found, ip: Ipv4Addr, login: Option<Login>) {
     let files = match r {
         Ok(v) if v.is_empty() && login.is_none() => Files::Locked,
         Ok(v) => Files::Shares(v),
-        Err(Fail::Secret { .. } | Fail::Stranger(_) | Fail::Auth(_)) => Files::Locked,
+        Err(Fail::Secret { .. } | Fail::Stranger(_) | Fail::Command | Fail::Auth(_)) => Files::Locked,
         Err(Fail::Other(e)) => Files::Error(e),
     };
     f.edit(ip, |h| h.files = files);
@@ -1055,6 +1084,9 @@ mod tests {
         assert_eq!(reason("gio: smb://a/x/: Failed to mount Windows share: No such file or directory", true), Fail::Other("ce partage n'existe pas".into()));
         assert_eq!(reason("gio: x: Failed to mount Windows share: No route to host", false), Fail::Other("le serveur ne répond pas".into()));
         assert_eq!(reason("gio: x: Anonymous access denied", false), Fail::Auth(false));
+        assert_eq!(why("Cannot execute command-line and remote command.\r\n"), Some(Fail::Command));
+        assert_eq!(why("ssh: connect to host x port 22: Connection timed out\r\n"), Some(Fail::Other("le serveur ne répond pas".into())));
+        assert_eq!(why("Pseudo-terminal will not be allocated because stdin is not a terminal.\r\n"), None);
     }
 
     /// Contre un vrai serveur : AC_SSH=alias, avec AC_PASSE pour la phrase de sa clé.

@@ -69,6 +69,8 @@ cmds! {
     Sync "Synchroniser (rsync)…" "R",
     Volumes "Ordinateur : disques et montages" "Alt+F1 · M",
     Network "Réseau : partages et appareils…" "Ctrl+Maj+N",
+    SshNew "Nouvelle connexion SSH…" "",
+    SshEdit "Modifier la connexion SSH…" "",
     AdminOff "Rendre les droits administrateur" "",
     Memory "Mémoire du système…" "Ctrl+Maj+M",
     Jobs "Tâches en cours" "W",
@@ -76,6 +78,7 @@ cmds! {
     EditConfig "Modifier settings.json" "",
 
     Quick "Aperçu rapide" "q · Ctrl+Q",
+    Map "Carte du disque" "Q",
     Hidden "Fichiers cachés" ".",
     Bars "Barres de taille" "",
     Refresh "Actualiser" "Ctrl+R",
@@ -201,7 +204,7 @@ pub const MENUS: &[(&str, &[Option<Cmd>])] = &[
     (
         "Affichage",
         &[
-            Some(Quick), Some(Hidden), Some(Bars), None,
+            Some(Quick), Some(Map), Some(Hidden), Some(Bars), None,
             Some(Refresh),
         ],
     ),
@@ -224,6 +227,7 @@ pub const MENUS: &[(&str, &[Option<Cmd>])] = &[
         "Outils",
         &[
             Some(Network), Some(Volumes), Some(Eject), None,
+            Some(SshNew), Some(SshEdit), None,
             Some(Memory), Some(Jobs), Some(AdminOff), None,
             Some(Settings), Some(EditConfig),
         ],
@@ -256,7 +260,7 @@ pub const CONTEXT_IMAGE: &[Option<Cmd>] = &[
 ];
 
 /// Clic droit dans « Ordinateur ».
-pub const CONTEXT_PLACES: &[Option<Cmd>] = &[Some(Open), Some(Eject), None, Some(Network), Some(Refresh)];
+pub const CONTEXT_PLACES: &[Option<Cmd>] = &[Some(Open), Some(Eject), None, Some(SshNew), Some(SshEdit), None, Some(Network), Some(Refresh)];
 
 impl Cmd {
     /// Icône Codicon (celles de VS Code), prise dans une police Nerd.
@@ -300,6 +304,8 @@ impl Cmd {
             Shell | ShellBg => '\u{ea86}',
             Sync => '\u{ea77}',
             Volumes | Eject => '\u{eace}',
+            SshNew => '\u{ea60}',
+            SshEdit => '\u{ea73}',
             Network => '\u{ebaa}',
             AdminOff => '\u{ea75}',
             Memory => '\u{f035b}',
@@ -308,6 +314,7 @@ impl Cmd {
             Settings => '\u{eb51}',
             EditConfig => '\u{eaf8}',
             Quick => '\u{eb28}',
+            Map => '\u{ec05}',
             Hidden => '\u{eae7}',
             Refresh => '\u{eb37}',
             SortName => '\u{eab1}',

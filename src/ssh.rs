@@ -1,6 +1,6 @@
 //! Serveurs SSH déjà connus : ceux de `~/.ssh/config`, puis de `known_hosts`.
 //!
-//! Lecture seule. La connexion passe par gvfs, qui lance `ssh` lui-même : clés,
+//! Lecture seule (`ssh_ui` écrit). La connexion passe par gvfs, qui lance `ssh` lui-même : clés,
 //! agent, rebonds et ports de la configuration s'appliquent donc tels quels.
 
 use crate::net::Share;
@@ -12,6 +12,12 @@ pub struct Server {
     pub host: String,
     pub user: String,
     pub port: Option<u16>,
+    /// Fichier où il est décrit ; vide s'il vient de `known_hosts`.
+    pub file: std::path::PathBuf,
+    /// Un `RemoteCommand` lui est imposé : sftp est alors refusé.
+    pub command: bool,
+    /// Dossier où ce `RemoteCommand` mène d'abord : « cd /srv && … ».
+    pub start: Option<String>,
 }
 
 impl Server {
@@ -37,11 +43,11 @@ fn forge(h: &str) -> bool {
     ["github.com", "gitlab.com", "bitbucket.org", "codeberg.org", "aur.archlinux.org", "ssh.dev.azure.com", "git.sr.ht"].iter().any(|f| h == *f || h.strip_suffix(f).is_some_and(|r| r.ends_with('.')))
 }
 
-fn safe(h: &str) -> bool {
+pub fn safe(h: &str) -> bool {
     !h.is_empty() && !h.starts_with('-') && h.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._".contains(&b))
 }
 
-fn words(l: &str) -> Vec<String> {
+pub fn words(l: &str) -> Vec<String> {
     let (mut v, mut w, mut quoted) = (vec![], String::new(), false);
     for c in l.chars() {
         match c {
@@ -76,6 +82,12 @@ fn include(dir: &Path, pat: &str) -> Vec<std::path::PathBuf> {
     v
 }
 
+/// Dossier d'un « cd … » en tête de commande : absolu, ou sous « ~/ ».
+fn start(cmd: &str) -> Option<String> {
+    let d = cmd.strip_prefix("cd ")?.split(['&', ';', '|']).next()?.trim().trim_matches('\'');
+    ((d.starts_with('/') || d.starts_with("~/")) && !d.contains(['$', '`', '*', '\\'])).then(|| d.into())
+}
+
 fn read(f: &Path, dir: &Path, depth: u8, out: &mut Vec<Server>) {
     let Ok(t) = std::fs::read_to_string(f) else { return };
     // Serveurs du bloc en cours : la première valeur donnée l'emporte.
@@ -87,7 +99,7 @@ fn read(f: &Path, dir: &Path, depth: u8, out: &mut Vec<Server>) {
         match k.to_ascii_lowercase().as_str() {
             "host" => {
                 let from = out.len();
-                out.extend(rest.iter().filter(|h| safe(h)).map(|h| Server { alias: h.clone(), ..Default::default() }));
+                out.extend(rest.iter().filter(|h| safe(h)).map(|h| Server { alias: h.clone(), file: f.into(), ..Default::default() }));
                 at = from..out.len();
             }
             "match" => at = out.len()..out.len(),
@@ -100,6 +112,10 @@ fn read(f: &Path, dir: &Path, depth: u8, out: &mut Vec<Server>) {
                     match k {
                         "hostname" if s.host.is_empty() => s.host = v.replace("%h", &s.alias),
                         "user" if s.user.is_empty() => s.user = v.clone(),
+                        "remotecommand" if !s.command => {
+                            s.command = !v.eq_ignore_ascii_case("none");
+                            s.start = start(&rest.join(" "));
+                        }
                         "port" if s.port.is_none() => s.port = v.parse().ok(),
                         _ => {}
                     }
@@ -150,6 +166,13 @@ pub fn dir() -> std::path::PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dossier_de_depart() {
+        assert_eq!(start("cd /var/www/crm/ && exec $SHELL -l").as_deref(), Some("/var/www/crm/"));
+        assert_eq!(start("cd '~/a b'; bash").as_deref(), Some("~/a b"));
+        assert_eq!((start("cd $X && sh"), start("cd .. && sh"), start("tmux a"), start("none")), (None, None, None, None));
+    }
 
     #[test]
     fn serveurs_connus() {

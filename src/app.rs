@@ -315,6 +315,9 @@ pub struct App {
     /// Suite de l'aperçu ou de la visionneuse.
     pub reel: crate::viewer::Reel,
     rings: crate::rings::Rings,
+    /// Carte du disque, en pleine fenêtre.
+    map: Option<Box<crate::map::Map>>,
+    hover: crate::hover::Hover,
     /// Dernier coup d'œil aux disques, quand « Ordinateur » est affiché.
     pub places_at: Instant,
     peek: Option<Peek>,
@@ -489,6 +492,8 @@ impl App {
             quick_view: None,
             reel: Default::default(),
             rings: Default::default(),
+            map: None,
+            hover: Default::default(),
             places_at: t0,
             peek: None,
             chord: None,
@@ -1136,7 +1141,11 @@ impl App {
                     self.go(s, d.into(), Some(name_of(&t.dir)));
                 }
             }
-            Source::Places(_) => {}
+            Source::Places(_) => {
+                if t.in_servers() {
+                    self.computer(s);
+                }
+            }
             Source::Dir => {
                 // Touche répétée plus vite que le disque : partir de la cible.
                 let from = self.going[s].as_ref().unwrap_or(&t.dir);
@@ -1146,6 +1155,7 @@ impl App {
                         self.go(s, p, Some(n));
                     }
                     // Au-dessus de « / », ou de la racine d'un partage.
+                    None if crate::net::split(from).is_some_and(|x| x.0.ssh) => self.servers(s),
                     None => self.computer(s),
                 }
             }
@@ -1274,7 +1284,7 @@ impl App {
     // ------------------------------------------------------------ onglets
     fn glass(&self) -> bool {
         let on = |s: usize| self.panels[s].tab().term().is_some() && !(self.quick && s != self.focus);
-        self.viewer.is_none() && self.diff.is_none() && self.cfg.opacite_terminal < 1.0 && (on(0) || on(1))
+        self.viewer.is_none() && self.diff.is_none() && self.map.is_none() && self.cfg.opacite_terminal < 1.0 && (on(0) || on(1))
     }
 
     fn new_tab(&mut self, slot: usize, dir: PathBuf) {
@@ -1350,7 +1360,7 @@ impl App {
         }
         let mut over = vec![];
         let read = Duration::from_secs_f32(self.cfg.lecture_claude);
-        let shown = self.viewer.is_none() && self.diff.is_none();
+        let shown = self.viewer.is_none() && self.diff.is_none() && self.map.is_none();
         for (slot, p) in self.panels.iter_mut().enumerate() {
             let active = p.active;
             let hid = !shown || (self.quick && slot != self.focus);
@@ -1485,6 +1495,9 @@ impl App {
             for s in 0..2 {
                 self.reload_at[s].get_or_insert(Instant::now());
             }
+            if let Some(m) = &mut self.map {
+                m.refresh(&self.ix, &self.ctx);
+            }
             if errs {
                 self.dialog = Some(Dialog::Errors {
                     title: j.title.clone(),
@@ -1611,6 +1624,9 @@ impl App {
         if self.tab().places().is_some() {
             if c == Eject {
                 return self.eject_place();
+            }
+            if self.tab().in_servers() && matches!(c, Edit | Mkdir | Create) {
+                return if c == Edit { self.ssh_edit() } else { self.ssh_new() };
             }
             if crate::places::blocked(c) {
                 return self.warn("Ouvrir d'abord un disque ou un dossier");
@@ -1921,6 +1937,8 @@ impl App {
             Sync => self.chord = Some(Chord::Sync),
             Volumes => self.computer(s),
             Network => self.network(None),
+            SshNew => self.ssh_new(),
+            SshEdit => self.ssh_edit(),
             AdminOff => {
                 if crate::admin::live().is_none() {
                     return self.say("Aucun droit administrateur en cours");
@@ -1950,6 +1968,7 @@ impl App {
                 self.peek = None;
                 self.rings = Default::default();
             }
+            Map => self.open_map(),
             Hidden => {
                 self.st.hidden = !self.st.hidden;
                 let (ix, h) = (self.ix.clone(), self.st.hidden);
@@ -2406,6 +2425,27 @@ impl App {
     }
 
     // ------------------------------------------------------------ clavier
+    /// Donne la main au panneau survolé, avant les touches qui suivent.
+    fn follow(&mut self, ctx: &Context, events: &[Event], grab: bool) {
+        let busy = !grab || !self.cfg.survol_actif || self.quick || self.viewer.is_some() || self.map.is_some() || self.chord.is_some() || self.press.is_some() || self.drag.is_some() || self.tab_drag.is_some();
+        let busy = busy || self.panels[self.focus].multi.is_some() || ctx.input(|i| i.pointer.any_down());
+        for e in events {
+            match e {
+                Event::PointerMoved(q) => self.hover.moved(*q, self.focus, Instant::now()),
+                Event::PointerGone | Event::PointerButton { .. } => self.hover.forget(),
+                Event::Text(_) | Event::Key { pressed: true, .. } | Event::Copy | Event::Cut | Event::Paste(_) | Event::PasteImage(_) if !busy => {
+                    if let Some(s) = self.hover.typed() {
+                        self.set_focus(s);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if busy {
+            self.hover.forget();
+        }
+    }
+
     fn grab(&self) -> bool {
         let p = &self.panels;
         if self.diff.is_some() {
@@ -2431,6 +2471,19 @@ impl App {
         while let Some(e) = keys.next() {
             if self.viewer.is_some() {
                 self.viewer_key(e);
+                continue;
+            }
+            if self.map.is_some() {
+                if self.dialog.is_some() {
+                    break;
+                }
+                if let Event::Key { key, pressed: true, modifiers: m, .. } = e
+                    && !m.ctrl
+                    && !m.alt
+                {
+                    let go = self.map.as_mut().and_then(|v| v.key(key, &self.ix, &self.ctx));
+                    self.map_go(go);
+                }
                 continue;
             }
             if self.dialog.is_none() && self.panels[self.focus].multi.is_some() {
@@ -2614,6 +2667,7 @@ impl App {
             'i' => Props,
             '?' | '~' => Help,
             'q' => Quick,
+            'Q' => Map,
             '+' => SelectMask,
             '-' => UnselectMask,
             '*' => Invert,
@@ -3565,6 +3619,39 @@ impl App {
         }
     }
 
+    /// La carte du dossier dont l'aperçu montre les anneaux, sinon de celui du panneau.
+    fn open_map(&mut self) {
+        let t = self.tab();
+        if !matches!(t.src, Source::Dir | Source::Term(_)) {
+            return self.warn("La carte montre un dossier du disque : en ouvrir un d'abord");
+        }
+        let dir = t.current_path().filter(|_| self.quick && t.current().is_some_and(|e| e.is_dir)).unwrap_or_else(|| t.dir.clone());
+        if crate::index::is_remote(&dir) || crate::net::split(&dir).is_some() {
+            return self.warn("Les tailles ne sont pas calculées sur un partage");
+        }
+        self.map = Some(Box::new(crate::map::Map::open(&dir, &self.ix, &self.ctx)));
+    }
+
+    fn map_go(&mut self, go: Option<crate::map::Go>) {
+        use crate::map::Go;
+        match go {
+            Some(Go::Close) => self.map = None,
+            Some(Go::On(p)) => {
+                self.map = None;
+                if !self.st.hidden && name_of(&p).starts_with('.') {
+                    self.say("Fichier caché : « . » pour voir les fichiers cachés");
+                }
+                self.reveal(&p);
+            }
+            Some(Go::Trash(paths)) => {
+                let perm = paths.iter().any(|p| crate::special::trash_root(p).is_some());
+                self.dialog = Some(Dialog::Delete { paths, perm, archive: None });
+            }
+            None => return,
+        }
+        self.ctx.request_repaint();
+    }
+
     fn quick_ui(&mut self, ui: &mut Ui, rect: Rect) {
         let t = self.tab();
         if let Source::Archive(a) = &t.src {
@@ -3585,6 +3672,7 @@ impl App {
                 Some(crate::rings::Go::Into(d)) => self.go(self.focus, d, Some("..".into())),
                 Some(crate::rings::Go::On(f)) if !self.st.hidden && name_of(&f).starts_with('.') => self.say("Fichier caché : « . » pour voir les fichiers cachés"),
                 Some(crate::rings::Go::On(f)) => self.reveal(&f),
+                Some(crate::rings::Go::Map(d)) => self.map = Some(Box::new(crate::map::Map::open(&d, &self.ix, &self.ctx))),
                 None => {}
             }
             return;
@@ -3657,7 +3745,9 @@ impl eframe::App for App {
         if self.diff.is_none() && matches!(self.dialog, None | Some(Dialog::Find)) && self.question().is_none() {
             self.wheel.feed(ctx, &mut raw.events, self.cfg.hauteur_ligne, self.cfg.defilement, Instant::now());
         }
-        if !self.grab() {
+        let grab = self.grab();
+        self.follow(ctx, &raw.events, grab);
+        if !grab {
             return;
         }
         let keys = &mut self.keys;
@@ -3673,8 +3763,10 @@ impl eframe::App for App {
     /// Seuls des terminaux ont changé : eux seuls sont redessinés.
     fn shortcut(&mut self, ctx: &Context, raw: &mut egui::RawInput) -> Option<Vec<(Rect, Vec<egui::epaint::ClippedShape>)>> {
         let calm = self.keys.is_empty()
+            && !self.hover.aimed()
             && self.dialog.is_none()
             && self.viewer.is_none()
+            && self.map.is_none()
             && self.diff.is_none()
             && self.toast.is_none()
             && self.chord.is_none()
@@ -3743,6 +3835,11 @@ impl eframe::App for App {
         }
         self.keys();
         let now = Instant::now();
+        match self.hover.rested(now) {
+            Ok(s) => self.set_focus(s),
+            Err(Some(left)) => self.ctx.request_repaint_after(left),
+            Err(None) => {}
+        }
         for s in 0..2 {
             // Pas de relecture sous les doigts pendant un renommage.
             if let Some(t) = self.reload_at[s].filter(|_| self.panels[s].rename.is_none() && self.panels[s].multi.is_none()) {
@@ -3789,9 +3886,13 @@ impl eframe::App for App {
         }
         self.st.size = [inner.width(), inner.height()];
         if let Some(c) = nav.filter(|_| self.dialog.is_none() && self.diff.is_none()) {
-            self.run(c);
+            match &mut self.map {
+                Some(m) if c == Cmd::Back => m.up(&self.ix, &self.ctx),
+                Some(_) => {}
+                None => self.run(c),
+            }
         }
-        let title = format!("{} — ArchCommander", tilde(&self.tab().dir));
+        let title = format!("{} — ArchCommander", self.map.as_ref().map_or_else(|| tilde(&self.tab().dir), |m| format!("Carte de {}", m.title())));
         if title != self.title {
             self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;
@@ -3831,6 +3932,9 @@ impl eframe::App for App {
                 v.ui(ui, full, &self.th, self.cfg.taille_police);
             }
             self.reel.sign(ui, full, &self.th, self.cfg.taille_police);
+        } else if let Some(m) = &mut self.map {
+            let go = m.ui(ui, full, &self.ix, &self.th, self.cfg.taille_police);
+            self.map_go(go);
         } else {
             let area = full;
             let sx = (area.left() + area.width() * self.st.split).round();
@@ -3840,6 +3944,7 @@ impl eframe::App for App {
             const AIR: f32 = 6.0;
             let end = area.bottom() - AIR;
             let rects = [Rect::from_min_max(pos2(area.left() + AIR, area.top()), pos2(sx - AIR / 2.0, end)), Rect::from_min_max(pos2(sx + AIR / 2.0, area.top()), pos2(area.right() - AIR, end))];
+            self.hover.zones = Some(rects.map(|r| r.with_min_y(r.top() + crate::panel::TABS_H)));
             // Le fond évite les terminaux, étiquette comprise : on doit voir au travers.
             let holes = [0, 1].map(|s| {
                 let on = self.panels[s].tab().term().is_some() && !(self.quick && s != self.focus);
