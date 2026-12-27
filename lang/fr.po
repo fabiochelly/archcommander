@@ -1936,10 +1936,6 @@ msgstr "Police à chasse fixe"
 msgid "Terminals and code. .ttf or .otf file."
 msgstr "Terminaux et code. Fichier .ttf ou .otf."
 
-#: src/config.rs:110
-msgid "Monolisa Nerd, otherwise JetBrains Mono"
-msgstr "Monolisa Nerd, sinon JetBrains Mono"
-
 #: src/config.rs:111 src/config.rs:112 src/config.rs:113
 msgid "Navigation"
 msgstr "Navigation"
@@ -7621,3 +7617,4 @@ msgid "{count} unresolved conflict: save refused"
 msgid_plural "{count} unresolved conflicts: save refused"
 msgstr[0] "{count} conflit non résolu : enregistrement refusé"
 msgstr[1] "{count} conflits non résolus : enregistrement refusé"
+

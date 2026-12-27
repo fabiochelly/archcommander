@@ -162,7 +162,8 @@ impl Theme {
 
 /// Fichier partagé en mémoire : seules les pages lues comptent, et les autres
 /// programmes qui utilisent la même police se servent des mêmes.
-pub struct Map(*mut std::ffi::c_void, usize);
+/// Le dernier champ : à rendre au système (une police du programme lui reste).
+pub struct Map(*mut std::ffi::c_void, usize, bool);
 unsafe impl Send for Map {}
 unsafe impl Sync for Map {}
 
@@ -172,7 +173,11 @@ impl Map {
         let f = std::fs::File::open(f).ok()?;
         let n = f.metadata().ok()?.len() as usize;
         let p = unsafe { mmap(std::ptr::null_mut(), n, ProtFlags::READ, MapFlags::PRIVATE, &f, 0) }.ok()?;
-        Some(Map(p, n))
+        Some(Map(p, n, true))
+    }
+    /// Une police livrée dans le programme, lue sur place.
+    fn built_in(b: &'static [u8]) -> Map {
+        Map(b.as_ptr().cast_mut().cast(), b.len(), false)
     }
 }
 impl Map {
@@ -215,8 +220,29 @@ impl AsRef<[u8]> for Map {
 }
 impl Drop for Map {
     fn drop(&mut self) {
-        let _ = unsafe { rustix::mm::munmap(self.0, self.1) };
+        if self.2 {
+            let _ = unsafe { rustix::mm::munmap(self.0, self.1) };
+        }
     }
+}
+
+/// Livrées avec le programme, pour que tout s'affiche partout pareil. JetBrains Mono Nerd est
+/// sans ligatures, et ses gras et italiques sans les icônes, prises dans la première.
+macro_rules! font {
+    ($f:literal) => {
+        (concat!("/", $f), include_bytes!(concat!("../assets/fonts/", $f)))
+    };
+}
+type BuiltIn = (&'static str, &'static [u8]);
+const INTER: BuiltIn = font!("InterVariable.ttf");
+const MONO: BuiltIn = font!("JetBrainsMonoNerd-Regular.ttf");
+const BOLD: BuiltIn = font!("JetBrainsMonoNerd-Bold.ttf");
+const ITALIC: BuiltIn = font!("JetBrainsMonoNerd-Italic.ttf");
+const BOLD_ITALIC: BuiltIn = font!("JetBrainsMonoNerd-BoldItalic.ttf");
+
+enum Face {
+    File(PathBuf),
+    BuiltIn(BuiltIn),
 }
 
 pub fn is_font(f: &std::path::Path) -> bool {
@@ -229,15 +255,19 @@ pub fn fonts(cfg: &Config) -> FontDefinitions {
     let mut maps: std::collections::HashMap<(PathBuf, bool), Arc<Map>> = Default::default();
     let mut d = FontDefinitions::default();
     let mut ui = None;
-    let mut add = |file: Option<PathBuf>, name: &str, fams: &[(FontFamily, bool)]| {
-        let Some(f) = file else { return };
+    let mut add = |face: Option<Face>, name: &str, fams: &[(FontFamily, bool)]| {
+        let Some(face) = face else { return };
         // Le terminal et les textes à chasse fixe.
         let mono = name.starts_with("mono");
-        let f = (f, mono);
+        let f = (match &face { Face::File(f) => f.clone(), Face::BuiltIn(b) => b.0.into() }, mono);
         let b = match maps.get(&f) {
             Some(b) => b.clone(),
             None => {
-                let Some(b) = Map::open(&f.0).map(|b| Arc::new(if mono { b.unligated() } else { b })) else { return };
+                let b = match face {
+                    Face::File(f) => Map::open(&f).map(|b| if mono { b.unligated() } else { b }),
+                    Face::BuiltIn(b) => Some(Map::built_in(b.1)),
+                };
+                let Some(b) = b.map(Arc::new) else { return };
                 maps.insert(f, b.clone());
                 b
             }
@@ -251,46 +281,35 @@ pub fn fonts(cfg: &Config) -> FontDefinitions {
             if *first { l.insert(0, name.into()) } else { l.push(name.into()) }
         }
     };
-    let pick = |c: &str, l: &[&str]| {
-        // Un fichier qui n'est pas une police arrêterait tout : on l'ignore.
-        Some(c).filter(|c| !c.is_empty()).map(crate::util::expand_tilde).filter(|f| is_font(f)).or_else(|| first_existing(l.iter().copied()))
-    };
+    // Un fichier qui n'est pas une police arrêterait tout : on l'ignore.
+    let chosen = |c: &str| Some(c).filter(|c| !c.is_empty()).map(crate::util::expand_tilde).filter(|f| is_font(f));
+    let system = |f: &str| first_existing([f]).map(Face::File);
     let h = home();
     let mono = h.join(".local/share/fonts/MonolisaNerd/MonolisaNerd-Regular.ttf");
     let (p, m) = (FontFamily::Proportional, FontFamily::Monospace);
-    add(
-        pick(&cfg.police, &["/usr/share/fonts/inter/InterVariable.ttf", "/usr/share/fonts/Adwaita/AdwaitaSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf"]),
-        "ui",
-        &[(p.clone(), true)],
-    );
-    add(
-        pick(&cfg.police_mono, &[&mono.to_string_lossy(), "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf", "/usr/share/fonts/noto/NotoSansMono-Regular.ttf"]),
-        "mono",
-        &[(m.clone(), true)],
-    );
+    add(Some(chosen(&cfg.police).map_or(Face::BuiltIn(INTER), Face::File)), "ui", &[(p.clone(), true)]);
+    let own = chosen(&cfg.police_mono);
+    let lisa = own.is_none() && is_font(&mono);
+    let face = own.clone().or_else(|| lisa.then(|| mono.clone()));
+    add(Some(face.map_or(Face::BuiltIn(MONO), Face::File)), "mono", &[(m.clone(), true)]);
     let mut styles = vec![];
     // Icônes des menus : une police Nerd contient celles de VS Code.
     let icons = FontFamily::Name("icones".into());
-    add(
-        first_existing(["/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf", &mono.to_string_lossy(), "/usr/share/fonts/TTF/SymbolsNerdFont-Regular.ttf"]),
-        "icones",
-        &[(icons.clone(), true)],
-    );
+    add(Some(Face::BuiltIn(MONO)), "icones", &[(icons.clone(), true)]);
     // Replis pour les noms exotiques ; le CJK (20 Mo) n'est chargé qu'au besoin.
-    add(first_existing(["/usr/share/fonts/noto/NotoSans-Regular.ttf"]), "repli-icones", &[(icons, false)]);
+    add(system("/usr/share/fonts/noto/NotoSans-Regular.ttf"), "repli-icones", &[(icons, false)]);
     // Monolisa Nerd a les icônes Nerd, mais peu de flèches et de symboles
     // techniques ou mathématiques : les Noto les apportent.
     let noto = ["Sans", "SansSymbols2", "SansMono", "SansSymbols", "SansMath"].map(|n| format!("/usr/share/fonts/noto/Noto{n}-Regular.ttf"));
     for (i, f) in noto.iter().enumerate() {
-        add(first_existing([f.as_str()]), &format!("repli{i}"), &[(p.clone(), false), (m.clone(), false)]);
+        add(system(f), &format!("repli{i}"), &[(p.clone(), false), (m.clone(), false)]);
     }
     // Terminal : vrais gras et italiques de la même police.
-    for (name, style) in [("mono-gras", "Bold"), ("mono-italique", "RegularItalic"), ("mono-gras-italique", "BoldItalic")] {
+    for (name, style, built_in) in [("mono-gras", "Bold", BOLD), ("mono-italique", "RegularItalic", ITALIC), ("mono-gras-italique", "BoldItalic", BOLD_ITALIC)] {
         let f = mono.with_file_name(format!("MonolisaNerd-{style}.ttf"));
         let fam = FontFamily::Name(name.into());
-        if cfg.police_mono.is_empty() && f.exists() {
-            add(Some(f), name, &[(fam.clone(), true)]);
-        }
+        let face = if lisa { Some(f).filter(|f| is_font(f)).map(Face::File) } else { own.is_none().then_some(Face::BuiltIn(built_in)) };
+        add(face, name, &[(fam.clone(), true)]);
         styles.push(fam);
     }
     for fam in styles {
@@ -485,7 +504,7 @@ mod tests {
     fn sans_ligatures() {
         let ctx = egui::Context::default();
         ctx.set_fonts(fonts(&Config::default()));
-        let _ = ctx.run_ui(Default::default(), |ui| {
+        let mut out = ctx.run_ui(Default::default(), |ui| {
             let f = egui::FontId::monospace(20.0);
             // Dans le mot ou tout seul, chaque signe garde le même dessin.
             let looks = |s: &str| ui.painter().layout_no_wrap(s.into(), f.clone(), Color32::WHITE).rows[0].glyphs.iter().map(|g| g.uv_rect.size).collect::<Vec<_>>();
@@ -495,5 +514,6 @@ mod tests {
                 assert!(looks(s).iter().zip(&alone).all(|(a, b)| (*a - *b).abs().max_elem() <= 1.0), "{s} : {:?} {alone:?}", looks(s));
             }
         });
+        out.textures_delta.clear();
     }
 }

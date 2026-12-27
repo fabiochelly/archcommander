@@ -1900,10 +1900,6 @@ msgstr ""
 msgid "Terminals and code. .ttf or .otf file."
 msgstr ""
 
-#: src/config.rs:110
-msgid "Monolisa Nerd, otherwise JetBrains Mono"
-msgstr ""
-
 #: src/config.rs:111 src/config.rs:112 src/config.rs:113
 msgid "Navigation"
 msgstr ""

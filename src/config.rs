@@ -107,7 +107,7 @@ pub const KEYS: &[Key] = &[
     key(tr_noop!("Appearance"), "taille_police", tr_noop!("Text size"), tr_noop!("Lists, menus and dialogs."), Number(9.0, 24.0, 0.5, "pt")),
     key(tr_noop!("Appearance"), "hauteur_ligne", tr_noop!("Row height"), tr_noop!("In file lists."), Number(18.0, 60.0, 1.0, "px")),
     key(tr_noop!("Appearance"), "police", tr_noop!("Interface font"), tr_noop!(".ttf or .otf file."), Font("Inter")),
-    key(tr_noop!("Appearance"), "police_mono", tr_noop!("Monospace font"), tr_noop!("Terminals and code. .ttf or .otf file."), Font(tr_noop!("Monolisa Nerd, otherwise JetBrains Mono"))),
+    key(tr_noop!("Appearance"), "police_mono", tr_noop!("Monospace font"), tr_noop!("Terminals and code. .ttf or .otf file."), Font("JetBrains Mono")),
     key(tr_noop!("Navigation"), "defilement", tr_noop!("Scrolling speed"), tr_noop!("Wheel and trackpad. 2: twice as fast."), Number(0.25, 5.0, 0.25, "×")),
     key(tr_noop!("Navigation"), "survol_actif", tr_noop!("The hovered panel takes focus"), tr_noop!("No click needed: typing goes where the mouse is."), Switch),
     key(tr_noop!("Navigation"), "notifications", tr_noop!("Desktop notifications"), tr_noop!("Long task finished, failed or waiting for an answer, when the window is not active."), Switch),

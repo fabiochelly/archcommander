@@ -1936,10 +1936,6 @@ msgstr "Fuente monoespaciada"
 msgid "Terminals and code. .ttf or .otf file."
 msgstr "Terminales y código. Archivo .ttf u .otf."
 
-#: src/config.rs:110
-msgid "Monolisa Nerd, otherwise JetBrains Mono"
-msgstr "Monolisa Nerd; si no, JetBrains Mono"
-
 #: src/config.rs:111 src/config.rs:112 src/config.rs:113
 msgid "Navigation"
 msgstr "Navegación"
@@ -7621,3 +7617,4 @@ msgid "{count} unresolved conflict: save refused"
 msgid_plural "{count} unresolved conflicts: save refused"
 msgstr[0] "{count} conflicto sin resolver: no se guarda"
 msgstr[1] "{count} conflictos sin resolver: no se guarda"
+
