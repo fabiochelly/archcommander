@@ -8,6 +8,7 @@
 //! `Merge::track_edit`, choosing a side through `Merge::set_resolution`, and each step keeps
 //! the `MergeEdit` that undoes it, so one stack undoes both kinds of change.
 
+use i18n::{tr, trn};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -348,7 +349,7 @@ impl MergeTab {
     pub fn title(&self) -> String {
         let path = self.inputs.output();
         let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
-        format!("{name} (fusion)")
+        tr!("{name} (merge)")
     }
 
     pub fn is_ready(&self) -> bool {
@@ -433,10 +434,10 @@ impl MergeTab {
 
     fn pane_name(&self, pane: usize) -> &'static str {
         match self.version(pane) {
-            Version::Left => "La version locale",
-            Version::Right => "La version distante",
-            Version::Base => "L'ancêtre commun",
-            Version::Result => "Le résultat",
+            Version::Left => tr!("The local version"),
+            Version::Right => tr!("The remote version"),
+            Version::Base => tr!("The common ancestor"),
+            Version::Result => tr!("The result"),
         }
     }
 
@@ -619,7 +620,7 @@ impl MergeTab {
             let ctx = self.ctx.clone();
             self.reload(&ctx);
         } else {
-            self.message = Some("Options de comparaison appliquées au prochain rechargement (F5)".to_owned());
+            self.message = Some(tr!("Comparison options applied at the next reload (F5)").to_owned());
         }
     }
 
@@ -650,7 +651,7 @@ impl MergeTab {
     /// Applies a resolution to a chunk, as one undoable step.
     pub fn resolve(&mut self, ctx: &egui::Context, chunk: usize, resolution: Resolution) {
         if self.show_base {
-            self.message = Some("Le centre montre l'ancêtre commun : Alt+B revient au résultat".to_owned());
+            self.message = Some(tr!("The centre shows the common ancestor: Alt+B goes back to the result").to_owned());
             return;
         }
         let Some(merge) = &mut self.merge else {
@@ -865,8 +866,8 @@ impl MergeTab {
         let unresolved = merge.unresolved_count();
         let deleted_by = (merge.result.is_empty() && unresolved == 0)
             .then(|| match (merge.is_missing(Version::Left), merge.is_missing(Version::Right)) {
-                (true, _) => Some("la version locale"),
-                (_, true) => Some("la version distante"),
+                (true, _) => Some(tr!("the local version")),
+                (_, true) => Some(tr!("the remote version")),
                 _ => None,
             })
             .flatten();
@@ -885,7 +886,7 @@ impl MergeTab {
         self.saved_clean = merge.unresolved_count() == 0;
         self.saved_revision = self.revision;
         self.unsaved_at_open = false;
-        self.message = (!self.saved_clean).then(|| "Enregistré avec les marqueurs de conflit : le fichier reste en conflit".to_owned());
+        self.message = (!self.saved_clean).then(|| tr!("Saved with the conflict markers: the file is still in conflict").to_owned());
         Ok(())
     }
 
@@ -909,20 +910,21 @@ impl MergeTab {
         let confirm;
         if question.unresolved > 0 {
             let n = question.unresolved;
-            title = if n == 1 { "1 conflit non résolu".to_owned() } else { format!("{n} conflits non résolus") };
-            lines.push(format!(
-                "{} écrit{} avec les marqueurs de git (<<<<<<< ======= >>>>>>>) : le fichier restera en conflit pour git.",
-                if n == 1 { "Il sera" } else { "Ils seront" },
-                if n == 1 { "" } else { "s" }
-            ));
-            lines.push("F8 mène au prochain conflit non résolu.".to_owned());
-            confirm = "Enregistrer avec les marqueurs de conflit";
+            title = trn!(n, "{n} unresolved conflict", "{n} unresolved conflicts");
+            lines.push(trn!(
+                n,
+                "It will be written with git's markers (<<<<<<< ======= >>>>>>>): the file will stay in conflict for git.",
+                "They will be written with git's markers (<<<<<<< ======= >>>>>>>): the file will stay in conflict for git.",
+            )
+            .to_owned());
+            lines.push(tr!("F8 goes to the next unresolved conflict.").to_owned());
+            confirm = tr!("Save with the conflict markers");
         } else {
-            title = "Résultat vide".to_owned();
-            confirm = "Enregistrer le fichier vide";
+            title = tr!("Empty result").to_owned();
+            confirm = tr!("Save the empty file");
         }
         if let Some(side) = question.deleted_by {
-            lines.push(format!("Le résultat est vide : {side} a supprimé ce fichier. Un fichier vide sera écrit à sa place."));
+            lines.push(tr!("The result is empty: {side} deleted this file. An empty file will be written in its place."));
         }
         let mut answer = None;
         let modal = egui::Modal::new(egui::Id::unique("merge-save-question")).frame(widgets::dialog_frame(chrome)).show(ctx, |ui| {
@@ -937,7 +939,7 @@ impl MergeTab {
                 if ui.add(crate::folder_view::primary_button(chrome, confirm)).clicked() {
                     answer = Some(true);
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(tr!("Cancel")).clicked() {
                     answer = Some(false);
                 }
             });
@@ -1075,7 +1077,7 @@ impl MergeTab {
                 self.selection = None;
                 self.select_chunk(chunk);
             }
-            None => self.message = Some("Aucun conflit non résolu".to_owned()),
+            None => self.message = Some(tr!("No unresolved conflicts").to_owned()),
         }
     }
 
@@ -1179,9 +1181,9 @@ impl MergeTab {
 
     fn refuse(&mut self, pane: usize) {
         self.message = Some(if pane == CENTRE && self.show_base {
-            "L'ancêtre commun est en lecture seule : Alt+B revient au résultat".to_owned()
+            tr!("The common ancestor is read-only: Alt+B goes back to the result").to_owned()
         } else {
-            format!("{} est en lecture seule : seul le résultat, au centre, se modifie", self.pane_name(pane))
+            tr!("{} is read-only: only the result, in the centre, can be edited", self.pane_name(pane))
         });
     }
 
@@ -1903,20 +1905,20 @@ impl MergeTab {
             // Taking a side is offered where it would change the result.
             if fits(left_rect) && !same(Version::Left) {
                 let id = ui.scope_id().with(("take-left", index));
-                waiting.push((left_rect, id, false, "Prendre la gauche (Ctrl+→)", mark, ChunkAction::Resolve(index, Resolution::Left)));
+                waiting.push((left_rect, id, false, tr!("Take the left (Ctrl+→)"), mark, ChunkAction::Resolve(index, Resolution::Left)));
             }
             if fits(right_rect) && !same(Version::Right) {
                 let id = ui.scope_id().with(("take-right", index));
-                waiting.push((right_rect, id, true, "Prendre la droite (Ctrl+←)", mark, ChunkAction::Resolve(index, Resolution::Right)));
+                waiting.push((right_rect, id, true, tr!("Take the right (Ctrl+←)"), mark, ChunkAction::Resolve(index, Resolution::Right)));
             }
             if fits(menu_rect) {
                 let id = ui.scope_id().with(("chunk-menu", index));
-                let response = block_button(ui, &clip, menu_rect, id, Icon::Ellipsis, false, "Actions du bloc", tint, doc);
+                let response = block_button(ui, &clip, menu_rect, id, Icon::Ellipsis, false, tr!("Block actions"), tint, doc);
                 let response = response.on_hover_ui(|ui| peek(ui, merge, index, doc));
                 menus.push((index, response));
                 if unresolved && chunk.combinable {
                     let id = ui.scope_id().with(("combine", index));
-                    let response = block_button(ui, &clip, combine_rect, id, Icon::Combine, false, "Combiner les deux côtés", tint, doc)
+                    let response = block_button(ui, &clip, combine_rect, id, Icon::Combine, false, tr!("Combine both sides"), tint, doc)
                         .on_hover_ui(|ui| proposal(ui, merge, index, doc));
                     if response.clicked() {
                         clicked = Some(ChunkAction::Resolve(index, Resolution::Merged));
@@ -2023,17 +2025,17 @@ impl MergeTab {
             let mut badges = Vec::new();
             if merge.is_missing(version) {
                 let tip = match version {
-                    Version::Base => "Pas d'ancêtre commun : le fichier a été ajouté des deux côtés",
-                    _ => "Ce fichier n'existe pas de ce côté : supprimé ici, ou ajouté de l'autre côté",
+                    Version::Base => tr!("No common ancestor: the file was added on both sides"),
+                    _ => tr!("This file does not exist on this side: deleted here, or added on the other side"),
                 };
-                badges.push(Badge::new("absent", tip).warning());
+                badges.push(Badge::new(tr!("missing"), tip).warning());
             }
             if version == Version::Result && unresolved > 0 {
-                let text = if unresolved == 1 { "1 conflit".to_owned() } else { format!("{unresolved} conflits") };
-                badges.push(Badge::new(text, "Conflits non résolus : F8 mène au suivant").error());
+                let text = trn!(unresolved, "{unresolved} conflict", "{unresolved} conflicts");
+                badges.push(Badge::new(text, tr!("Unresolved conflicts: F8 goes to the next one")).error());
             }
             if version == Version::Base && !merge.base_known() {
-                badges.push(Badge::new("inconnu", "Le fichier en conflit n'a pas de section ||||||| : l'ancêtre n'est pas connu"));
+                badges.push(Badge::new(tr!("unknown"), tr!("The conflicted file has no ||||||| section: the ancestor is not known")));
             }
             let mut input = path.display().to_string();
             let tint = match version {
@@ -2053,7 +2055,7 @@ impl MergeTab {
                     icon: if version == Version::Result { Icon::GitMerge } else if version == Version::Base { Icon::History } else { Icon::File },
                     tint,
                     dirty: version == Version::Result && dirty,
-                    label: ["Version locale", if self.show_base { "Ancêtre commun" } else { "Résultat" }, "Version distante"][pane],
+                    label: [tr!("Local version"), if self.show_base { tr!("Common ancestor") } else { tr!("Result") }, tr!("Remote version")][pane],
                     browse_tip: "",
                     title: Some(&title),
                     read_only: version != Version::Result,
@@ -2079,20 +2081,20 @@ impl MergeTab {
                 };
                 let title = match (label, version) {
                     (Some(label), _) => label.clone(),
-                    (None, Version::Result) => format!("{} (résultat)", name_of(path)),
-                    (None, Version::Base) => format!("{} (ancêtre commun)", name_of(path)),
+                    (None, Version::Result) => tr!("{} (result)", name_of(path)),
+                    (None, Version::Base) => tr!("{} (common ancestor)", name_of(path)),
                     (None, _) => name_of(path),
                 };
                 (path.clone(), title)
             }
             MergeInputs::Conflicted(path) => {
                 let name = name_of(path);
-                let marker = |label: &str, what: &str| if label.is_empty() { format!("{name} ({what})") } else { format!("{name} ({what} : {label})") };
+                let marker = |label: &str, what: &str| if label.is_empty() { format!("{name} ({what})") } else { tr!("{name} ({what}: {label})") };
                 let title = match version {
-                    Version::Base => marker(&merge.labels.base, "ancêtre commun"),
-                    Version::Left => marker(&merge.labels.left, "locale"),
-                    Version::Right => marker(&merge.labels.right, "distante"),
-                    Version::Result => format!("{name} (résultat)"),
+                    Version::Base => marker(&merge.labels.base, tr!("common ancestor")),
+                    Version::Left => marker(&merge.labels.left, tr!("local")),
+                    Version::Right => marker(&merge.labels.right, tr!("remote")),
+                    Version::Result => tr!("{name} (result)"),
                 };
                 (path.clone(), title)
             }
@@ -2154,7 +2156,7 @@ impl MergeTab {
             panes::finish_cards(&painter, look, &laid);
             let (text, color) = match &self.error {
                 Some(error) => (error.as_str(), chrome.error),
-                None => ("Fusion des trois versions…", chrome.text_dim),
+                None => (tr!("Merging the three versions…"), chrome.text_dim),
             };
             painter.text(view.center(), Align2::CENTER_CENTER, text, FontId::proportional(14.0), color);
             return;
@@ -2268,26 +2270,26 @@ impl MergeTab {
             items.push(StatusItem::Pill(syntax.clone()));
         }
         items.push(StatusItem::Pill(merge.result.encoding.label().to_owned()));
-        items.push(StatusItem::Text(format!("Ligne {} sur {} · Colonne {column}", line + 1, doc.len().max(1))));
+        items.push(StatusItem::Text(tr!("Line {} of {} · Column {column}", line + 1, doc.len().max(1))));
         if let Some(index) = self.current {
             let chunk = &merge.chunks()[index];
             let blocks = &self.layout.blocks;
-            let rank = blocks.binary_search(&index).map_or(String::new(), |rank| format!("Bloc {} sur {} : ", rank + 1, blocks.len()));
+            let rank = blocks.binary_search(&index).map_or(String::new(), |rank| tr!("Block {} of {}: ", rank + 1, blocks.len()));
             items.push(StatusItem::Text(format!("{rank}{}", describe(chunk))));
         }
         let counts = merge.counts();
         let mut merged = Vec::new();
         if counts.left > 0 {
-            merged.push(format!("{} de gauche", counts.left));
+            merged.push(tr!("{} from the left", counts.left));
         }
         if counts.right > 0 {
-            merged.push(format!("{} de droite", counts.right));
+            merged.push(tr!("{} from the right", counts.right));
         }
         if counts.both > 0 {
-            merged.push(format!("{} des deux", counts.both));
+            merged.push(tr!("{} from both", counts.both));
         }
         if !merged.is_empty() {
-            items.push(StatusItem::Text(format!("Fusion auto : {}", merged.join(", "))));
+            items.push(StatusItem::Text(tr!("Auto-merge: {}", merged.join(", "))));
         }
         items.push(StatusItem::Conflicts { unresolved: counts.unresolved, total: counts.conflicts });
         items
@@ -2297,23 +2299,23 @@ impl MergeTab {
 /// How a chunk stands, for the status bar.
 fn describe(chunk: &Chunk) -> String {
     let resolution = match chunk.resolution {
-        Resolution::Unresolved => "non résolu",
-        Resolution::Merged if chunk.is_conflict() => "résolu en combinant les deux côtés",
-        Resolution::Merged => "fusionné automatiquement",
-        Resolution::Base => "résolu par la base",
-        Resolution::Left => "résolu par la gauche",
-        Resolution::Right => "résolu par la droite",
-        Resolution::LeftThenRight => "résolu par la gauche puis la droite",
-        Resolution::RightThenLeft => "résolu par la droite puis la gauche",
-        Resolution::Edited if chunk.has_markers => "édité, marqueurs restants",
-        Resolution::Edited => "édité à la main",
+        Resolution::Unresolved => tr!("unresolved"),
+        Resolution::Merged if chunk.is_conflict() => tr!("resolved by combining both sides"),
+        Resolution::Merged => tr!("merged automatically"),
+        Resolution::Base => tr!("resolved with the base"),
+        Resolution::Left => tr!("resolved with the left"),
+        Resolution::Right => tr!("resolved with the right"),
+        Resolution::LeftThenRight => tr!("resolved with the left then the right"),
+        Resolution::RightThenLeft => tr!("resolved with the right then the left"),
+        Resolution::Edited if chunk.has_markers => tr!("edited, markers remaining"),
+        Resolution::Edited => tr!("edited by hand"),
     };
     let kind = match chunk.kind {
         ChunkKind::Conflict => "conflit",
-        ChunkKind::LeftOnly => "changé à gauche",
-        ChunkKind::RightOnly => "changé à droite",
-        ChunkKind::Both => "même changement des deux côtés",
-        ChunkKind::Unchanged => "inchangé",
+        ChunkKind::LeftOnly => tr!("changed on the left"),
+        ChunkKind::RightOnly => tr!("changed on the right"),
+        ChunkKind::Both => tr!("same change on both sides"),
+        ChunkKind::Unchanged => tr!("unchanged"),
     };
     format!("{kind}, {resolution}")
 }
@@ -2354,25 +2356,25 @@ fn chunk_menu(ui: &mut Ui, chrome: &UiPalette, merge: &Merge, index: usize) -> O
         clicked.then_some(ChunkAction::Resolve(index, resolution))
     };
     let mut picked = None;
-    picked = picked.or(item(ui, "Prendre la gauche", "Ctrl+→", Resolution::Left, Some(Icon::ArrowRight)));
-    picked = picked.or(item(ui, "Prendre la droite", "Ctrl+←", Resolution::Right, Some(Icon::ArrowLeft)));
-    picked = picked.or(item(ui, "Prendre gauche puis droite", "", Resolution::LeftThenRight, Some(Icon::Align)));
-    picked = picked.or(item(ui, "Prendre droite puis gauche", "", Resolution::RightThenLeft, Some(Icon::Align)));
+    picked = picked.or(item(ui, tr!("Take the left"), "Ctrl+→", Resolution::Left, Some(Icon::ArrowRight)));
+    picked = picked.or(item(ui, tr!("Take the right"), "Ctrl+←", Resolution::Right, Some(Icon::ArrowLeft)));
+    picked = picked.or(item(ui, tr!("Take left then right"), "", Resolution::LeftThenRight, Some(Icon::Align)));
+    picked = picked.or(item(ui, tr!("Take right then left"), "", Resolution::RightThenLeft, Some(Icon::Align)));
     if merge.base_known() {
-        picked = picked.or(item(ui, "Prendre la base", "", Resolution::Base, Some(Icon::History)));
+        picked = picked.or(item(ui, tr!("Take the base"), "", Resolution::Base, Some(Icon::History)));
     }
     if chunk.combinable {
-        picked = picked.or(item(ui, "Combiner", "", Resolution::Merged, Some(Icon::Combine)));
+        picked = picked.or(item(ui, tr!("Combine"), "", Resolution::Merged, Some(Icon::Combine)));
     }
     separator(ui, chrome);
     if chunk.is_conflict() {
-        if Item::new("Éditer avec marqueurs").icon(Icon::FileText).checked(chunk.has_markers).show(ui, chrome).clicked() {
+        if Item::new(tr!("Edit with markers")).icon(Icon::FileText).checked(chunk.has_markers).show(ui, chrome).clicked() {
             picked = Some(ChunkAction::Markers(index));
             ui.close();
         }
-        picked = picked.or(item(ui, "Revenir à non résolu", "", Resolution::Unresolved, Some(Icon::Undo)));
+        picked = picked.or(item(ui, tr!("Back to unresolved"), "", Resolution::Unresolved, Some(Icon::Undo)));
     } else {
-        picked = picked.or(item(ui, "Revenir à la fusion automatique", "", Resolution::Merged, Some(Icon::Undo)));
+        picked = picked.or(item(ui, tr!("Back to the automatic merge"), "", Resolution::Merged, Some(Icon::Undo)));
     }
     picked
 }
@@ -2385,14 +2387,14 @@ fn peek(ui: &mut Ui, merge: &Merge, index: usize, doc: &DocPalette) {
     let state: String = chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default();
     ui.label(RichText::new(state).strong());
     if !merge.base_known() {
-        ui.label("Ancêtre commun inconnu (le fichier n'a pas de section |||||||)");
+        ui.label(tr!("Common ancestor unknown (the file has no ||||||| section)"));
         return;
     }
     let base = &merge.base.lines[chunk.base.start as usize..chunk.base.end as usize];
     if base.is_empty() {
-        ui.label("Ancêtre commun : aucune ligne (ajout)");
+        ui.label(tr!("Common ancestor: no lines (addition)"));
     } else {
-        ui.label(format!("Ancêtre commun, ligne{} {} :", if base.len() > 1 { "s" } else { "" }, chunk.base.start + 1));
+        ui.label(trn!(base.len(), "Common ancestor, line {}:", "Common ancestor, from line {}:", chunk.base.start + 1));
         lines_block(ui, base.iter().map(|line| line.text.as_str()), base.len(), doc);
     }
     if chunk.combinable && chunk.is_unresolved() {
@@ -2404,7 +2406,7 @@ fn peek(ui: &mut Ui, merge: &Merge, index: usize, doc: &DocPalette) {
 /// What combining both sides would give.
 fn proposal(ui: &mut Ui, merge: &Merge, index: usize, doc: &DocPalette) {
     let lines = merge.resolution_lines(index, Resolution::Merged);
-    ui.label("Proposition combinant les deux côtés :");
+    ui.label(tr!("Suggestion combining both sides:"));
     lines_block(ui, lines.iter().map(String::as_str), lines.len(), doc);
 }
 
@@ -2413,7 +2415,7 @@ fn lines_block<'a>(ui: &mut Ui, lines: impl Iterator<Item = &'a str>, count: usi
     let more = count.saturating_sub(text.len());
     let shown;
     if more > 0 {
-        shown = format!("… {more} ligne{} de plus", if more > 1 { "s" } else { "" });
+        shown = trn!(more, "… {more} more line", "… {more} more lines");
         text.push(&shown);
     }
     egui::Frame::new().fill(doc.canvas).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {

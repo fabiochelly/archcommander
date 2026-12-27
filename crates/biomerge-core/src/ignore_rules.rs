@@ -10,6 +10,7 @@
 //! what each rule finds on its own: rules never hide text from one another, and their order
 //! does not matter.
 
+use i18n::{tr, tr_noop};
 use std::ops::Range;
 
 use regex::{Regex, RegexBuilder, RegexSet};
@@ -152,7 +153,7 @@ impl IgnoreRules {
         let mut compiled = Vec::new();
         for (index, rule) in rules.iter().enumerate().filter(|(_, rule)| rule.is_active()) {
             let regex = rule.compile().map_err(|error| {
-                format!("Règle {} : expression régulière invalide.\n{error}", index + 1)
+                tr!("Rule {}: invalid regular expression.\n{error}", index + 1)
             })?;
             compiled.push((rule, regex));
         }
@@ -200,27 +201,27 @@ impl IgnorePreset {
 /// accented letter to a matcher ten times slower.
 pub const IGNORE_PRESETS: &[IgnorePreset] = &[
     IgnorePreset {
-        name: "Date ISO",
+        name: tr_noop!("ISO date"),
         example: "2024-03-15",
         pattern: r"(?-u:\b)[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])(?-u:\b)",
     },
     IgnorePreset {
-        name: "Date et heure ISO",
+        name: tr_noop!("ISO date and time"),
         example: "2024-03-15T10:30:00Z",
         pattern: r"(?-u:\b)[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])[T ](?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:[.,][0-9]+)?)?(?:Z|[+-][0-9]{2}(?::?[0-9]{2})?)?(?-u:\b)",
     },
     IgnorePreset {
-        name: "Date jour/mois/année",
+        name: tr_noop!("Day/month/year date"),
         example: "15/03/2024",
         pattern: r"(?-u:\b)(?:0?[1-9]|[12][0-9]|3[01])[/.-](?:0?[1-9]|1[0-2])[/.-](?:[0-9]{4}|[0-9]{2})(?-u:\b)",
     },
     IgnorePreset {
-        name: "Date en toutes lettres",
+        name: tr_noop!("Date in words (French)"),
         example: "15 mars 2024",
         pattern: r"(?i)(?-u:\b)(?:1er|0?[1-9]|[12][0-9]|3[01])\s+(?:janvier|f[ée]vrier|mars|avril|mai|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre|janv|f[ée]vr|avr|juil|sept|oct|nov|d[ée]c)\.?\s+[0-9]{4}(?-u:\b)",
     },
     IgnorePreset {
-        name: "Heure",
+        name: tr_noop!("Time"),
         example: "10:30:59",
         pattern: r"(?-u:\b)(?:[01]?[0-9]|2[0-3])(?::[0-5][0-9](?::[0-5][0-9](?:[.,][0-9]+)?)?|h[0-5][0-9])(?-u:\b)",
     },
@@ -230,17 +231,17 @@ pub const IGNORE_PRESETS: &[IgnorePreset] = &[
         pattern: r"(?-u:\b)[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}(?-u:\b)",
     },
     IgnorePreset {
-        name: "Empreinte hexadécimale (MD5, SHA…)",
+        name: tr_noop!("Hexadecimal hash (MD5, SHA…)"),
         example: "d41d8cd98f00b204e9800998ecf8427e",
         pattern: r"(?-u:\b)[0-9a-fA-F]{32,}(?-u:\b)",
     },
     IgnorePreset {
-        name: "Numéro de version",
+        name: tr_noop!("Version number"),
         example: "v1.12.3-beta.2",
         pattern: r"(?-u:\b)v?[0-9]+(?:\.[0-9]+){2,3}(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?(?:\+[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?",
     },
     IgnorePreset {
-        name: "Nombre",
+        name: tr_noop!("Number"),
         example: "1234,56",
         pattern: r"(?-u:\b)[0-9]+(?:[.,][0-9]+)?(?-u:\b)",
     },
@@ -251,7 +252,7 @@ mod tests {
     use super::*;
 
     fn preset(name: &str) -> Regex {
-        let preset = IGNORE_PRESETS.iter().find(|preset| preset.name == name).unwrap();
+        let preset = IGNORE_PRESETS.iter().find(|preset| i18n::tr(preset.name) == name).unwrap();
         Regex::new(preset.pattern).unwrap()
     }
 
@@ -274,10 +275,10 @@ mod tests {
 
     #[test]
     fn every_preset_compiles_and_matches_its_own_example() {
-        let mut names: Vec<&str> = IGNORE_PRESETS.iter().map(|preset| preset.name).collect();
+        let mut names: Vec<&str> = IGNORE_PRESETS.iter().map(|preset| i18n::tr(preset.name)).collect();
         for preset in IGNORE_PRESETS {
             assert_eq!(preset.rule().check(), Ok(()), "{}", preset.name);
-            assert_matches(preset.name, &[preset.example]);
+            assert_matches(i18n::tr(preset.name), &[preset.example]);
         }
         names.sort_unstable();
         names.dedup();

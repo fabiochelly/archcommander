@@ -1,6 +1,7 @@
 //! Side-by-side text comparison. Everything is painted by hand so that only visible rows cost
 //! anything, whatever the size of the files.
 
+use i18n::{tr, trn};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -622,8 +623,8 @@ impl TextTab {
             self.reload(ctx);
         } else {
             self.changed_on_disk[side.index()] = true;
-            self.message = Some(format!(
-                "{} a changé sur le disque : F5 le relit (tes modifications seront perdues)",
+            self.message = Some(tr!(
+                "{} changed on disk: F5 reads it again (your changes will be lost)",
                 self.side_name(side)
             ));
         }
@@ -638,9 +639,9 @@ impl TextTab {
 
     fn refuse_read_only(&mut self, side: Side) {
         self.message = Some(if self.sources[side.index()].extract.is_some() {
-            format!("{} est comparé par son texte, en lecture seule", self.side_name(side))
+            tr!("{} is compared by its text, read-only", self.side_name(side))
         } else {
-            format!("{} est en lecture seule", self.side_name(side))
+            tr!("{} is read-only", self.side_name(side))
         });
     }
 
@@ -1496,7 +1497,7 @@ impl TextTab {
         };
         json.pending = None;
         if revisions != self.revision {
-            self.message = Some("Le texte a changé pendant le réalignement : relance « Réaligner »".to_owned());
+            self.message = Some(tr!("The text changed during the realignment: run “Realign” again").to_owned());
             return;
         }
         let Projected { docs, edits, alters, diff } = match outcome {
@@ -1556,7 +1557,7 @@ impl TextTab {
         if self.is_dirty() {
             // Edits are kept as they are; the layout made for the comparison can be undone.
             self.recompute(Side::Left);
-            self.message = Some("Comparaison en texte simple : Ctrl+Z défait la mise en forme JSON".to_owned());
+            self.message = Some(tr!("Plain text comparison: Ctrl+Z undoes the JSON formatting").to_owned());
         } else {
             self.reload(ctx);
         }
@@ -1616,7 +1617,7 @@ impl TextTab {
             return;
         }
         if self.is_dirty() {
-            self.message = Some("Enregistre d'abord : F5 relira les documents avec ces options".to_owned());
+            self.message = Some(tr!("Save first: F5 will read the documents again with these options").to_owned());
         } else {
             self.reload(ctx);
         }
@@ -1998,11 +1999,11 @@ impl TextTab {
     /// Read-only sides and files changed behind the tab's back are never written.
     fn check_saveable(&self, side: Side) -> Result<(), String> {
         if self.is_read_only(side) {
-            return Err(format!("{} est en lecture seule", self.side_name(side)));
+            return Err(tr!("{} is read-only", self.side_name(side)));
         }
         if self.changed_on_disk[side.index()] {
-            return Err(format!(
-                "{} a changé sur le disque depuis son ouverture : enregistrement refusé",
+            return Err(tr!(
+                "{} changed on disk since it was opened: save refused",
                 self.side_name(side)
             ));
         }
@@ -2142,7 +2143,7 @@ impl TextTab {
         };
         let doc = &mut docs[index];
         if doc.lossy {
-            self.message = Some("Ce fichier n'a pas pu être décodé sans pertes : lecture seule".to_owned());
+            self.message = Some(tr!("This file could not be decoded without loss: read-only").to_owned());
             return;
         }
         let (start, end) = (textedit::clamp(doc, start), textedit::clamp(doc, end));
@@ -2420,21 +2421,20 @@ impl TextTab {
         items.push(StatusItem::Pill(doc.encoding.label().to_owned()));
         items.push(StatusItem::Pill(doc.dominant_eol().label().to_owned()));
         if let Some((current, total)) = self.block_rank() {
-            items.push(StatusItem::Text(format!("Bloc {current} sur {total}")));
+            items.push(StatusItem::Text(tr!("Block {current} of {total}")));
         }
-        items.push(StatusItem::Text(format!(
-            "Ligne {} sur {} · Colonne {column}",
+        items.push(StatusItem::Text(tr!(
+            "Line {} of {} · Column {column}",
             line + 1,
             doc.len().max(1)
         )));
         let ignored = self.diff.ignored_rows.len();
         if ignored > 0 {
-            let plural = if ignored > 1 { "s" } else { "" };
-            items.push(StatusItem::Pill(format!("{ignored} ligne{plural} ignorée{plural}")));
+            items.push(StatusItem::Pill(trn!(ignored, "{ignored} line ignored", "{ignored} lines ignored")));
         }
         let stats = self.diff.stats;
         items.push(if self.diff.is_identical() {
-            StatusItem::Text("Identiques".to_owned())
+            StatusItem::Text(tr!("Identical").to_owned())
         } else {
             StatusItem::Counts {
                 deletions: stats.deletions,
@@ -2744,7 +2744,7 @@ impl TextTab {
             painter.text(
                 view.center(),
                 Align2::CENTER_CENTER,
-                if extracting { "Extraction du texte…" } else { "Chargement…" },
+                if extracting { tr!("Extracting text…") } else { tr!("Loading…") },
                 FontId::proportional(14.0),
                 chrome.text_dim,
             );
@@ -2825,7 +2825,7 @@ impl TextTab {
             painter.text(
                 view.center(),
                 Align2::CENTER_CENTER,
-                "Aucun bloc ne contient ce filtre",
+                tr!("No block contains this filter"),
                 FontId::proportional(14.0),
                 chrome.text_dim,
             );
@@ -2851,30 +2851,30 @@ impl TextTab {
             let area = cards[side].code;
             let painter = ui.painter_at(area);
             let Some(prompt) = &mut self.password_prompts[side] else {
-                let waiting = "En attente du mot de passe de l'autre côté";
+                let waiting = tr!("Waiting for the other side's password");
                 painter.text(area.center(), Align2::CENTER_CENTER, waiting, FontId::proportional(14.0), chrome.text_dim);
                 continue;
             };
             let (x, top) = (area.center().x, area.center().y - 70.0);
-            let title = "PDF protégé par un mot de passe";
+            let title = tr!("Password-protected PDF");
             painter.text(pos2(x, top), Align2::CENTER_CENTER, title, widgets::semibold(15.0), chrome.text);
             let (note, color) = if prompt.wrong {
-                ("Mot de passe incorrect", chrome.error)
+                (tr!("Wrong password"), chrome.error)
             } else {
-                ("Gardé pour cet onglet seulement, jamais enregistré", chrome.text_dim)
+                (tr!("Kept for this tab only, never saved"), chrome.text_dim)
             };
             painter.text(pos2(x, top + 24.0), Align2::CENTER_CENTER, note, FontId::proportional(13.0), color);
             let field = Rect::from_center_size(pos2(x, top + 64.0), vec2(PASSWORD_WIDTH.min(area.width() - 32.0), 34.0));
             let id = ui.scope_id().with(("pdf-password", side));
-            let label = ["Mot de passe du PDF de gauche", "Mot de passe du PDF de droite"][side];
-            let response = widgets::password_field(ui, chrome, id, field, &mut prompt.input.0, "Mot de passe", label, prompt.wrong);
+            let label = [tr!("Password of the left PDF"), tr!("Password of the right PDF")][side];
+            let response = widgets::password_field(ui, chrome, id, field, &mut prompt.input.0, tr!("Password"), label, prompt.wrong);
             if !prompt.focus_done && first == Some(side) {
                 prompt.focus_done = true;
                 response.request_focus();
             }
             let entered = response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
             let button = Rect::from_center_size(pos2(x, top + 114.0), vec2(120.0, 32.0));
-            let clicked = ui.put(button, crate::folder_view::primary_button(chrome, "Ouvrir")).clicked();
+            let clicked = ui.put(button, crate::folder_view::primary_button(chrome, tr!("Open"))).clicked();
             if (entered || clicked) && !prompt.input.0.is_empty() {
                 // The field's undo history keeps copies of what was typed.
                 ctx.data_mut(|data| data.remove::<egui::text_edit::TextEditState>(id));
@@ -2893,26 +2893,25 @@ impl TextTab {
         };
         let (title, lines, confirm) = match question {
             Question::Reproject { .. } => (
-                "Réaligner le JSON ?".to_owned(),
+                tr!("Realign the JSON?").to_owned(),
                 vec![
-                    "Les deux côtés vont être réécrits dans l'ordre et la mise en forme de la comparaison.".to_owned(),
-                    "Tes modifications sont gardées, leur mise en forme non ; Ctrl+Z revient en arrière.".to_owned(),
+                    tr!("Both sides will be rewritten in the order and formatting of the comparison.").to_owned(),
+                    tr!("Your changes are kept, but not their formatting; Ctrl+Z goes back.").to_owned(),
                 ],
-                "Réaligner",
+                tr!("Realign"),
             ),
             Question::Save { side, reformatted, invalid, .. } => {
                 let mut lines = Vec::new();
                 if *reformatted {
                     lines.push(
-                        "Ce côté est montré réorganisé pour la comparaison : l'enregistrer écrit ce JSON réorganisé \
-                         (ordre des clés, mise en forme), valeurs inchangées."
+                        tr!("This side is shown rearranged for the comparison: saving it writes this rearranged JSON (key order, formatting), values unchanged.")
                             .to_owned(),
                     );
                 }
                 if let Some(error) = invalid {
-                    lines.push(format!("Ce texte n'est pas du JSON valide : {error}"));
+                    lines.push(tr!("This text is not valid JSON: {error}"));
                 }
-                (format!("Enregistrer {} ?", self.side_name(*side)), lines, "Enregistrer quand même")
+                (tr!("Save {}?", self.side_name(*side)), lines, tr!("Save anyway"))
             }
         };
         let mut answer = None;
@@ -2928,7 +2927,7 @@ impl TextTab {
                 if ui.add(crate::folder_view::primary_button(chrome, confirm)).clicked() {
                     answer = Some(true);
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(tr!("Cancel")).clicked() {
                     answer = Some(false);
                 }
             });
@@ -2974,27 +2973,25 @@ impl TextTab {
         let id = egui::Id::unique("json-summary");
         let modal = egui::Modal::new(id).frame(widgets::dialog_frame(chrome)).show(ctx, |ui| {
             ui.set_width(720.0);
-            ui.label(egui::RichText::new("Changements JSON").font(widgets::semibold(16.0)));
+            ui.label(egui::RichText::new(tr!("JSON changes")).font(widgets::semibold(16.0)));
             ui.add_space(4.0);
             match &summary.outcome {
                 None => {
-                    ui.label(egui::RichText::new("Comparaison des valeurs…").color(chrome.text_dim));
+                    ui.label(egui::RichText::new(tr!("Comparing values…")).color(chrome.text_dim));
                 }
                 Some(Err(error)) => {
                     ui.label(egui::RichText::new(error).color(chrome.error));
                 }
                 Some(Ok(found)) if found.changes.is_empty() => {
-                    ui.label(egui::RichText::new("Aucune différence de valeur : seuls l'ordre ou l'écriture diffèrent.").color(chrome.text_dim));
+                    ui.label(egui::RichText::new(tr!("No difference in values: only the order or the notation differ.")).color(chrome.text_dim));
                 }
                 Some(Ok(found)) => {
                     let count = found.changes.len();
                     let head = if found.truncated {
-                        format!("{count} premiers changements (liste tronquée)")
-                    } else if count == 1 {
-                        "1 changement".to_owned()
+                        tr!("first {count} changes (list truncated)")
                     } else {
-                        format!("{count} changements")
-                    };
+                    trn!(count, "{count} change", "{count} changes")
+                };
                     ui.label(egui::RichText::new(head).color(chrome.text_dim).size(12.0));
                     ui.add_space(6.0);
                     egui::ScrollArea::vertical().max_height(420.0).auto_shrink([false, true]).show_rows(
@@ -3017,7 +3014,7 @@ impl TextTab {
             }
             ui.add_space(10.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(crate::folder_view::primary_button(chrome, "Fermer")).clicked() {
+                if ui.add(crate::folder_view::primary_button(chrome, tr!("Close"))).clicked() {
                     close = true;
                 }
             });
@@ -3029,7 +3026,7 @@ impl TextTab {
             if self.jump_to_path(side, &path) {
                 self.summary = None;
             } else {
-                self.message = Some(format!("{path} introuvable dans le texte"));
+                self.message = Some(tr!("{path} not found in the text"));
             }
         }
     }
@@ -3040,7 +3037,7 @@ impl TextTab {
         }
         if self.is_dirty() {
             self.inputs[side] = self.paths[side].display().to_string();
-            self.message = Some("Enregistre ou annule tes modifications d'abord".to_owned());
+            self.message = Some(tr!("Save or undo your changes first").to_owned());
         } else {
             self.inputs[side] = path.display().to_string();
             // Another file is an ordinary file, whatever the side showed before, unless it is a
@@ -3081,7 +3078,7 @@ impl TextTab {
             let head_label = |index: usize| self.sources[index].label.as_deref().is_some_and(|label| label.ends_with("(HEAD)"));
             let working = (self.sources[side].label.is_none() && head_label(1 - side)).then(|| {
                 let name = self.paths[side].file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                format!("{name} (copie de travail)")
+                tr!("{name} (working copy)")
             });
             let title = self.sources[side].label.clone().or(working);
             let action = widgets::path_bar(
@@ -3095,8 +3092,8 @@ impl TextTab {
                     icon: Icon::File,
                     tint,
                     dirty,
-                    label: ["Chemin de gauche", "Chemin de droite"][side],
-                    browse_tip: "Choisir un autre fichier",
+                    label: [tr!("Left path"), tr!("Right path")][side],
+                    browse_tip: tr!("Choose another file"),
                     title: title.as_deref(),
                     read_only,
                     badges: &badges,
@@ -3121,9 +3118,9 @@ impl TextTab {
         );
         let id = ui.scope_id().with("swap");
         let rect = icons::square(center, SWAP_BUTTON);
-        if widgets::icon_button(ui, chrome, rect, id, Icon::Swap, "Échanger les deux côtés", chrome.text_dim).clicked() {
+        if widgets::icon_button(ui, chrome, rect, id, Icon::Swap, tr!("Swap sides"), chrome.text_dim).clicked() {
             if self.is_dirty() {
-                self.message = Some("Enregistre ou annule tes modifications d'abord".to_owned());
+                self.message = Some(tr!("Save or undo your changes first").to_owned());
             } else {
                 self.paths.swap(0, 1);
                 self.inputs.swap(0, 1);
@@ -3139,7 +3136,7 @@ impl TextTab {
         let index = side.index();
         let mut badges = Vec::new();
         if let Some(document) = &self.documents[index] {
-            let mut tip = vec!["Texte extrait du document : la mise en forme n'est pas comparée".to_owned()];
+            let mut tip = vec![tr!("Text extracted from the document: formatting is not compared").to_owned()];
             tip.extend(document.facts.notices(&self.extract_options));
             let facts = &document.facts;
             let badge = Badge::new(document.format.label(), tip.join("\n"));
@@ -3149,11 +3146,10 @@ impl TextTab {
         }
         if let Some(json) = &self.json {
             if let Some(error) = &json.errors[index] {
-                badges.push(Badge::new("JSON invalide", format!("Comparé en texte simple : {error}")).error());
+                badges.push(Badge::new(tr!("Invalid JSON"), tr!("Compared as plain text: {error}")).error());
             } else if self.altered(side) && !self.is_read_only(side) {
-                let tip = "Ce côté est montré réorganisé pour la comparaison (ordre des clés, mise en forme).\n\
-                           L'enregistrer écrit ce JSON réorganisé, valeurs inchangées ; Ctrl+Z revient au texte du fichier.";
-                badges.push(Badge::new("reformaté", tip).warning());
+                let tip = tr!("This side is shown rearranged for the comparison (key order, formatting).\nSaving it writes this rearranged JSON, values unchanged; Ctrl+Z goes back to the file's text.");
+                badges.push(Badge::new(tr!("reformatted"), tip).warning());
             }
         }
         badges
@@ -3545,7 +3541,7 @@ impl TextTab {
                 if rect.bottom() > view.bottom() || rect.top() < view.top() {
                     continue;
                 }
-                let tip = if target == Side::Right { "Envoyer ce bloc à droite" } else { "Envoyer ce bloc à gauche" };
+                let tip = if target == Side::Right { tr!("Send this block to the right") } else { tr!("Send this block to the left") };
                 let id = ui.scope_id().with(("arrow", block_index, side));
                 let colour = block_tint(block.kind, &look.gap).mark;
                 waiting.push((block_index, target, rect, id, tip, colour));
@@ -3613,10 +3609,10 @@ fn summary_row(ui: &mut Ui, chrome: &UiPalette, doc: &DocPalette, change: &json:
         ui.painter().rect_filled(rect, 6.0, chrome.hover);
     }
     let (color, kind) = match change.kind {
-        json::ChangeKind::Added => (doc.insert.mark, "ajouté"),
-        json::ChangeKind::Removed => (doc.delete.mark, "retiré"),
-        json::ChangeKind::Changed => (doc.change.mark, "modifié"),
-        json::ChangeKind::Moved => (doc.frame, "déplacé"),
+        json::ChangeKind::Added => (doc.insert.mark, tr!("added")),
+        json::ChangeKind::Removed => (doc.delete.mark, tr!("removed")),
+        json::ChangeKind::Changed => (doc.change.mark, tr!("modified")),
+        json::ChangeKind::Moved => (doc.frame, tr!("moved")),
     };
     let y = rect.center().y;
     let painter = ui.painter().with_clip_rect(rect);
@@ -3725,7 +3721,7 @@ fn fold_lines(rows: &[Row], shown: &[bool], lines: [usize; 2]) -> [Vec<Fold>; 2]
 /// A click shows the run again: under the pointer, the label says so by lighting up.
 fn paint_separator(painter: &Painter, pane: Rect, top: f32, height: f32, rows: u32, hovered: bool, doc: &DocPalette) {
     let y = top + height / 2.0;
-    let text = format!("{rows} ligne{} masquée{}", plural(rows), plural(rows));
+    let text = trn!(rows, "{rows} hidden line", "{rows} hidden lines");
     let center = pos2(pane.center().x, y);
     let color = if hovered { doc.text } else { doc.line_number };
     let label = painter.text(center, Align2::CENTER_CENTER, text, FontId::proportional(11.5), color);
@@ -3733,10 +3729,6 @@ fn paint_separator(painter: &Painter, pane: Rect, top: f32, height: f32, rows: u
     let rule = painter.round_to_pixel_center(y);
     painter.hline(pane.left() + 14.0..=label.left() - 12.0, rule, stroke);
     painter.hline(label.right() + 12.0..=pane.right() - 14.0, rule, stroke);
-}
-
-fn plural(count: u32) -> &'static str {
-    if count > 1 { "s" } else { "" }
 }
 
 fn block_tint(kind: BlockKind, doc: &DocPalette) -> Tint {

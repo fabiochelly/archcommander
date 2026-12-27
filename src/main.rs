@@ -1,5 +1,6 @@
 //! ArchCommander : gestionnaire de fichiers à deux panneaux.
 
+use i18n::{tr, tr_noop};
 mod admin;
 mod admin_ui;
 mod app;
@@ -49,20 +50,18 @@ mod util;
 mod viewer;
 mod wheel;
 
-const USAGE: &str = "archcommander [DOSSIER_GAUCHE] [DOSSIER_DROIT]
-  --bench CHEMIN   mesure la vitesse de calcul des tailles
-  --images         signale les images de plus de 8,3 ms (120 Hz) et les pertes de focus
-  --inutiles       compte les images redessinées à l'identique, et qui les a demandées
-  --retards        note dans un fichier où une frappe perd du temps (durées seulement)
-  --probe          mesure le temps de démarrage, puis quitte";
+const USAGE: &str = tr_noop!("archcommander [LEFT_FOLDER] [RIGHT_FOLDER]\n  --lang en|fr|es  interface language for this run\n  --bench PATH     measure how fast sizes are computed\n  --frames         report frames over 8.3 ms (120 Hz) and focus losses\n  --waste          count frames redrawn identically, and who asked for them\n  --delays         note in a file where a keystroke loses time (durations only)\n  --probe          measure startup time, then quit");
 
 fn main() -> eframe::Result {
     let started = std::time::Instant::now();
+    // La langue d'abord : tout le reste peut avoir quelque chose à dire.
+    i18n::init(config::lang_dir(), &config::Config::load().0.langue);
     let (mut probe, mut watch, mut waste) = (false, false, false);
     let mut paths = vec![];
     let mut args = std::env::args_os().skip(1);
     while let Some(a) = args.next() {
         match a.to_str() {
+            Some("--lang") => i18n::set_lang(&args.next().unwrap_or_default().to_string_lossy()),
             Some("--bench") => {
                 index::bench(&args.next().unwrap_or(".".into()));
                 return Ok(());
@@ -75,22 +74,22 @@ fn main() -> eframe::Result {
                 admin::main();
                 return Ok(());
             }
-            Some("--images") => watch = true,
-            Some("--inutiles") => waste = true,
-            Some("--retards") => {
+            Some("--frames" | "--images") => watch = true,
+            Some("--waste" | "--inutiles") => waste = true,
+            Some("--delays" | "--retards") => {
                 let f = config::state_file().with_file_name("retards.txt");
                 let _ = f.parent().map(std::fs::create_dir_all);
                 match std::fs::File::create(&f) {
                     Ok(o) => {
-                        eprintln!("Retards notés dans {}", f.display());
+                        eprintln!("{}", tr!("Delays recorded in {}", f.display()));
                         eframe::delays::start(o);
                     }
-                    Err(e) => eprintln!("{} : {e}", f.display()),
+                    Err(e) => eprintln!("{}", tr!("{}: {e}", f.display())),
                 }
             }
             Some("--probe") => probe = true,
             Some("-h" | "--help") => {
-                println!("{USAGE}");
+                println!("{}", i18n::tr(USAGE));
                 return Ok(());
             }
             Some("-V" | "--version") => {

@@ -1,6 +1,7 @@
 //! The committed version of a file, read with the `git` program. Slow enough (a process per
 //! question) to belong on a worker thread.
 
+use i18n::tr;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -18,8 +19,8 @@ fn git(dir: &Path, args: &[&str]) -> Result<Output, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|error| match error.kind() {
-            ErrorKind::NotFound => "Git est introuvable : installe-le, ou ajoute-le au PATH".to_owned(),
-            _ => format!("Git n'a pas pu être lancé : {error}"),
+            ErrorKind::NotFound => tr!("Git not found: install it, or add it to the PATH").to_owned(),
+            _ => tr!("Git could not be started: {error}"),
         })
 }
 
@@ -33,29 +34,29 @@ fn complaint(output: &Output) -> String {
 pub fn head_version(path: &Path) -> Result<Document, String> {
     let shown = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
     if !path.is_file() {
-        return Err(format!("{shown} n'est pas un fichier"));
+        return Err(tr!("{shown} is not a file"));
     }
     let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
 
     let inside = git(dir, &["rev-parse", "--is-inside-work-tree"])?;
     if !inside.status.success() || String::from_utf8_lossy(&inside.stdout).trim() != "true" {
-        return Err(format!("{shown} n'est pas dans un dépôt Git"));
+        return Err(tr!("{shown} is not in a Git repository"));
     }
     if !git(dir, &["ls-files", "--error-unmatch", "--", &name])?.status.success() {
-        return Err(format!("{shown} n'est pas suivi par Git"));
+        return Err(tr!("{shown} is not tracked by Git"));
     }
     if !git(dir, &["rev-parse", "--verify", "--quiet", "HEAD"])?.status.success() {
-        return Err("Le dépôt n'a encore aucun commit".to_owned());
+        return Err(tr!("The repository has no commits yet").to_owned());
     }
     // `./` makes the path relative to `dir`, not to the top of the work tree.
     let show = git(dir, &["show", &format!("HEAD:./{name}")])?;
     if !show.status.success() {
         let why = complaint(&show);
         return Err(if why.contains("exists on disk, but not in") {
-            format!("{shown} n'existe pas dans HEAD : il a été ajouté depuis le dernier commit")
+            tr!("{shown} does not exist in HEAD: it was added since the last commit")
         } else {
-            format!("Git n'a pas pu lire {shown} dans HEAD : {why}")
+            tr!("Git could not read {shown} in HEAD: {why}")
         });
     }
     decode(show.stdout, &shown)
@@ -68,11 +69,11 @@ fn decode(bytes: Vec<u8>, shown: &str) -> Result<Document, String> {
         Ok(text) => return Ok(Document::from_text(&text)),
         Err(error) => error.into_bytes(),
     };
-    let dir = temporary_dir().map_err(|e| format!("Fichier temporaire impossible : {e}"))?;
+    let dir = temporary_dir().map_err(|e| tr!("Cannot create a temporary file: {e}"))?;
     let file = dir.join("head");
     let result = std::fs::write(&file, &bytes)
-        .map_err(|e| format!("Fichier temporaire impossible : {e}"))
-        .and_then(|()| Document::load(&file).map_err(|_| format!("{shown} est un fichier binaire dans HEAD")));
+        .map_err(|e| tr!("Cannot create a temporary file: {e}"))
+        .and_then(|()| Document::load(&file).map_err(|_| tr!("{shown} is a binary file in HEAD")));
     let _ = std::fs::remove_dir_all(&dir);
     result
 }

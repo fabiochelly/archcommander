@@ -1,0 +1,8 @@
+[package]
+name = "i18n"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+i18n-macros = { path = "../i18n-macros" }

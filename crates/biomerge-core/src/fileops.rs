@@ -13,6 +13,7 @@
 //! what only the destination holds; an update copies each way, the newer file over the older,
 //! and never deletes. Their plans mix directions, each item saying which side it reads.
 
+use i18n::tr;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -27,35 +28,35 @@ const COPY_BUFFER_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, thiserror::Error)]
 pub enum FileOpError {
-    #[error("{0} n'est pas un dossier")]
+    #[error("{}", tr!("{} is not a folder", .0.display()))]
     NotADirectory(PathBuf),
-    #[error("les deux côtés désignent le même dossier")]
+    #[error("{}", tr!("both sides point to the same folder"))]
     SameRoots,
-    #[error("sélection invalide : la comparaison a changé, relancez-la")]
+    #[error("{}", tr!("invalid selection: the comparison changed, run it again"))]
     InvalidSelection,
-    #[error("{0}: chemin hors du dossier comparé, opération refusée")]
+    #[error("{}", tr!("{}: path outside the compared folder, operation refused", .0.display()))]
     EscapesRoot(PathBuf),
-    #[error("{0}: ce dossier parent est un lien symbolique ou n'est pas un dossier, opération refusée")]
+    #[error("{}", tr!("{}: this parent folder is a symbolic link or not a folder, operation refused", .0.display()))]
     UnsafeParent(PathBuf),
-    #[error("{0}: le dossier parent n'existe pas")]
+    #[error("{}", tr!("{}: the parent folder does not exist", .0.display()))]
     MissingParent(PathBuf),
-    #[error("{0}: la source et la destination sont le même fichier")]
+    #[error("{}", tr!("{}: source and destination are the same file", .0.display()))]
     SameFile(PathBuf),
-    #[error("{0}: un dossier et un fichier portent le même nom, copie refusée")]
+    #[error("{}", tr!("{}: a folder and a file have the same name, copy refused", .0.display()))]
     TypeConflict(PathBuf),
-    #[error("{0}: type de fichier non pris en charge")]
+    #[error("{}", tr!("{}: file type not supported", .0.display()))]
     Unsupported(PathBuf),
-    #[error("{0}: a disparu depuis la comparaison")]
+    #[error("{}", tr!("{}: disappeared since the comparison", .0.display()))]
     Vanished(PathBuf),
-    #[error("{0}: modifié depuis la confirmation, laissé intact")]
+    #[error("{}", tr!("{}: modified since the confirmation, left untouched", .0.display()))]
     ChangedSincePlan(PathBuf),
-    #[error("{0}: même date des deux côtés, contenus différents : rien n'est copié")]
+    #[error("{}", tr!("{}: same date on both sides, different contents: nothing is copied", .0.display()))]
     SameDateConflict(PathBuf),
-    #[error("{0}: date inconnue, impossible de dire quel côté est le plus récent : rien n'est copié")]
+    #[error("{}", tr!("{}: unknown date, cannot tell which side is newer: nothing is copied", .0.display()))]
     UnknownDateConflict(PathBuf),
-    #[error("{path}: mise à la corbeille impossible ({reason})")]
+    #[error("{}", tr!("{path}: cannot move to the trash ({reason})", path = .path.display(), reason = .reason))]
     TrashFailed { path: PathBuf, reason: String },
-    #[error("opération annulée")]
+    #[error("{}", tr!("operation cancelled"))]
     Cancelled,
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },

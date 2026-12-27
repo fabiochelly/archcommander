@@ -2,6 +2,7 @@
 //! dessin, le clavier et la souris sont ici. Un fil par terminal, endormi tant
 //! que rien n'arrive : au repos, ni image ni calcul.
 
+use i18n::{tr, trn};
 use crate::theme::{mix, Theme};
 use alacritty_terminal::event::{Event as TermEvent, EventListener, WindowSize};
 use alacritty_terminal::grid::{Dimensions, Scroll};
@@ -319,13 +320,13 @@ impl Shell {
     pub fn status(&self) -> Option<String> {
         let s = match self.agent() {
             Agent::None => return None,
-            Agent::Blocked => "Claude attend ta réponse",
-            _ if self.unseen() => "Claude a terminé",
-            Agent::Working => "Claude travaille",
-            Agent::Idle => "Claude est au repos",
+            Agent::Blocked => tr!("Claude is waiting for your answer"),
+            _ if self.unseen() => tr!("Claude is done"),
+            Agent::Working => tr!("Claude is working"),
+            Agent::Idle => tr!("Claude is idle"),
         };
         let n = self.sh.note.lock().unwrap();
-        Some(if n.is_empty() { s.into() } else { format!("{s} : {n}") })
+        Some(if n.is_empty() { s.into() } else { tr!("{s}: {n}") })
     }
 
     /// Dossier où se trouve le shell.
@@ -865,8 +866,8 @@ impl Shell {
         drop(term);
         if let Some(t) = picked.filter(|t| !t.trim().is_empty()) {
             let (n, l) = (t.trim_end().chars().count(), t.trim_end().lines().count());
-            let what = if l > 1 { format!("{l} lignes copiées") } else if n > 1 { format!("{n} caractères copiés") } else { "1 caractère copié".into() };
-            self.told = Some(format!("{what} dans le presse-papiers"));
+            let what = if l > 1 { trn!(l, "{l} line copied to the clipboard", "{l} lines copied to the clipboard") } else { trn!(n, "{n} character copied to the clipboard", "{n} characters copied to the clipboard") };
+            self.told = Some(what);
             ui.ctx().copy_text(t);
         }
         if !out.is_empty() {

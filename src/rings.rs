@@ -2,6 +2,7 @@
 //! niveaux en profondeur. Les tailles des dossiers viennent de l'index ; seuls les
 //! noms, et les tailles des fichiers, sont lus, à côté de l'affichage.
 
+use i18n::{tr, trn};
 use crate::flair::{self, bold, semi};
 use crate::index::{child_key, path_key, Dir, Index, Key};
 use crate::panel::{elide, name_of};
@@ -52,8 +53,7 @@ struct Part {
 impl Part {
     fn name(&self) -> String {
         match self.what {
-            What::Rest(1) => "1 autre".into(),
-            What::Rest(n) => format!("{} autres", thousands(n as u64)),
+            What::Rest(n) => trn!(n, "{} other", "{} others", thousands(n as u64)),
             _ => name_of(&self.path),
         }
     }
@@ -267,18 +267,18 @@ impl Rings {
         let g = elide(&p, &shown.map_or_else(|| name_of(root), |d| name_of(&d.root)), bold(size + 5.0), th.bright, r.width() - 190.0);
         p.galley(top - vec2(g.size().x / 2.0, 0.0), g, th.bright);
         let sub = match sum {
-            Some(d) => format!("{} fichiers, {} dossiers", thousands(d.files as u64), thousands(d.dirs as u64)),
+            Some(d) => tr!("{} files, {} folders", thousands(d.files as u64), thousands(d.dirs as u64)),
             None => String::new(),
         };
         p.text(top + vec2(0.0, size + 14.0), Align2::CENTER_TOP, sub, FontId::proportional(size), th.dim);
         let r = r.with_min_y(r.top() + size * 2.0 + 30.0);
         let note = match shown {
-            None => Some("Lecture…".into()),
-            Some(d) if d.remote => Some("Les tailles ne sont pas calculées sur un partage".into()),
-            Some(d) if d.failed => Some("Dossier illisible".into()),
-            Some(d) if d.total == 0 && d.less => Some(ix.live(path_key(real)).filter(|n| *n > 0).map_or("Calcul des tailles…".into(), |n| format!("Calcul des tailles… {}", human(n)))),
-            Some(d) if d.parts.is_empty() => Some("Dossier vide".into()),
-            Some(d) if d.total == 0 => Some("Rien qui prenne de la place".into()),
+            None => Some(tr!("Reading…").into()),
+            Some(d) if d.remote => Some(tr!("Sizes are not computed on a network share").into()),
+            Some(d) if d.failed => Some(tr!("Unreadable folder").into()),
+            Some(d) if d.total == 0 && d.less => Some(ix.live(path_key(real)).filter(|n| *n > 0).map_or(tr!("Computing sizes…").into(), |n| tr!("Computing sizes… {}", human(n)))),
+            Some(d) if d.parts.is_empty() => Some(tr!("Empty folder").into()),
+            Some(d) if d.total == 0 => Some(tr!("Nothing that takes up space").into()),
             _ => None,
         };
         if let Some(s) = note {
@@ -334,23 +334,23 @@ impl Rings {
         if up.is_some() {
             p.circle_filled(c, geo.hole - 3.0, mix(th.bg, th.text, 0.12));
         }
-        let big = if up.is_some() { "Remonter".into() } else { format!("{}{}", if d.less { "≥ " } else { "" }, human(d.total)) };
+        let big = if up.is_some() { tr!("Go up").into() } else { format!("{}{}", if d.less { "≥ " } else { "" }, human(d.total)) };
         let f = bold((geo.hole * 0.32).clamp(9.0, size + 5.0));
         p.text(c, Align2::CENTER_CENTER, big, f, if up.is_some() { th.bright } else { th.accent });
 
         self::rows(&p, th, size, &first[..fit], over, row, paint);
         if fit < first.len() && room > 0 {
-            p.text(row(fit).left_center() + vec2(26.0, 0.0), Align2::LEFT_CENTER, format!("et {} de plus", first.len() - fit), FontId::proportional(size), th.dim);
+            p.text(row(fit).left_center() + vec2(26.0, 0.0), Align2::LEFT_CENTER, tr!("and {} more", first.len() - fit), FontId::proportional(size), th.dim);
         }
         if let (Some(q), Some(s)) = (at.filter(|q| q.distance(c) <= geo.hole + geo.ring * DEPTH as f32), over) {
             let mut name = s.path.strip_prefix(&d.real).unwrap_or(&s.path).to_string_lossy().into_owned();
             if let What::Rest(_) = s.what {
-                name = if name.is_empty() { s.name() } else { format!("{name} : {}", s.name()) };
+                name = if name.is_empty() { s.name() } else { tr!("{name}: {}", s.name()) };
             }
             tip(&p, rect, q, th, size, &name, &format!("{}  ·  {}", human(s.size), percent(s.span)));
         }
         let b = Rect::from_min_size(pos2(rect.right() - 96.0, rect.top() + 14.0), vec2(80.0, 26.0));
-        if crate::ram_ui::pill(ui, b, Id::unique("anneaux-carte"), th, "Carte", th.accent) {
+        if crate::ram_ui::pill(ui, b, Id::unique("anneaux-carte"), th, tr!("Map"), th.accent) {
             return Some(Go::Map(d.real.clone()));
         }
         if up.is_some() || over.is_some() {
@@ -375,7 +375,7 @@ fn lit(o: &Part, s: &Part) -> bool {
 }
 
 fn percent(f: f64) -> String {
-    if f < 0.01 { "< 1 %".into() } else { format!("{:.0} %", f * 100.0) }
+    if f < 0.01 { tr!("< 1%").into() } else { tr!("{:.0}%", f * 100.0) }
 }
 
 fn rows(p: &Painter, th: &Theme, size: f32, parts: &[&Part], over: Option<&Part>, row: impl Fn(usize) -> Rect, paint: impl Fn(&Part) -> Color32) {

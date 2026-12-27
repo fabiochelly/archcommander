@@ -7,6 +7,9 @@
 //! `N id pid` + pty : nouveau. `O id` : reprendre. `L` : terminaux sans
 //! fenêtre. Puis `K colonnes lignes état à-lire taille` + écran : garder.
 //! `E` : terminé.
+//!
+//! Ailleurs que dans `/run/user/<uid>` (un essai), rien n'est gardé une fois
+//! l'application fermée, sauf si `ARCHCMD_GARDER` est défini.
 
 use rustix::event::{poll, PollFd, PollFlags};
 use rustix::net::{recvmsg, sendmsg, RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer, SendAncillaryMessage, SendFlags};
@@ -15,13 +18,15 @@ use std::io::{BufRead, BufReader, IoSlice, IoSliceMut, Read, Write};
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 /// Au-delà, le plus ancien est oublié.
 const MAX: usize = 8 << 20;
 /// Son nom dans la liste des processus (15 caractères au plus).
 const NAME: &std::ffi::CStr = c"archcmd-guard";
+/// Sans fenêtre, il vérifie à ce rythme qu'on peut encore le joindre.
+const CHECK: Duration = Duration::from_secs(60);
 
 fn socket() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("archcommander-terminaux.sock"))
@@ -186,16 +191,27 @@ pub fn main() {
     // Lancé par /proc/self/exe, il s'appellerait « exe ».
     let _ = rustix::thread::set_name(NAME);
     let Some(path) = socket() else { return };
+    let keep = lasting(&path, rustix::process::getuid().as_raw()) || std::env::var_os("ARCHCMD_GARDER").is_some_and(|v| !v.is_empty());
+    guard(&path, keep, CHECK);
+}
+
+/// La vraie session, par opposition à un essai dans un dossier à part.
+fn lasting(socket: &Path, uid: u32) -> bool {
+    socket.parent() == Some(Path::new(&format!("/run/user/{uid}")))
+}
+
+/// `lasting` : garder les terminaux quand l'application se ferme.
+fn guard(path: &Path, lasting: bool, check: Duration) {
     // Un seul gardien : celui qui tient le verrou.
     let Ok(lock) = File::create(path.with_extension("verrou")) else { return };
     if rustix::fs::flock(&lock, rustix::fs::FlockOperation::NonBlockingLockExclusive).is_err() {
         return;
     }
-    let _ = std::fs::remove_file(&path);
-    let Ok(door) = UnixListener::bind(&path) else { return };
+    let _ = std::fs::remove_file(path);
+    let Ok(door) = UnixListener::bind(path) else { return };
     let _ = door.set_nonblocking(true);
     let mut v: Vec<Kept> = vec![];
-    let mut idle = Instant::now();
+    let (mut idle, mut checked) = (Instant::now(), Instant::now());
     let mut buf = vec![0u8; 16 << 10];
     loop {
         let mut fds = vec![PollFd::new(&door, PollFlags::IN)];
@@ -210,22 +226,31 @@ pub fn main() {
             }
         }
         // Plus rien à garder : il s'en va.
-        let wait = v.is_empty().then_some(rustix::event::Timespec { tv_sec: 3, tv_nsec: 0 });
+        let alone = v.iter().all(|k| k.link.is_none());
+        let wait = if v.is_empty() { Some(Duration::from_secs(3)) } else { alone.then_some(check) };
+        let wait = wait.and_then(|d| rustix::event::Timespec::try_from(d).ok());
         let r = poll(&mut fds, wait.as_ref());
         let hit: Vec<bool> = fds.iter().map(|f| !f.revents().is_empty()).collect();
         drop(fds);
         if !v.is_empty() {
             idle = Instant::now();
         } else if r.is_ok() && !hit[0] && idle.elapsed() > Duration::from_secs(2) {
-            let _ = std::fs::remove_file(&path);
+            let _ = std::fs::remove_file(path);
             return;
+        }
+        // Dossier supprimé : plus aucune fenêtre ne pourra reprendre ses terminaux.
+        if alone && !v.is_empty() && checked.elapsed() >= check {
+            checked = Instant::now();
+            if path.parent().is_some_and(|d| matches!(d.try_exists(), Ok(false))) {
+                return;
+            }
         }
         for i in (0..v.len()).rev() {
             let (io, dead) = (hit[1 + 2 * i], hit[2 + 2 * i]);
             let k = &mut v[i];
             let mut over = dead;
             if io && k.link.is_some() {
-                over |= !unlink(k);
+                over |= !unlink(k) || !lasting;
             } else if io {
                 match k.pty.read(&mut buf) {
                     Ok(0) => over = true,
@@ -306,6 +331,72 @@ fn greet(s: UnixStream, v: &mut Vec<Kept>) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// Un gardien dans un dossier à part, et un terminal confié : le dossier,
+    /// le gardien, le lien, et l'autre bout du « pty ».
+    fn setup(name: &str, lasting: bool) -> (PathBuf, std::thread::JoinHandle<()>, UnixStream, UnixStream) {
+        let dir = std::env::temp_dir().join(format!("ac-gardien-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("s.sock");
+        let p = path.clone();
+        let t = std::thread::spawn(move || guard(&p, lasting, Duration::from_millis(100)));
+        let link = (0..100).find_map(|_| {
+            std::thread::sleep(Duration::from_millis(10));
+            UnixStream::connect(&path).ok()
+        });
+        let link = link.unwrap();
+        let (pty, far) = UnixStream::pair().unwrap();
+        send(&link, &format!("N a {}\n", std::process::id()), Some(pty.as_fd())).unwrap();
+        assert_eq!(recv(&link).unwrap().0, "ok");
+        (dir, t, link, far)
+    }
+
+    /// Le gardien a-t-il lâché le terminal avant ce délai ?
+    fn released(mut far: &UnixStream, ms: u64) -> bool {
+        far.set_read_timeout(Some(Duration::from_millis(ms))).unwrap();
+        matches!(far.read(&mut [0; 8]), Ok(0))
+    }
+
+    #[test]
+    fn essai_rien_ne_reste() {
+        let (dir, t, link, far) = setup("essai", false);
+        assert!(!released(&far, 300), "fenêtre ouverte : le terminal reste");
+        leave(&link, (80, 24), 0, false, b"ecran");
+        drop(link);
+        assert!(released(&far, 3000));
+        t.join().unwrap();
+        assert!(!dir.join("s.sock").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn dossier_disparu() {
+        // Fenêtre fermée, dossier présent : gardé.
+        let (dir, t, link, far) = setup("ferme", true);
+        leave(&link, (80, 24), 0, false, b"ecran");
+        drop(link);
+        assert!(!released(&far, 500));
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(released(&far, 3000));
+        t.join().unwrap();
+        // Fenêtre ouverte : on ne touche à rien avant qu'elle se ferme.
+        let (dir, t, link, far) = setup("ouvert", true);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(!released(&far, 500));
+        drop(link);
+        assert!(released(&far, 3000));
+        t.join().unwrap();
+    }
+
+    #[test]
+    fn vraie_session() {
+        let l = |p: &str| lasting(Path::new(p), 1000);
+        assert!(l("/run/user/1000/a.sock") && l("/run/user/1000//a.sock"));
+        assert!(!l("/tmp/essai/a.sock") && !l("/run/user/1000/essai/a.sock") && !l("/run/user/1001/a.sock"));
+    }
+
     #[test]
     fn historique_trop_long() {
         let r = |s: &str, n| String::from_utf8(super::recent(s.as_bytes(), n).to_vec()).unwrap();

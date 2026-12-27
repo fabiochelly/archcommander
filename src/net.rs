@@ -6,6 +6,7 @@
 //! recherche se fait à l'ouverture. Les mots de passe passent par des tubes,
 //! jamais par une ligne de commande, et vont au trousseau du bureau.
 
+use i18n::tr;
 use crate::dialogs::wipe;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::fs;
@@ -109,7 +110,7 @@ impl Share {
         if self.ssh {
             return self.host();
         }
-        format!("{} sur {}", self.name, self.server.trim_end_matches(".local"))
+        tr!("{} on {}", self.name, self.server.trim_end_matches(".local"))
     }
 }
 
@@ -232,7 +233,7 @@ pub enum Fail {
 }
 
 fn missing(tool: &str, pkg: &str) -> Fail {
-    Fail::Other(format!("{tool} est introuvable (paquet {pkg})"))
+    Fail::Other(tr!("{tool} not found (package {pkg})"))
 }
 
 /// Attend de quoi lire, au plus `d`.
@@ -261,7 +262,7 @@ pub fn connect(s: &Share, login: Option<Login>, keep: bool, trust: Option<&str>)
     let d = loop {
         match s.mounted() {
             Some(d) => break d,
-            None if Instant::now() > end => return Err(Fail::Other("le partage est ouvert, mais son dossier n'apparaît pas (paquet gvfs)".into())),
+            None if Instant::now() > end => return Err(Fail::Other(tr!("the share is open, but its folder does not show up (package gvfs)").into())),
             None => std::thread::sleep(Duration::from_millis(30)),
         }
     };
@@ -300,7 +301,7 @@ fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fa
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             end(c);
-            return Err(Fail::Other("le serveur ne répond pas".into()));
+            return Err(Fail::Other(tr!("the server is not responding").into()));
         }
         if !ready(&o, left) {
             continue;
@@ -319,7 +320,7 @@ fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fa
             // Première rencontre : seule l'empreinte montrée est acceptée.
             let Some(print) = fingerprint(s) else {
                 end(c);
-                return Err(Fail::Other("son empreinte ne peut pas être lue ; s'y connecter une fois par « ssh » dans un terminal".into()));
+                return Err(Fail::Other(tr!("its fingerprint cannot be read; connect to it once with “ssh” in a terminal").into()));
             };
             if trust.is_none_or(|p| p != print) {
                 end(c);
@@ -351,7 +352,7 @@ fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fa
             login.map_or("", |l| &l.pass)
         } else {
             end(c);
-            return Err(Fail::Other("le serveur pose une question imprévue".into()));
+            return Err(Fail::Other(tr!("the server asks an unexpected question").into()));
         };
         buf.clear();
         let _ = i.write_all(answer.as_bytes()).and_then(|_| i.write_all(b"\n"));
@@ -360,7 +361,7 @@ fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fa
     crate::ops::wait_exit(&c, 5000);
     if !matches!(c.try_wait(), Ok(Some(_))) {
         end(c);
-        return Err(Fail::Other("le serveur ne répond pas".into()));
+        return Err(Fail::Other(tr!("the server is not responding").into()));
     }
     let r = c.wait_with_output().map_err(|e| Fail::Other(e.to_string()))?;
     let e = String::from_utf8_lossy(&r.stderr);
@@ -374,8 +375,8 @@ fn mount(s: &Share, login: Option<&Login>, trust: Option<&str>) -> Result<(), Fa
     }
     Err(match reason(&e, login.is_some()) {
         Fail::Auth(_) if asked > 0 => Fail::Secret { refused: true, key: false },
-        Fail::Auth(_) if s.ssh => Fail::Other("accès refusé : ce serveur n'accepte aucune des clés présentées".into()),
-        Fail::Other(_) if s.ssh && e.contains("refused") => Fail::Other("connexion refusée : aucun service SSH à cette adresse".into()),
+        Fail::Auth(_) if s.ssh => Fail::Other(tr!("access denied: this server accepts none of the keys offered").into()),
+        Fail::Other(_) if s.ssh && e.contains("refused") => Fail::Other(tr!("connection refused: no SSH service at this address").into()),
         f => f,
     })
 }
@@ -424,34 +425,34 @@ fn reason(e: &str, given: bool) -> Fail {
         return Fail::Auth(given);
     }
     Fail::Other(if has(&["No route to host", "HOST_UNREACHABLE", "timed out", "IO_TIMEOUT", "NETWORK_UNREACHABLE", "Network is unreachable"]) {
-        "le serveur ne répond pas".into()
+        tr!("the server is not responding").into()
     } else if has(&["Connection refused", "CONNECTION_REFUSED"]) {
-        "ce serveur ne partage pas de fichiers".into()
+        tr!("this server does not share files").into()
     } else if has(&["No such file", "BAD_NETWORK_NAME", "OBJECT_NAME_NOT_FOUND"]) {
-        "ce partage n'existe pas".into()
+        tr!("this share does not exist").into()
     } else if has(&["Unknown host", "Hostname not known", "NOT_FOUND", "resolve", "Invalid argument"]) {
-        "serveur introuvable".into()
+        tr!("server not found").into()
     } else if has(&["ost key verification failed", "dentity"]) {
-        "son identité a changé depuis la dernière fois. Si c'est normal (serveur réinstallé), retirer son ancienne ligne de ~/.ssh/known_hosts".into()
+        tr!("its identity has changed since last time. If that is expected (server reinstalled), remove its old line from ~/.ssh/known_hosts").into()
     } else if has(&["Connection failed"]) {
-        "la connexion a échoué".into()
+        tr!("the connection failed").into()
     } else if has(&["not supported", "isn't supported"]) {
-        "gvfs ne sait pas ouvrir ce partage (paquet gvfs-smb)".into()
+        tr!("gvfs cannot open this share (package gvfs-smb)").into()
     } else {
-        let l = e.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("échec de la connexion");
+        let l = e.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or(tr!("connection failed"));
         l.rsplit(": ").next().unwrap_or(l).to_string()
     })
 }
 
 pub fn unmount(s: &Share) -> Result<(), String> {
     for n in 0.. {
-        let o = Command::new("gio").args(["mount", "-u"]).arg(s.uri()).env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).output().map_err(|_| "gio est introuvable (paquet glib2)")?;
+        let o = Command::new("gio").args(["mount", "-u"]).arg(s.uri()).env("LC_ALL", "C.UTF-8").stdin(Stdio::null()).output().map_err(|_| tr!("gio not found (package glib2)"))?;
         if o.status.success() || s.mounted().is_none() {
             return Ok(());
         }
         let e = String::from_utf8_lossy(&o.stderr).into_owned();
         if n == 8 || !e.contains("busy") {
-            return Err(if e.contains("busy") { "encore utilisé par un programme".into() } else { e.lines().next().unwrap_or("échec").rsplit(": ").next().unwrap_or("échec").into() });
+            return Err(if e.contains("busy") { tr!("still in use by a program").into() } else { e.lines().next().unwrap_or(tr!("failed")).rsplit(": ").next().unwrap_or(tr!("failed")).into() });
         }
         std::thread::sleep(Duration::from_millis(200));
     }
@@ -510,7 +511,7 @@ pub fn shares(server: &str, port: Option<u16>, login: Option<&Login>) -> Result<
     crate::ops::wait_exit(&c, 15_000);
     if !matches!(c.try_wait(), Ok(Some(_))) {
         end(c);
-        return Err(Fail::Other("le serveur ne répond pas".into()));
+        return Err(Fail::Other(tr!("the server is not responding").into()));
     }
     let o = c.wait_with_output().map_err(|e| Fail::Other(e.to_string()))?;
     let t = String::from_utf8_lossy(&o.stdout);
@@ -550,16 +551,16 @@ pub enum What {
 impl What {
     pub fn name(self) -> &'static str {
         match self {
-            What::Gateway => "Box",
-            What::Server => "Serveur de fichiers",
-            What::Me => "Cet ordinateur",
-            What::Computer => "Ordinateur",
-            What::Printer => "Imprimante",
-            What::Tv => "Télévision",
-            What::Audio => "Enceinte",
-            What::Phone => "Téléphone ou tablette",
-            What::House => "Maison connectée",
-            What::Console => "Console de jeux",
+            What::Gateway => tr!("Router"),
+            What::Server => tr!("File server"),
+            What::Me => tr!("This computer"),
+            What::Computer => tr!("Computer"),
+            What::Printer => tr!("Printer"),
+            What::Tv => tr!("Television"),
+            What::Audio => tr!("Speaker"),
+            What::Phone => tr!("Phone or tablet"),
+            What::House => tr!("Smart home"),
+            What::Console => tr!("Game console"),
             What::Other => "",
         }
     }
@@ -603,11 +604,11 @@ impl Host {
         if !self.name.is_empty() {
             self.name.clone()
         } else if self.what == What::Gateway {
-            "Box Internet".into()
+            tr!("Internet router").into()
         } else if !self.maker.is_empty() {
-            format!("Appareil {}", self.maker)
+            tr!("{} device", self.maker)
         } else {
-            "Appareil sans nom".into()
+            tr!("Unnamed device").into()
         }
     }
 }
@@ -676,7 +677,7 @@ impl Scan {
                     h.name = server.clone();
                 }
                 (h.server, h.port, h.probed) = (server, port, true);
-                h.files = if bad { Files::Error("serveur introuvable".into()) } else { Files::Reading };
+                h.files = if bad { Files::Error(tr!("server not found").into()) } else { Files::Reading };
             });
             ctx.request_repaint();
             if !bad {

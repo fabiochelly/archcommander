@@ -4,6 +4,7 @@
 //! inconnues restent en place. `ssh` relit le résultat avant qu'il ne remplace
 //! le fichier.
 
+use i18n::tr;
 use crate::app::{App, Msg};
 use crate::dialogs::{modal, wipe, Dialog};
 use crate::flair;
@@ -39,19 +40,19 @@ impl Fields {
     fn check(&self) -> Result<(), String> {
         let plain = |s: &str| !s.starts_with('-') && !s.chars().any(|c| c.is_whitespace() || c.is_control() || "\"'#\\".contains(c));
         if !ssh::safe(&self.alias) {
-            return Err("Nom : des lettres sans accent, des chiffres, et « . », « - » ou « _ »".into());
+            return Err(tr!("Name: letters without accents, digits, and “.”, “-” or “_”").into());
         }
         if self.host.is_empty() || !plain(&self.host) {
-            return Err("Adresse : un nom de machine ou une adresse IP, sans espace".into());
+            return Err(tr!("Address: a host name or an IP address, without spaces").into());
         }
         if !plain(&self.user) {
-            return Err("Utilisateur : sans espace ni guillemet".into());
+            return Err(tr!("User: no spaces or quotes").into());
         }
         if !self.port.is_empty() && !self.port.parse::<u16>().is_ok_and(|p| p > 0) {
-            return Err("Port : un nombre de 1 à 65535".into());
+            return Err(tr!("Port: a number from 1 to 65535").into());
         }
         if self.key.chars().any(|c| c == '"' || c.is_control()) {
-            return Err("Clé : un chemin sans guillemet".into());
+            return Err(tr!("Key: a path without quotes").into());
         }
         Ok(())
     }
@@ -84,7 +85,7 @@ fn load(text: &str, alias: &str) -> Option<Fields> {
 fn written(text: &str, old: Option<&str>, f: &Fields) -> Result<String, String> {
     let mut lines: Vec<String> = text.lines().map(Into::into).collect();
     if old != Some(&f.alias) && block(&lines, &f.alias).is_some() {
-        return Err(format!("« {} » existe déjà", f.alias));
+        return Err(tr!("“{}” already exists", f.alias));
     }
     let line = |k: &str, v: &str| if v.contains([' ', '#']) { format!("{k} \"{v}\"") } else { format!("{k} {v}") };
     let Some(old) = old else {
@@ -113,7 +114,7 @@ fn written(text: &str, old: Option<&str>, f: &Fields) -> Result<String, String> 
         }
         return Ok(lines.join("\n") + "\n");
     };
-    let (at, mut end) = block(&lines, old).ok_or_else(|| format!("« {old} » n'est plus dans ce fichier"))?;
+    let (at, mut end) = block(&lines, old).ok_or_else(|| tr!("“{old}” is no longer in this file"))?;
     if old != f.alias {
         // Les autres noms de la même ligne restent.
         let names: Vec<String> = words(&lines[at])[1..].iter().map(|h| if h == old { f.alias.clone() } else { h.clone() }).collect();
@@ -189,7 +190,7 @@ fn unlocked(text: &str) -> bool {
 fn unlock(text: &str) -> String {
     // Des options avant tout « Host » valent pour tous : ne pas les happer.
     let loose = text.lines().map(key_of).find(|k| !k.is_empty()).is_some_and(|k| k != "host" && k != "match");
-    format!("# Ouvrir les dossiers (sftp) malgré un RemoteCommand\nMatch sessiontype subsystem\n    RemoteCommand none\n\n{}{text}", if loose { "Match all\n" } else { "" })
+    format!("# Open folders (sftp) despite a RemoteCommand\nMatch sessiontype subsystem\n    RemoteCommand none\n\n{}{text}", if loose { "Match all\n" } else { "" })
 }
 
 /// Lève l'obstacle dans `~/.ssh/config`, s'il ne l'est pas déjà.
@@ -205,10 +206,10 @@ pub fn unlock_config(alias: &str) -> Result<(), String> {
 /// Remplace le fichier si `ssh` accepte le nouveau.
 fn save(f: &Path, text: &str, alias: &str) -> Result<(), String> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-    let err = |e: std::io::Error| format!("{} : {e}", crate::util::tilde(f));
+    let err = |e: std::io::Error| tr!("{}: {e}", crate::util::tilde(f));
     // Un lien (dotfiles) reste un lien.
     let f = &std::fs::canonicalize(f).unwrap_or_else(|_| f.into());
-    let dir = f.parent().ok_or("chemin invalide")?;
+    let dir = f.parent().ok_or(tr!("invalid path"))?;
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir).map_err(err)?;
     let mode = std::fs::metadata(f).map_or(0o600, |m| m.permissions().mode() & 0o777);
     let tmp = dir.join(format!(".archcommander-{}", std::process::id()));
@@ -216,10 +217,10 @@ fn save(f: &Path, text: &str, alias: &str) -> Result<(), String> {
     let r = (|| {
         let mut o = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&tmp).map_err(err)?;
         o.write_all(text.as_bytes()).and_then(|_| o.sync_all()).map_err(err)?;
-        let o = std::process::Command::new("ssh").arg("-F").arg(&tmp).args(["-G", "--", alias]).env("LC_ALL", "C.UTF-8").stdin(std::process::Stdio::null()).output().map_err(|_| "ssh est introuvable (paquet openssh)")?;
+        let o = std::process::Command::new("ssh").arg("-F").arg(&tmp).args(["-G", "--", alias]).env("LC_ALL", "C.UTF-8").stdin(std::process::Stdio::null()).output().map_err(|_| tr!("ssh not found (package openssh)"))?;
         if !o.status.success() {
             let e = String::from_utf8_lossy(&o.stderr).into_owned();
-            return Err(format!("ssh refuse ce fichier, rien n'est changé : {}", e.lines().next().unwrap_or("").rsplit(": ").next().unwrap_or("")));
+            return Err(tr!("ssh rejects this file, nothing is changed: {}", e.lines().next().unwrap_or("").rsplit(": ").next().unwrap_or("")));
         }
         std::fs::set_permissions(&tmp, PermissionsExt::from_mode(mode)).map_err(err)?;
         std::fs::rename(&tmp, f).map_err(err)
@@ -233,7 +234,7 @@ fn save(f: &Path, text: &str, alias: &str) -> Result<(), String> {
 fn read(f: &Path) -> Result<String, String> {
     match std::fs::read_to_string(f) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        r => r.map_err(|e| format!("{} : {e}", crate::util::tilde(f))),
+        r => r.map_err(|e| tr!("{}: {e}", crate::util::tilde(f))),
     }
 }
 
@@ -287,7 +288,7 @@ impl Form {
 
     fn edit(s: &Server) -> Result<Form, String> {
         let text = read(&s.file)?;
-        let v = load(&text, &s.alias).ok_or_else(|| format!("« {} » n'est plus dans {}", s.alias, crate::util::tilde(&s.file)))?;
+        let v = load(&text, &s.alias).ok_or_else(|| tr!("“{}” is no longer in {}", s.alias, crate::util::tilde(&s.file)))?;
         let also = text.lines().map(words).find(|w| w.len() > 1 && w[0].eq_ignore_ascii_case("host") && w[1..].contains(&s.alias)).map_or(vec![], |w| w[1..].iter().filter(|h| **h != s.alias).cloned().collect());
         let unlock = (s.command && !unlocked(&read(&ssh::dir().join("config"))?)).then_some(true);
         Ok(Form { old: Some(s.alias.clone()), file: s.file.clone(), also, unlock, ..Form::new(v) })
@@ -302,11 +303,11 @@ impl Form {
         };
         // « %h » et autres : à `ssh` de voir.
         if !v.key.is_empty() && !v.key.contains(['%', '$']) && (!key.is_absolute() || !key.is_file()) {
-            return Err("Clé : ce fichier n'existe pas (chemin complet, ou depuis « ~/ »)".into());
+            return Err(tr!("Key: this file does not exist (full path, or from “~/”)").into());
         }
         let main = ssh::dir().join("config");
         if self.old.as_ref() != Some(&v.alias) && ssh::configured(&ssh::dir()).iter().any(|s| s.alias == v.alias) {
-            return Err(format!("« {} » existe déjà", v.alias));
+            return Err(tr!("“{}” already exists", v.alias));
         }
         // Relu maintenant : il a pu changer depuis l'ouverture.
         let mut text = written(&read(&self.file)?, self.old.as_deref(), &v)?;
@@ -339,14 +340,14 @@ impl App {
 
     /// Demande confirmation, lignes à l'appui.
     pub fn ssh_delete(&mut self) {
-        let Some(share) = self.ssh_here() else { return self.warn("Se placer d'abord sur un serveur SSH") };
+        let Some(share) = self.ssh_here() else { return self.warn(tr!("Move to an SSH server first")) };
         let all = ssh::configured(&ssh::dir());
         let Some(s) = all.iter().find(|x| x.share().same(&share)) else {
-            return self.warn("Cette connexion n'est pas dans ~/.ssh/config : elle vient d'un favori, ou d'une adresse tapée");
+            return self.warn(tr!("This connection is not in ~/.ssh/config: it comes from a favorite, or from a typed address"));
         };
         match read(&s.file).map(|t| removed(&t, &s.alias)) {
             Ok(Some((_, lines))) => self.dialog = Some(Dialog::SshDelete(Box::new(Gone { alias: s.alias.clone(), file: s.file.clone(), share, lines, note: String::new() }))),
-            Ok(None) => self.warn(format!("« {} » n'est plus dans {}", s.alias, crate::util::tilde(&s.file))),
+            Ok(None) => self.warn(tr!("“{}” is no longer in {}", s.alias, crate::util::tilde(&s.file))),
             Err(e) => self.warn(e),
         }
     }
@@ -359,7 +360,7 @@ impl App {
         }
         // Relu maintenant : il a pu changer depuis l'ouverture.
         let res = read(&g.file).and_then(|t| match removed(&t, &g.alias) {
-            Some((_, l)) if l != g.lines => Err("Le fichier vient de changer : fermer, puis recommencer".into()),
+            Some((_, l)) if l != g.lines => Err(tr!("The file has just changed: close, then start again").into()),
             Some((t, _)) => save(&g.file, &t, &g.alias),
             None => Ok(()),
         });
@@ -373,7 +374,7 @@ impl App {
         if g.share.mounted().is_some() {
             self.leave_share(g.share.clone());
         }
-        self.say(format!("{} : connexion supprimée", g.alias));
+        self.say(tr!("{}: connection deleted", g.alias));
         self.reload_places();
         false
     }
@@ -392,7 +393,7 @@ impl App {
             if net::store(&new, &l) {
                 old.iter().for_each(|o| net::forget(o));
             } else {
-                let _ = tx.send(Msg::Toast("Le mot de passe n'a pas pu être gardé (trousseau fermé, ou paquet libsecret absent)".into(), true));
+                let _ = tx.send(Msg::Toast(tr!("The password could not be kept (keyring locked, or package libsecret missing)").into(), true));
                 ctx.request_repaint();
             }
         });
@@ -400,7 +401,7 @@ impl App {
 
     /// Modifie le serveur sous le curseur, ou celui du dossier affiché.
     pub fn ssh_edit(&mut self) {
-        let Some(s) = self.ssh_here() else { return self.warn("Se placer d'abord sur un serveur SSH") };
+        let Some(s) = self.ssh_here() else { return self.warn(tr!("Move to an SSH server first")) };
         let f = match ssh::configured(&ssh::dir()).iter().find(|x| x.share().same(&s)) {
             Some(x) => Form::edit(x),
             // Ouvert par son adresse : de quoi lui donner un nom.
@@ -421,7 +422,7 @@ impl App {
                 match f.apply() {
                     Ok(n) => {
                         self.ssh_secret(was, &n, std::mem::take(&mut f.pass.0));
-                        self.say(format!("{n} : connexion enregistrée"));
+                        self.say(tr!("{n}: connection saved"));
                         self.reload_places();
                         false
                     }
@@ -448,46 +449,46 @@ impl App {
 }
 
 fn confirm(ui: &mut Ui, th: &Theme, g: &Gone) -> (bool, bool) {
-    flair::hero(ui, th, Icon::EmptyTrash, th.red, &format!("Supprimer {} ?", g.alias), &format!("Ces lignes quittent {}", crate::util::tilde(&g.file)));
+    flair::hero(ui, th, Icon::EmptyTrash, th.red, &tr!("Delete {}?", g.alias), &tr!("These lines leave {}", crate::util::tilde(&g.file)));
     egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
         ui.add(egui::Label::new(RichText::new(g.lines.join("\n")).monospace().color(th.text)).wrap());
     });
     ui.add_space(8.0);
-    ui.label(RichText::new("Son mot de passe gardé au trousseau est oublié aussi. Rien ne change sur le serveur, et les fichiers de clés restent.").color(th.dim).small());
+    ui.label(RichText::new(tr!("Its password kept in the keyring is forgotten too. Nothing changes on the server, and the key files stay.")).color(th.dim).small());
     if !g.note.is_empty() {
         ui.label(RichText::new(&g.note).color(th.red));
     }
     ui.add_space(10.0);
     let mut r = (false, false);
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-        r.0 = flair::primary(ui, th, "Supprimer", th.red, true).clicked() || ui.input(|i| i.key_pressed(Key::Enter));
-        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+        r.0 = flair::primary(ui, th, tr!("Delete"), th.red, true).clicked() || ui.input(|i| i.key_pressed(Key::Enter));
+        r.1 = flair::quiet(ui, th, tr!("Cancel")).clicked();
     });
     r
 }
 
 fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> Did {
-    let title = f.old.as_deref().unwrap_or("Nouvelle connexion SSH");
-    flair::hero(ui, th, Icon::Server, th.accent, title, &format!("Dans {}", crate::util::tilde(&f.file)));
+    let title = f.old.as_deref().unwrap_or(tr!("New SSH connection"));
+    flair::hero(ui, th, Icon::Server, th.accent, title, &tr!("In {}", crate::util::tilde(&f.file)));
     let w = ui.available_width();
     let fresh = std::mem::take(&mut f.fresh).then(|| (0, f.v.alias.chars().count()));
     ui.spacing_mut().item_spacing.y = 8.0;
-    flair::input(ui, th, w, "ssh-nom", Icon::Server, "NOM", &mut f.v.alias, "celui à taper après « ssh »", fresh, th.accent);
+    flair::input(ui, th, w, "ssh-nom", Icon::Server, tr!("NAME"), &mut f.v.alias, tr!("the one to type after “ssh”"), fresh, th.accent);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 8.0;
-        flair::input(ui, th, w - 138.0, "ssh-adresse", Icon::Network, "ADRESSE", &mut f.v.host, "exemple.fr ou 10.0.0.2", None, th.accent);
-        flair::input(ui, th, 130.0, "ssh-port", Icon::Network, "PORT", &mut f.v.port, "22", None, th.accent);
+        flair::input(ui, th, w - 138.0, "ssh-adresse", Icon::Network, tr!("ADDRESS"), &mut f.v.host, tr!("example.com or 10.0.0.2"), None, th.accent);
+        flair::input(ui, th, 130.0, "ssh-port", Icon::Network, tr!("PORT"), &mut f.v.port, "22", None, th.accent);
     });
-    flair::input(ui, th, w, "ssh-utilisateur", Icon::Person, "UTILISATEUR", &mut f.v.user, "le même qu'ici", None, th.accent);
-    flair::input(ui, th, w, "ssh-cle", Icon::Lock, "CLÉ PRIVÉE", &mut f.v.key, "les clés habituelles de ~/.ssh", None, th.accent);
-    let hint = if f.old.is_some() { "vide : inchangé ; sinon, gardé au trousseau du bureau" } else { "vide : demandé s'il en faut un ; sinon, gardé au trousseau" };
-    flair::secret(ui, th, w, PASS, Icon::Lock, "MOT DE PASSE, OU PHRASE DE LA CLÉ", &mut f.pass.0, hint, th.accent);
+    flair::input(ui, th, w, "ssh-utilisateur", Icon::Person, tr!("USER"), &mut f.v.user, tr!("same as here"), None, th.accent);
+    flair::input(ui, th, w, "ssh-cle", Icon::Lock, tr!("PRIVATE KEY"), &mut f.v.key, tr!("the usual keys in ~/.ssh"), None, th.accent);
+    let hint = if f.old.is_some() { tr!("empty: unchanged; otherwise, kept in the desktop keyring") } else { tr!("empty: asked if one is needed; otherwise, kept in the keyring") };
+    flair::secret(ui, th, w, PASS, Icon::Lock, tr!("PASSWORD, OR KEY PASSPHRASE"), &mut f.pass.0, hint, th.accent);
     if let Some(on) = &mut f.unlock {
         ui.add_space(4.0);
-        flair::switch(ui, th, on, "Permettre d'ouvrir ses dossiers", "Son RemoteCommand l'empêche. Le lève pour sftp seulement, sur tous les serveurs", th.accent);
+        flair::switch(ui, th, on, tr!("Allow opening its folders"), tr!("Its RemoteCommand prevents it. Lifts it for sftp only, on all servers"), th.accent);
     }
     if !f.also.is_empty() {
-        ui.label(RichText::new(format!("Change aussi : {}", f.also.join(", "))).color(th.yellow).small());
+        ui.label(RichText::new(tr!("Also changes: {}", f.also.join(", "))).color(th.yellow).small());
     }
     if !f.note.is_empty() {
         ui.label(RichText::new(&f.note).color(th.red));
@@ -496,15 +497,15 @@ fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> Did {
     let ready = !f.v.alias.trim().is_empty() && !f.v.host.trim().is_empty();
     let mut did = Did::Nothing;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-        if flair::primary(ui, th, "Enregistrer", th.accent, ready).clicked() || (ready && ui.input(|i| i.key_pressed(Key::Enter))) {
+        if flair::primary(ui, th, tr!("Save"), th.accent, ready).clicked() || (ready && ui.input(|i| i.key_pressed(Key::Enter))) {
             did = Did::Save;
         }
-        if flair::quiet(ui, th, "Annuler").clicked() {
+        if flair::quiet(ui, th, tr!("Cancel")).clicked() {
             did = Did::Cancel;
         }
         if f.old.is_some() {
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                if flair::quiet(ui, th, "Supprimer…").clicked() {
+                if flair::quiet(ui, th, tr!("Delete…")).clicked() {
                     did = Did::Delete;
                 }
             });

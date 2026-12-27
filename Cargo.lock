@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "archcommander"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "alacritty_terminal",
  "biomerge-app",
@@ -221,6 +221,7 @@ dependencies = [
  "globset",
  "grep-regex",
  "grep-searcher",
+ "i18n",
  "ignore",
  "image",
  "inotify",
@@ -324,6 +325,7 @@ dependencies = [
  "egui",
  "egui_extras",
  "egui_kittest",
+ "i18n",
  "image",
  "rayon",
  "rfd",
@@ -338,6 +340,7 @@ version = "0.1.0"
 dependencies = [
  "encoding_rs",
  "globset",
+ "i18n",
  "ignore",
  "imara-diff",
  "pdf_oxide",
@@ -1695,6 +1698,17 @@ checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
 dependencies = [
  "typenum",
 ]
+
+[[package]]
+name = "i18n"
+version = "0.1.0"
+dependencies = [
+ "i18n-macros",
+]
+
+[[package]]
+name = "i18n-macros"
+version = "0.1.0"
 
 [[package]]
 name = "iana-time-zone"

@@ -1,32 +1,49 @@
 #!/bin/sh
-# Ajoute Arch Commander au lanceur d'applications (utilisateur courant).
-# Le lanceur pointe sur target/release : chaque compilation est prise en compte.
-#   ./install.sh            installe ou met à jour
-#   ./install.sh --retirer  enlève le lanceur et l'icône
+# Adds ArchCommander to the application launcher (current user).
+# From the sources, the launcher points to target/release: every build is picked up.
+# From a downloaded archive, the program is copied to ~/.local/bin.
+#   ./install.sh            installs or updates
+#   ./install.sh --remove   removes the launcher, the icon and the copied program
 set -eu
-racine=$(dirname "$(readlink -f "$0")")
-donnees=${XDG_DATA_HOME:-$HOME/.local/share}
-lanceur=$donnees/applications/archcommander.desktop
-icones=$donnees/icons/hicolor
-svg=$racine/assets/logo/archcommander.svg
-tailles="16 32 48 64 128 256 512"
+root=$(dirname "$(readlink -f "$0")")
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+launcher=$data/applications/archcommander.desktop
+icons=$data/icons/hicolor
+svg=$root/assets/logo/archcommander.svg
+copy=$HOME/.local/bin/archcommander
+sizes="16 32 48 64 128 256 512"
 
-if [ "${1:-}" = --retirer ]; then
-    rm -f -- "$lanceur" "$icones/scalable/apps/archcommander.svg"
-    for t in $tailles; do rm -f -- "$icones/${t}x$t/apps/archcommander.png"; done
-else
-    exe=$racine/target/release/archcommander
-    [ -x "$exe" ] || cargo build --release --manifest-path "$racine/Cargo.toml"
-    install -Dm644 "$svg" "$icones/scalable/apps/archcommander.svg"
+case "${1:-}" in
+--remove | --retirer)
+    # Only a copy made by this script: the launcher points to it.
+    if [ -f "$launcher" ] && grep -qF "Exec=\"$copy\"" "$launcher"; then rm -f -- "$copy"; fi
+    rm -f -- "$launcher" "$icons/scalable/apps/archcommander.svg"
+    for s in $sizes; do rm -f -- "$icons/${s}x$s/apps/archcommander.png"; done
+    ;;
+"")
+    if [ -f "$root/Cargo.toml" ]; then
+        exe=$root/target/release/archcommander
+        [ -x "$exe" ] || cargo build --release --locked --manifest-path "$root/Cargo.toml"
+    else
+        exe=$copy
+        install -Dm755 "$root/archcommander" "$exe"
+    fi
+    install -Dm644 "$svg" "$icons/scalable/apps/archcommander.svg"
     if command -v rsvg-convert >/dev/null; then
-        for t in $tailles; do
-            mkdir -p "$icones/${t}x$t/apps"
-            rsvg-convert -w "$t" -h "$t" "$svg" -o "$icones/${t}x$t/apps/archcommander.png"
+        for s in $sizes; do
+            mkdir -p "$icons/${s}x$s/apps"
+            rsvg-convert -w "$s" -h "$s" "$svg" -o "$icons/${s}x$s/apps/archcommander.png"
         done
     fi
-    mkdir -p "$donnees/applications"
-    sed "s|^Exec=archcommander|Exec=\"$exe\"|" "$racine/archcommander.desktop" > "$lanceur"
-fi
-# Caches du bureau, quand ces outils existent.
-command -v update-desktop-database >/dev/null && update-desktop-database -q "$donnees/applications" || true
-command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -qtf "$icones" || true
+    mkdir -p "$data/applications"
+    sed "s|^Exec=archcommander|Exec=\"$exe\"|" "$root/archcommander.desktop" > "$launcher"
+    echo "Installed: $exe"
+    ;;
+*)
+    echo "usage: ./install.sh [--remove]" >&2
+    exit 2
+    ;;
+esac
+# Desktop caches, when these tools exist.
+command -v update-desktop-database >/dev/null && update-desktop-database -q "$data/applications" || true
+command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -qtf "$icons" || true

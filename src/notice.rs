@@ -4,6 +4,7 @@
 //! Un fil par tâche, et non l'affichage : sur un autre espace de travail, la
 //! fenêtre n'est plus redessinée et ne saurait rien.
 
+use i18n::tr;
 use crate::ops::Job;
 use std::process::{Command, Stdio};
 use std::sync::atomic::Ordering::Relaxed;
@@ -27,7 +28,7 @@ pub fn watch(j: Arc<Job>) {
             }
             let asks = j.question.lock().unwrap().is_some() || j.short.lock().unwrap().is_some() || j.root.lock().unwrap().is_some();
             if asks && away && !told {
-                send("Une réponse est attendue", &j.title);
+                send(tr!("An answer is needed"), &j.title);
             }
             told = asks && (told || away);
         }
@@ -37,9 +38,9 @@ pub fn watch(j: Arc<Job>) {
 fn ended(j: &Job) -> Option<(&'static str, String)> {
     let e = j.errors.lock().unwrap();
     match &e[..] {
-        [one] => Some(("Échec", format!("{}\n{one}", j.title))),
-        [_, ..] => Some(("Échec", format!("{}\n{} erreurs", j.title, e.len()))),
-        [] => (!j.cancel.load(Relaxed) && j.started.elapsed() >= LONG).then(|| ("Terminé", j.title.clone())),
+        [one] => Some((tr!("Failed"), format!("{}\n{one}", j.title))),
+        [_, ..] => Some((tr!("Failed"), tr!("{}\n{} errors", j.title, e.len()))),
+        [] => (!j.cancel.load(Relaxed) && j.started.elapsed() >= LONG).then(|| (tr!("Done"), j.title.clone())),
     }
 }
 

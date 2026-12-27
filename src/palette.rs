@@ -1,5 +1,6 @@
 //! Palette de commandes (F1, Ctrl+P) et gestion des dossiers favoris.
 
+use i18n::tr;
 use crate::app::{App, Do};
 use crate::cmd::{Cmd, MENUS};
 use crate::config::Bookmark;
@@ -37,7 +38,7 @@ impl Palette {
     pub fn new(app: &App) -> Palette {
         let mut items = vec![];
         for c in Cmd::ALL.iter().copied().filter(|c| *c != Cmd::Palette) {
-            let menu = MENUS.iter().find(|(_, v)| v.contains(&Some(c))).map_or("", |m| m.0);
+            let menu = MENUS.iter().find(|(_, v)| v.contains(&Some(c))).map_or("", |m| i18n::tr(m.0));
             items.push(Item { name: c.label().into(), soft: menu.into(), keys: c.keys().into(), glyph: Some(c.icon().unwrap_or('\u{ea9c}')), run: Do::Cmd(c) });
         }
         // Les dernières choisies d'abord.
@@ -47,12 +48,12 @@ impl Palette {
             items.push(Item { name: b.name.clone(), soft: tilde(&b.path), keys, glyph: None, run: Do::Go(b.path.clone()) });
         }
         for (n, p) in &app.st.slots {
-            items.push(Item { name: format!("Emplacement {n}"), soft: tilde(p), keys: n.clone(), glyph: None, run: Do::Go(p.clone()) });
+            items.push(Item { name: tr!("Slot {n}"), soft: tilde(p), keys: n.clone(), glyph: None, run: Do::Go(p.clone()) });
         }
         for (s, p) in app.panels.iter().enumerate() {
             for (i, t) in p.tabs.iter().enumerate().filter(|(i, _)| s != app.focus || *i != p.active) {
-                let side = if s == 0 { "à gauche" } else { "à droite" };
-                items.push(Item { name: format!("Onglet {}", t.title()), soft: format!("{side} · {}", tilde(&t.dir)), keys: String::new(), glyph: Some('\u{ea9c}'), run: Do::Tab(s, i) });
+                let side = if s == 0 { tr!("on the left") } else { tr!("on the right") };
+                items.push(Item { name: tr!("Tab {}", t.title()), soft: format!("{side} · {}", tilde(&t.dir)), keys: String::new(), glyph: Some('\u{ea9c}'), run: Do::Tab(s, i) });
             }
         }
         let mut p = Palette { text: String::new(), cur: 0, fresh: true, items, list: vec![] };
@@ -106,7 +107,7 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(w);
                 let old = p.text.clone();
-                flair::input(ui, th, w, "palette-texte", Icon::Search, "Commande, favori ou onglet", &mut p.text, "quelques lettres suffisent", fresh.then_some((0, 0)), th.accent);
+                flair::input(ui, th, w, "palette-texte", Icon::Search, tr!("Command, favorite or tab"), &mut p.text, tr!("a few letters are enough"), fresh.then_some((0, 0)), th.accent);
                 let typed = p.text != old;
                 if typed {
                     p.search();
@@ -133,7 +134,7 @@ impl App {
                 egui::ScrollArea::vertical().min_scrolled_height(h).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
                     if n == 0 {
                         ui.add_space(24.0);
-                        ui.vertical_centered(|ui| ui.label(RichText::new("Rien de tel").color(th.dim)));
+                        ui.vertical_centered(|ui| ui.label(RichText::new(tr!("Nothing like that")).color(th.dim)));
                     }
                     for (k, &i) in p.list.iter().enumerate() {
                         let x = &p.items[i];
@@ -248,8 +249,8 @@ impl App {
         let here = self.tab().is_dir().then(|| self.tab().dir.clone()).filter(|d| self.st.bookmarks.iter().all(|b| b.path != *d));
         let close = crate::dialogs::modal(ctx, th, 640.0, "#favoris", |ui| {
             let v = &mut self.st.bookmarks;
-            let sub = "Entrée ou clic sur la lettre pour la changer, Suppr pour retirer";
-            flair::hero(ui, th, Icon::Place, th.accent, "Dossiers favoris", sub);
+            let sub = tr!("Enter or click the letter to change it, Del to remove");
+            flair::hero(ui, th, Icon::Place, th.accent, tr!("Favorite folders"), sub);
             ui.add_space(6.0);
             let n = v.len();
             f.cur = f.cur.min(n.saturating_sub(1));
@@ -264,18 +265,18 @@ impl App {
                     });
                     if let Some(c) = text {
                         if c.is_whitespace() || "+-,".contains(c) {
-                            f.note = "Cette touche sert déjà dans la liste des favoris : en choisir une autre".into();
+                            f.note = tr!("This key is already used in the favorites list: choose another one").into();
                         } else {
                             let me = v[f.cur].name.clone();
                             f.note = match set_key(v, f.cur, &c.to_string()) {
-                                Some(o) => format!("{c} était à « {o} » : les deux ont échangé leur touche"),
-                                None => format!("« {me} » : g puis {c}"),
+                                Some(o) => tr!("{c} belonged to “{o}”: the two swapped keys"),
+                                None => tr!("“{me}”: g then {c}"),
                             };
                             (f.wait, saved) = (false, true);
                         }
                     } else if none {
                         set_key(v, f.cur, "");
-                        f.note = format!("« {} » n'a plus de touche", v[f.cur].name);
+                        f.note = tr!("“{}” no longer has a key", v[f.cur].name);
                         (f.wait, saved) = (false, true);
                     } else if move_ {
                         f.wait = false;
@@ -297,7 +298,7 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             if n == 0 {
                 ui.add_space(20.0);
-                ui.vertical_centered(|ui| ui.label(RichText::new("Aucun favori pour l'instant").color(th.dim)));
+                ui.vertical_centered(|ui| ui.label(RichText::new(tr!("No favorites yet")).color(th.dim)));
                 ui.add_space(20.0);
             }
             egui::ScrollArea::vertical().max_height((H * 11.0).min(room)).auto_shrink([false, true]).show(ui, |ui| {
@@ -333,16 +334,16 @@ impl App {
                     if kr.clicked() {
                         (f.cur, f.wait) = (i, true);
                     }
-                    kr.on_hover_text("Changer la lettre");
+                    kr.on_hover_text(tr!("Change the letter"));
                     icons::paint(p, pos2(r.left() + 22.0, cy), Icon::Folder, th, 1.0);
                     let room = k.left() - r.left() - 58.0;
                     let g = elide(p, &b.name, FontId::proportional(size), if on { th.bright } else { th.text }, room * 0.5);
                     let end = r.left() + 42.0 + g.size().x + 14.0;
                     p.galley(pos2(r.left() + 42.0, cy - g.size().y / 2.0), g, th.text);
-                    let path = if wait { "taper la nouvelle lettre… (Retour arrière : aucune)".into() } else { tilde(&b.path) };
+                    let path = if wait { tr!("type the new letter… (Backspace: none)").into() } else { tilde(&b.path) };
                     let g = elide(p, &path, FontId::proportional(size - 1.5), if wait { mix(th.glow, th.bright, 0.3) } else { th.dim }, k.left() - 14.0 - end);
                     p.galley(pos2(end, cy - g.size().y / 2.0 + 0.5), g, th.dim);
-                    let (hit, over) = small_button(ui, th, x, re.id.with("retirer"), "Retirer des favoris (le dossier n'est pas touché)");
+                    let (hit, over) = small_button(ui, th, x, re.id.with("retirer"), tr!("Remove from favorites (the folder is not touched)"));
                     let (o, d) = (x.center(), 4.0);
                     let st = Stroke::new(1.5, if over { th.bright } else { th.dim });
                     ui.painter().line_segment([o - vec2(d, d), o + vec2(d, d)], st);
@@ -357,15 +358,15 @@ impl App {
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 24.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.set_min_height(24.0);
                 ui.label(RichText::new(&f.note).color(th.dim));
-                if f.gone.is_some() && ui.link("Remettre").clicked() {
+                if f.gone.is_some() && ui.link(tr!("Put back")).clicked() {
                     undo = true;
                 }
             });
             ui.add_space(8.0);
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                done = flair::primary(ui, th, "Terminé", th.accent, true).clicked();
+                done = flair::primary(ui, th, tr!("Done"), th.accent, true).clicked();
                 if here.is_some() {
-                    add = flair::quiet(ui, th, "Ajouter le dossier affiché").clicked();
+                    add = flair::quiet(ui, th, tr!("Add the current folder")).clicked();
                 }
             });
             if saved {
@@ -373,12 +374,12 @@ impl App {
             }
             if let Some(i) = out {
                 let b = v.remove(i);
-                f.note = format!("« {} » retiré.", b.name);
+                f.note = tr!("“{}” removed.", b.name);
                 f.gone = Some((i, b));
                 (f.wait, saved) = (false, true);
             }
             if undo && let Some((i, b)) = f.gone.take() {
-                f.note = format!("« {} » remis", b.name);
+                f.note = tr!("“{}” put back", b.name);
                 f.cur = i.min(v.len());
                 v.insert(f.cur, b);
                 saved = true;
@@ -387,7 +388,7 @@ impl App {
         if add {
             self.bookmark_here();
             (f.cur, f.gone, f.wait) = (self.st.bookmarks.len() - 1, None, true);
-            f.note = "Ajouté. Taper une autre lettre pour changer celle proposée".into();
+            f.note = tr!("Added. Type another letter to change the suggested one").into();
         }
         if saved {
             self.write_state();

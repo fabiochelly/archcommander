@@ -1,5 +1,6 @@
 //! Text documents: lossless decoding, line storage, reversible edits and safe saving.
 
+use i18n::tr;
 use std::fs;
 use std::io::Write;
 use std::ops::Range;
@@ -18,13 +19,13 @@ pub enum DocumentError {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("{0}: fichier binaire")]
+    #[error("{}", tr!("{}: binary file", .0.display()))]
     Binary(PathBuf),
-    #[error("{0}: le fichier a changé sur le disque depuis son ouverture")]
+    #[error("{}", tr!("{}: the file changed on disk since it was opened", .0.display()))]
     ChangedOnDisk(PathBuf),
-    #[error("{path}: le texte contient des caractères impossibles à écrire en {encoding}")]
+    #[error("{}", tr!("{path}: the text contains characters that cannot be written in {encoding}", path = .path.display(), encoding = .encoding))]
     Unmappable { path: PathBuf, encoding: String },
-    #[error("{0}: décodage avec pertes, sauvegarde refusée")]
+    #[error("{}", tr!("{}: decoded with losses, save refused", .0.display()))]
     LossyDecode(PathBuf),
 }
 

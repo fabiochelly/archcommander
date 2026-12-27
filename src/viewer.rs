@@ -5,6 +5,7 @@
 //! qui est affiché. Pas de mmap : un journal tronqué pendant la lecture
 //! ferait tomber le programme (SIGBUS).
 
+use i18n::tr;
 use crate::card::Card;
 use crate::sheet::{self, Sheet};
 use crate::theme::Theme;
@@ -366,7 +367,7 @@ impl Viewer {
         let body = Arc::new(Mutex::new(Body::Loading));
         let special = m.as_ref().is_some_and(|m| !m.is_file());
         if special {
-            *body.lock().unwrap() = Body::Error("Pas d'aperçu pour ce type d'élément".into());
+            *body.lock().unwrap() = Body::Error(tr!("No preview for this kind of item").into());
         } else {
             let (b, p, c) = (body.clone(), path.to_path_buf(), ctx.clone());
             std::thread::spawn(move || {
@@ -586,7 +587,7 @@ impl Viewer {
             // Souvent prêt avant qu'on ait pu lire le mot.
             Body::Loading if self.since.elapsed() < PATIENCE => ctx.request_repaint_after(PATIENCE - self.since.elapsed()),
             Body::Loading => {
-                p.text(area.center(), Align2::CENTER_CENTER, "Chargement…", FontId::proportional(size), th.dim);
+                p.text(area.center(), Align2::CENTER_CENTER, tr!("Loading…"), FontId::proportional(size), th.dim);
             }
             Body::Error(e) => {
                 p.text(area.center(), Align2::CENTER_CENTER, &*e, FontId::proportional(size), th.dim);
@@ -595,7 +596,7 @@ impl Viewer {
                 info = format!("{}   {info}", s.ui(ui, area, th, size));
             }
             Body::Card(c) => {
-                info = format!("{}   {info}   t texte   h hexa", c.ui(ui, area, th, size * text_zoom(&ctx, |z| z)));
+                info = tr!("{}   {info}   t text   h hex", c.ui(ui, area, th, size * text_zoom(&ctx, |z| z)));
             }
             Body::Text(t) => {
                 let t = t.clone();
@@ -681,14 +682,14 @@ impl Viewer {
                     }
                 }
                 info = if hex {
-                    format!("Hexa   {info}")
+                    tr!("Hex   {info}")
                 } else {
                     let more = if t.done.load(Relaxed) { "" } else { "+" };
-                    format!("{}{more} lignes   {}   {info}", thousands(total), if t.latin1 { "Latin-1" } else { "UTF-8" })
+                    tr!("{}{more} lines   {}   {info}", thousands(total), if t.latin1 { "Latin-1" } else { "UTF-8" })
                 };
                 match hit {
-                    -2 => info = format!("Recherche…   {info}"),
-                    -3 => info = format!("« {} » : plus rien   {info}", self.find),
+                    -2 => info = tr!("Searching…   {info}"),
+                    -3 => info = tr!("“{}”: nothing more   {info}", self.find),
                     _ => {}
                 }
             }
@@ -700,7 +701,7 @@ impl Viewer {
         let name = self.path.file_name().unwrap_or_default().to_string_lossy();
         if self.finding {
             let r = Rect::from_min_size(foot.min + vec2(8.0, 1.0), vec2(260.0, 24.0));
-            let e = ui.put(r, egui::TextEdit::singleline(&mut self.find).id(egui::Id::unique("vue-chercher")).hint_text("Chercher…"));
+            let e = ui.put(r, egui::TextEdit::singleline(&mut self.find).id(egui::Id::unique("vue-chercher")).hint_text(tr!("Find…")));
             if std::mem::take(&mut self.focus_find) {
                 e.request_focus();
             }
@@ -793,7 +794,7 @@ impl Reel {
             return ui.ctx().request_repaint_after(PATIENCE - v.since.elapsed());
         }
         let p = ui.painter_at(rect);
-        let g = p.layout_no_wrap(format!("Chargement de {}…", v.path.file_name().unwrap_or_default().to_string_lossy()), FontId::proportional(size - 1.0), th.text);
+        let g = p.layout_no_wrap(tr!("Loading {}…", v.path.file_name().unwrap_or_default().to_string_lossy()), FontId::proportional(size - 1.0), th.text);
         let r = Rect::from_center_size(pos2(rect.center().x, rect.bottom() - FOOT - 22.0), g.size() + vec2(24.0, 10.0));
         p.rect_filled(r, r.height() / 2.0, crate::theme::alpha(th.deep, 0.9));
         p.galley(r.center() - g.size() / 2.0, g, th.text);

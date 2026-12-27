@@ -1,0 +1,7413 @@
+# Texts of ArchCommander.
+# This file is generated: see lang/README.md.
+msgid ""
+msgstr ""
+"Project-Id-Version: archcommander\n"
+"Report-Msgid-Bugs-To: https://github.com/fabiochelly/archcommander/issues\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#. Write the name of your language, in your language.
+msgctxt "name of this language"
+msgid "English"
+msgstr ""
+
+#. One and a half… written your way: only the separator counts.
+msgid "1.2"
+msgstr ""
+
+#. A thousand and more, written your way: only the separator counts.
+msgid "1,234"
+msgstr ""
+
+#: src/admin.rs:63 src/app.rs:2259 src/rename_ui.rs:712
+#, rust-format
+msgid "{e} ({} renamed before stopping)"
+msgid_plural "{e} ({} renamed before stopping)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/admin.rs:89
+msgid "not a regular file"
+msgstr ""
+
+#: src/admin.rs:97 src/net.rs:455 src/places.rs:247 src/ram.rs:929 src/special.rs:157 crates/biomerge-app/src/folder_view.rs:1267
+msgid "failed"
+msgid_plural "failures"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/admin.rs:194
+msgid "sudo could not start ArchCommander as administrator"
+msgstr ""
+
+#: src/admin.rs:217
+msgid "administrator rights have been given up"
+msgstr ""
+
+#: src/admin.rs:227
+msgid "file name that sudo cannot pass on"
+msgstr ""
+
+#: src/admin_ui.rs:25
+msgid "This folder is reserved for the administrator"
+msgstr ""
+
+#: src/admin_ui.rs:26 src/admin_ui.rs:32
+msgid "This file is reserved for the administrator"
+msgstr ""
+
+#: src/admin_ui.rs:28
+msgid "Creating an item here requires them"
+msgstr ""
+
+#: src/admin_ui.rs:29
+msgid "Renaming here requires them"
+msgstr ""
+
+#: src/admin_ui.rs:30
+msgid "Changing this item's permissions requires them"
+msgstr ""
+
+#: src/admin_ui.rs:31
+msgid "Editing this file requires them"
+msgstr ""
+
+#: src/admin_ui.rs:33
+msgid "Deleting this requires them"
+msgstr ""
+
+#: src/admin_ui.rs:70
+#, rust-format
+msgid "{}: permission denied"
+msgstr ""
+
+#: src/admin_ui.rs:106 src/admin_ui.rs:120 src/app.rs:776 src/dialogs.rs:627 src/dialogs.rs:1042 src/openers.rs:180 src/ops.rs:646 src/ram.rs:1007 src/rename.rs:443
+#, rust-format
+msgid "{}: {}"
+msgstr ""
+
+#: src/admin_ui.rs:161 src/app.rs:2260 src/rename_ui.rs:713
+#, rust-format
+msgid "{} renamed"
+msgid_plural "{} renamed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/admin_ui.rs:185 src/dialogs.rs:864 src/ram_ui.rs:456
+msgid "Administrator rights required"
+msgstr ""
+
+#: src/admin_ui.rs:192 src/dialogs.rs:881
+msgid "Continue"
+msgstr ""
+
+#: src/admin_ui.rs:193 src/app.rs:3709 src/dialogs.rs:228 src/dialogs.rs:763 src/dialogs.rs:885 src/net_ui.rs:344 src/net_ui.rs:361 src/ram_ui.rs:472 src/ssh_ui.rs:465 src/ssh_ui.rs:503 crates/biomerge-app/src/app.rs:1415 crates/biomerge-app/src/app.rs:1642 crates/biomerge-app/src/app.rs:2816 crates/biomerge-app/src/app.rs:2917 crates/biomerge-app/src/app.rs:3057 crates/biomerge-app/src/folder_view.rs:1083 crates/biomerge-app/src/folder_view.rs:1147 crates/biomerge-app/src/folder_view.rs:1525 crates/biomerge-app/src/merge_view.rs:942 crates/biomerge-app/src/text_view.rs:2930
+msgid "Cancel"
+msgstr ""
+
+#: src/admin_ui.rs:202
+msgid "Checking the password…"
+msgstr ""
+
+#: src/admin_ui.rs:221
+msgid "administrator rights have expired, try again"
+msgstr ""
+
+#: src/app.rs:1037
+msgid "Paste abandoned: the folder changed in the meantime"
+msgstr ""
+
+#: src/app.rs:1083
+#, rust-format
+msgid "{} images rotated"
+msgstr ""
+
+#: src/app.rs:1086
+#, rust-format
+msgid "{} images not rotated, including {one}"
+msgstr ""
+
+#: src/app.rs:1279
+#, rust-format
+msgid "Cannot extract {name} (encrypted archive?)"
+msgstr ""
+
+#: src/app.rs:1326
+#, rust-format
+msgid "Terminal: {}"
+msgstr ""
+
+#: src/app.rs:1416
+#, rust-format
+msgid "Ejecting “{}”…"
+msgstr ""
+
+#: src/app.rs:1449
+msgid "Undo: wait for the current task to finish, or stop it"
+msgstr ""
+
+#: src/app.rs:1451
+msgid "Nothing to undo"
+msgstr ""
+
+#: src/app.rs:1460
+#, rust-format
+msgid "Undone: {}"
+msgstr ""
+
+#: src/app.rs:1464
+#, rust-format
+msgid "Cannot be undone: {}"
+msgstr ""
+
+#: src/app.rs:1466
+#, rust-format
+msgid "{} (only partly)"
+msgstr ""
+
+#: src/app.rs:1490 src/app.rs:1511
+msgid "Undo: "
+msgstr ""
+
+#: src/app.rs:1510
+#, rust-format
+msgid "Cancelled: {}"
+msgstr ""
+
+#: src/app.rs:1512
+#, rust-format
+msgid "Undone: {t}"
+msgstr ""
+
+#: src/app.rs:1514
+#, rust-format
+msgid "Done: {}"
+msgstr ""
+
+#: src/app.rs:1525
+msgid "Pasting is only possible in a real folder"
+msgstr ""
+
+#: src/app.rs:1537
+msgid "Nothing to paste"
+msgstr ""
+
+#: src/app.rs:1585
+msgid "A folder cannot be compared with a file"
+msgstr ""
+
+#: src/app.rs:1588
+#, rust-format
+msgid "{} items marked: exactly two are needed"
+msgstr ""
+
+#: src/app.rs:1589
+msgid "Nothing to compare under the cursor"
+msgstr ""
+
+#: src/app.rs:1593
+msgid "The other panel shows an archive: press F5 to extract it first"
+msgstr ""
+
+#: src/app.rs:1597
+#, rust-format
+msgid "{} items marked in the other panel: exactly one is needed"
+msgstr ""
+
+#: src/app.rs:1599
+msgid "Nothing to compare under the other panel's cursor"
+msgstr ""
+
+#: src/app.rs:1601
+msgid "Both panels point to the same item"
+msgstr ""
+
+#: src/app.rs:1623
+msgid "The other panel shows “Computer”: open a folder there first"
+msgstr ""
+
+#: src/app.rs:1637
+msgid "Open a disk or a folder first"
+msgstr ""
+
+#: src/app.rs:1642
+msgid "Not inside an archive: press F5 to extract first"
+msgstr ""
+
+#: src/app.rs:1702
+msgid "From archive to archive: go through a folder"
+msgstr ""
+
+#: src/app.rs:1724
+msgid "New folder"
+msgstr ""
+
+#: src/app.rs:1724
+msgid "name, or a/b/c"
+msgstr ""
+
+#: src/app.rs:1725
+msgid "Create"
+msgstr ""
+
+#: src/app.rs:1725
+msgid "file.txt, or folder/"
+msgstr ""
+
+#: src/app.rs:1745
+msgid "The trash is empty"
+msgstr ""
+
+#: src/app.rs:1753
+msgid "Move to an item in the trash (T)"
+msgstr ""
+
+#: src/app.rs:1782
+msgid "In a results list, use Ctrl+M"
+msgstr ""
+
+#: src/app.rs:1788
+msgid "Rotation: JPEG and PNG only"
+msgstr ""
+
+#: src/app.rs:1795 src/main.rs:87 src/net_ui.rs:184 src/ssh_ui.rs:209 src/ssh_ui.rs:237
+#, rust-format
+msgid "{}: {e}"
+msgstr ""
+
+#: src/app.rs:1812 src/app.rs:1823
+msgid "No archive selected"
+msgstr ""
+
+#: src/app.rs:1832
+msgid "Link created"
+msgstr ""
+
+#: src/app.rs:1858
+msgid "Select"
+msgstr ""
+
+#: src/app.rs:1859
+msgid "Deselect"
+msgstr ""
+
+#: src/app.rs:1874
+msgid "Identical files (name, size, date)"
+msgstr ""
+
+#: src/app.rs:1874
+#, rust-format
+msgid "{n} on the left, {m} on the right: missing or newer files"
+msgstr ""
+
+#: src/app.rs:1891
+#, rust-format
+msgid "Copied: {}"
+msgstr ""
+
+#: src/app.rs:1901
+msgid "Go to…"
+msgstr ""
+
+#: src/app.rs:1904 src/dialogs.rs:476
+msgid "Filter…"
+msgstr ""
+
+#: src/app.rs:1920
+msgid "Put the cursor on a file tracked by git"
+msgstr ""
+
+#: src/app.rs:1930
+msgid "Tab name"
+msgstr ""
+
+#: src/app.rs:1930
+msgid "Empty: back to the automatic title"
+msgstr ""
+
+#: src/app.rs:1932
+msgid "Only terminal tabs can be renamed"
+msgstr ""
+
+#: src/app.rs:1940
+msgid "Command (terminal)"
+msgstr ""
+
+#: src/app.rs:1940 src/app.rs:1941
+msgid "%s = selection, %h = under the cursor"
+msgstr ""
+
+#: src/app.rs:1941
+msgid "Command (background)"
+msgstr ""
+
+#: src/app.rs:1949
+msgid "No administrator rights in use"
+msgstr ""
+
+#: src/app.rs:1957
+msgid "Administrator rights given up"
+msgstr ""
+
+#: src/app.rs:2048
+msgid "zoxide jump"
+msgstr ""
+
+#: src/app.rs:2048
+msgid "parts of the path"
+msgstr ""
+
+#: src/app.rs:2053
+msgid "Add to favorites"
+msgstr ""
+
+#: src/app.rs:2053
+msgid "key, space, name"
+msgstr ""
+
+#: src/app.rs:2073 src/app.rs:2273
+msgid "Invalid name"
+msgstr ""
+
+#: src/app.rs:2077
+#, rust-format
+msgid "{n} already exists"
+msgstr ""
+
+#: src/app.rs:2112
+msgid "— press any key to close —"
+msgstr ""
+
+#: src/app.rs:2123
+msgid "zoxide knows nothing similar"
+msgstr ""
+
+#: src/app.rs:2124
+msgid "zoxide is not installed"
+msgstr ""
+
+#: src/app.rs:2140
+msgid "Expected form: a key, a space, then the name"
+msgstr ""
+
+#: src/app.rs:2143 src/app.rs:3301
+msgid "Only a real folder can become a favorite"
+msgstr ""
+
+#: src/app.rs:2146
+#, rust-format
+msgid "The {k} key already belongs to “{}”"
+msgstr ""
+
+#: src/app.rs:2151
+#, rust-format
+msgid "★ “{rest}” added to favorites: g then {k}"
+msgstr ""
+
+#: src/app.rs:2224
+msgid "Rename abandoned: some names had errors"
+msgstr ""
+
+#: src/app.rs:2226
+#, rust-format
+msgid "{} name to fix, nothing was renamed"
+msgid_plural "{} names to fix, nothing was renamed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/app.rs:2276
+#, rust-format
+msgid "{new} already exists"
+msgstr ""
+
+#: src/app.rs:2295
+#, rust-format
+msgid "{new}: {}"
+msgstr ""
+
+#: src/app.rs:2304 src/dialogs.rs:555 crates/biomerge-app/src/folder_view.rs:1517
+msgid "Copy"
+msgstr ""
+
+#: src/app.rs:2308
+msgid "Sort"
+msgstr ""
+
+#: src/app.rs:2310
+msgid "Name, 2 before 10"
+msgstr ""
+
+#: src/app.rs:2311
+msgid "Name, reversed"
+msgstr ""
+
+#: src/app.rs:2312
+msgid "Size: smallest first"
+msgstr ""
+
+#: src/app.rs:2313
+msgid "Size: largest first"
+msgstr ""
+
+#: src/app.rs:2314
+msgid "Modified: oldest first"
+msgstr ""
+
+#: src/app.rs:2315
+msgid "Modified: newest first"
+msgstr ""
+
+#: src/app.rs:2316
+msgid "Created: oldest first"
+msgstr ""
+
+#: src/app.rs:2317
+msgid "Created: newest first"
+msgstr ""
+
+#: src/app.rs:2318
+msgid "Extension A→Z, then name"
+msgstr ""
+
+#: src/app.rs:2319
+msgid "Extension Z→A, then name"
+msgstr ""
+
+#: src/app.rs:2320
+msgid "Type, then extension"
+msgstr ""
+
+#: src/app.rs:2321
+msgid "Number of files: fewest first"
+msgstr ""
+
+#: src/app.rs:2322
+msgid "Number of files: most first"
+msgstr ""
+
+#: src/app.rs:2323
+msgid "Random"
+msgstr ""
+
+#: src/app.rs:2333
+#, rust-format
+msgid "Remove “{}” from favorites"
+msgstr ""
+
+#: src/app.rs:2334
+#, rust-format
+msgid "Add “{}” to favorites"
+msgstr ""
+
+#: src/app.rs:2340
+msgid "Delete a favorite"
+msgstr ""
+
+#: src/app.rs:2340 src/app.rs:2343 src/palette.rs:253
+msgid "Favorite folders"
+msgstr ""
+
+#: src/app.rs:2344
+msgid "Go…"
+msgstr ""
+
+#: src/app.rs:2344
+msgid "Add this folder…"
+msgstr ""
+
+#: src/app.rs:2344
+msgid "Manage…"
+msgstr ""
+
+#: src/app.rs:2344 src/panel.rs:816 src/ssh_ui.rs:508
+msgid "Delete…"
+msgstr ""
+
+#: src/app.rs:2347
+msgid "Synchronize to the other panel"
+msgstr ""
+
+#: src/app.rs:2349
+msgid "What is missing or newer"
+msgstr ""
+
+#: src/app.rs:2350
+msgid "Only what is missing"
+msgstr ""
+
+#: src/app.rs:2351
+msgid "Dry run of the mirror (writes nothing)"
+msgstr ""
+
+#: src/app.rs:2352
+msgid "Mirror: deletes on the other side what is no longer here"
+msgstr ""
+
+#: src/app.rs:2376
+#, rust-format
+msgid "“{}” removed from favorites"
+msgstr ""
+
+#: src/app.rs:2380
+msgid "Synchronize (rsync)"
+msgstr ""
+
+#: src/app.rs:2397
+#, rust-format
+msgid "Slot {0} is free: hold {0} to store this folder there"
+msgstr ""
+
+#: src/app.rs:2428
+#, rust-format
+msgid "Slot {n} → {}"
+msgstr ""
+
+#: src/app.rs:2667
+msgid "Last tab of the panel: it stays open"
+msgstr ""
+
+#: src/app.rs:2692
+#, rust-format
+msgid "{n} item to move"
+msgid_plural "{n} items to move"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/app.rs:2692
+#, rust-format
+msgid "{n} item copied to memory: p to paste"
+msgid_plural "{n} items copied to memory: p to paste"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/app.rs:2768
+msgid "Press Esc once more to quit"
+msgstr ""
+
+#: src/app.rs:2900
+#, rust-format
+msgid "frame {}: {ms:.1} ms"
+msgstr ""
+
+#: src/app.rs:3158
+#, rust-format
+msgid "{n} items"
+msgstr ""
+
+#: src/app.rs:3242
+msgid "No favorites. “B” adds the current folder."
+msgstr ""
+
+#: src/app.rs:3304
+#, rust-format
+msgid ": g then {k}"
+msgstr ""
+
+#: src/app.rs:3306
+#, rust-format
+msgid "“{}” is already in favorites{}"
+msgstr ""
+
+#: src/app.rs:3309
+#, rust-format
+msgid "★ “{name}” added to favorites{}"
+msgstr ""
+
+#: src/app.rs:3409 src/palette.rs:301
+msgid "No favorites yet"
+msgstr ""
+
+#: src/app.rs:3556
+msgid "Menu  (all commands: F1)\nChecking sizes in the background"
+msgstr ""
+
+#: src/app.rs:3556
+msgid "Menu  (all commands: F1)"
+msgstr ""
+
+#: src/app.rs:3611
+msgid "Archive folder"
+msgstr ""
+
+#: src/app.rs:3612
+msgid "Too large for an automatic preview: F3 to open it"
+msgstr ""
+
+#: src/app.rs:3613
+msgid "Cannot preview (encrypted archive?)"
+msgstr ""
+
+#: src/app.rs:3615
+msgid "Extracting…"
+msgstr ""
+
+#: src/app.rs:3633
+msgid "The map shows a folder on disk: open one first"
+msgstr ""
+
+#: src/app.rs:3637 src/rings.rs:277
+msgid "Sizes are not computed on a network share"
+msgstr ""
+
+#: src/app.rs:3649 src/app.rs:3680
+msgid "Hidden file: press “.” to show hidden files"
+msgstr ""
+
+#: src/app.rs:3713
+msgid "Resume"
+msgstr ""
+
+#: src/app.rs:3713
+msgid "Pause"
+msgstr ""
+
+#: src/app.rs:3728
+#, rust-format
+msgid "{} of {}   {}/s   {eta} left"
+msgstr ""
+
+#: src/app.rs:3730
+#, rust-format
+msgid "{done} of {total}"
+msgstr ""
+
+#: src/app.rs:3902
+#, rust-format
+msgid "Map of {}"
+msgstr ""
+
+#: src/app.rs:4040
+#, rust-format
+msgid "focus lost at frame {}: {old:?} → {f:?}"
+msgstr ""
+
+#: src/app.rs:4045
+#, rust-format
+msgid "second frame at {:?}, {} folders in cache"
+msgstr ""
+
+#: src/app.rs:4055
+#, rust-format
+msgid "{} frames, {} of them identical to the previous one"
+msgstr ""
+
+#: src/app.rs:4061
+#, rust-format
+msgid "{} frames, {} over 8.3 ms, worst: {:.1} ms"
+msgstr ""
+
+#: src/archive.rs:95 src/dialogs.rs:506
+msgid "None"
+msgstr ""
+
+#: src/archive.rs:95
+msgid "Fast"
+msgstr ""
+
+#: src/archive.rs:95
+msgid "Normal"
+msgstr ""
+
+#: src/archive.rs:95
+msgid "High"
+msgstr ""
+
+#: src/archive.rs:95
+msgid "Maximum"
+msgstr ""
+
+#: src/archive.rs:228
+msgid "Nested archive: read-only (F5 to extract it)"
+msgstr ""
+
+#: src/archive.rs:230
+msgid "This archive format is read-only"
+msgstr ""
+
+#: src/archive.rs:295
+msgid "not an archive"
+msgstr ""
+
+#: src/archive.rs:320 src/archive.rs:363
+msgid "7z not found (package 7zip)"
+msgstr ""
+
+#: src/archive.rs:321 src/archive.rs:325 src/archive.rs:329
+msgid "the resulting archive is unreadable"
+msgstr ""
+
+#: src/archive.rs:341
+msgid "bsdtar not found (package libarchive)"
+msgstr ""
+
+#: src/archive.rs:350
+#, rust-format
+msgid "unreadable archive: {}"
+msgstr ""
+
+#: src/archive.rs:350
+msgid "unknown format"
+msgstr ""
+
+#: src/archive.rs:367 src/ops.rs:980
+msgid "encrypted archive"
+msgstr ""
+
+#: src/archive.rs:367
+msgid "unreadable archive"
+msgstr ""
+
+#: src/archive.rs:387 crates/biomerge-app/src/app.rs:604
+#, rust-format
+msgid "{} not found"
+msgstr ""
+
+#: src/archive.rs:412
+msgid "unreadable compressed file"
+msgstr ""
+
+#: src/card.rs:216
+msgid "Binary file"
+msgstr ""
+
+#: src/card.rs:218 src/card.rs:743 src/card.rs:764 src/dialogs.rs:405
+msgid "Contents"
+msgstr ""
+
+#: src/card.rs:218
+msgid "Details"
+msgstr ""
+
+#: src/card.rs:218
+msgid "MIME type"
+msgstr ""
+
+#: src/card.rs:222 src/card.rs:1221
+msgid "First bytes"
+msgstr ""
+
+#: src/card.rs:441
+msgid "text"
+msgstr ""
+
+#: src/card.rs:451
+msgid "French"
+msgstr ""
+
+#: src/card.rs:452
+msgid "English"
+msgstr ""
+
+#: src/card.rs:453
+msgid "Spanish"
+msgstr ""
+
+#: src/card.rs:454
+msgid "German"
+msgstr ""
+
+#: src/card.rs:455
+msgid "Italian"
+msgstr ""
+
+#: src/card.rs:456
+msgid "Portuguese"
+msgstr ""
+
+#: src/card.rs:457
+msgid "Dutch"
+msgstr ""
+
+#: src/card.rs:458
+msgid "Japanese"
+msgstr ""
+
+#: src/card.rs:459
+msgid "Chinese"
+msgstr ""
+
+#: src/card.rs:460
+msgid "Korean"
+msgstr ""
+
+#: src/card.rs:461
+msgid "Russian"
+msgstr ""
+
+#: src/card.rs:462
+msgid "Arabic"
+msgstr ""
+
+#: src/card.rs:463
+msgid "Polish"
+msgstr ""
+
+#: src/card.rs:464
+msgid "Turkish"
+msgstr ""
+
+#: src/card.rs:465
+msgid "Swedish"
+msgstr ""
+
+#: src/card.rs:466
+msgid "Danish"
+msgstr ""
+
+#: src/card.rs:467
+msgid "Norwegian"
+msgstr ""
+
+#: src/card.rs:468
+msgid "Finnish"
+msgstr ""
+
+#: src/card.rs:469
+msgid "Greek"
+msgstr ""
+
+#: src/card.rs:470
+msgid "Hebrew"
+msgstr ""
+
+#: src/card.rs:471
+msgid "Czech"
+msgstr ""
+
+#: src/card.rs:472
+msgid "Hungarian"
+msgstr ""
+
+#: src/card.rs:473
+msgid "Romanian"
+msgstr ""
+
+#: src/card.rs:474
+msgid "Ukrainian"
+msgstr ""
+
+#: src/card.rs:483 src/card.rs:487
+msgid "stereo"
+msgstr ""
+
+#: src/card.rs:488
+#, rust-format
+msgid "{n} channels"
+msgstr ""
+
+#: src/card.rs:501
+#, rust-format
+msgid "{y}-{mo}-{d}"
+msgstr ""
+
+#: src/card.rs:556 src/card.rs:603
+msgid "default"
+msgstr ""
+
+#: src/card.rs:592
+msgid "Video"
+msgstr ""
+
+#: src/card.rs:594
+msgid "Image"
+msgstr ""
+
+#: src/card.rs:595 src/card.rs:600
+msgid "Codec"
+msgstr ""
+
+#: src/card.rs:596
+msgid "Bit rate"
+msgstr ""
+
+#: src/card.rs:600
+msgid "Audio tracks"
+msgstr ""
+
+#: src/card.rs:600 src/card.rs:627
+msgid "Sound"
+msgstr ""
+
+#: src/card.rs:600 src/card.rs:606 src/card.rs:625 src/rename_ui.rs:467
+msgid "Track"
+msgstr ""
+
+#: src/card.rs:603
+msgid "forced"
+msgstr ""
+
+#: src/card.rs:603
+msgid "hearing impaired"
+msgstr ""
+
+#: src/card.rs:608
+msgid "Subtitles"
+msgstr ""
+
+#: src/card.rs:624
+msgid "Song"
+msgstr ""
+
+#: src/card.rs:625 src/rename_ui.rs:467
+msgid "Artist"
+msgstr ""
+
+#: src/card.rs:625 src/rename_ui.rs:467
+msgid "Album"
+msgstr ""
+
+#: src/card.rs:625
+msgid "Album artist"
+msgstr ""
+
+#: src/card.rs:625
+msgid "Disc"
+msgstr ""
+
+#: src/card.rs:625 src/rename_ui.rs:327
+msgid "Year"
+msgstr ""
+
+#: src/card.rs:625
+msgid "Genre"
+msgstr ""
+
+#: src/card.rs:625
+msgid "Composer"
+msgstr ""
+
+#: src/card.rs:627
+msgid "Format"
+msgstr ""
+
+#: src/card.rs:629
+#, rust-format
+msgid "Chapter {}"
+msgstr ""
+
+#: src/card.rs:633 src/cmd.rs:131 crates/biomerge-app/src/app.rs:1599 crates/biomerge-app/src/app.rs:1600 crates/biomerge-app/src/app.rs:1618 crates/biomerge-app/src/app.rs:1635 crates/biomerge-app/src/app.rs:1636 crates/biomerge-app/src/app.rs:1637 crates/biomerge-app/src/app.rs:1714
+msgid "File"
+msgstr ""
+
+#: src/card.rs:635
+msgid "Container"
+msgstr ""
+
+#: src/card.rs:636
+msgid "Total bit rate"
+msgstr ""
+
+#: src/card.rs:637 src/card.rs:946
+msgid "Created on"
+msgstr ""
+
+#: src/card.rs:638 src/rename_ui.rs:459
+msgid "Device"
+msgstr ""
+
+#: src/card.rs:639
+msgid "Location"
+msgstr ""
+
+#: src/card.rs:640 src/card.rs:925 src/card.rs:946
+msgid "Software"
+msgstr ""
+
+#: src/card.rs:641
+msgid "Comment"
+msgstr ""
+
+#: src/card.rs:644
+msgid "Chapters"
+msgstr ""
+
+#: src/card.rs:657
+msgid "Object file"
+msgstr ""
+
+#: src/card.rs:658
+msgid "Core dump"
+msgstr ""
+
+#: src/card.rs:659
+msgid "Shared library"
+msgstr ""
+
+#: src/card.rs:660 src/card.rs:671
+msgid "Program"
+msgstr ""
+
+#: src/card.rs:672
+msgid "static"
+msgstr ""
+
+#: src/card.rs:672
+msgid "dynamic"
+msgstr ""
+
+#: src/card.rs:674
+msgid "with symbols"
+msgstr ""
+
+#: src/card.rs:674
+msgid "symbols stripped"
+msgstr ""
+
+#: src/card.rs:676
+msgid "debug info"
+msgstr ""
+
+#: src/card.rs:680
+msgid "Origin"
+msgstr ""
+
+#: src/card.rs:680 src/card.rs:740
+msgid "Package"
+msgstr ""
+
+#: src/card.rs:680
+msgid "Internal name"
+msgstr ""
+
+#: src/card.rs:680
+msgid "Loader"
+msgstr ""
+
+#: src/card.rs:680
+msgid "Searches in"
+msgstr ""
+
+#: src/card.rs:681
+#, rust-format
+msgid "Libraries used ({})"
+msgstr ""
+
+#: src/card.rs:697
+msgid "SQLite database"
+msgstr ""
+
+#: src/card.rs:698
+msgid "table"
+msgid_plural "tables"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:699
+msgid "view"
+msgid_plural "views"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:699
+msgid "index"
+msgid_plural "indexes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:699
+msgid "trigger"
+msgid_plural "triggers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:714
+msgid "empty"
+msgstr ""
+
+#: src/card.rs:714
+msgid "line"
+msgid_plural "lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:715
+msgid "Tables"
+msgstr ""
+
+#: src/card.rs:727
+msgid "Archive"
+msgstr ""
+
+#: src/card.rs:735
+msgid "Arch package"
+msgstr ""
+
+#: src/card.rs:740
+msgid "Installed"
+msgstr ""
+
+#: src/card.rs:740
+msgid "Built on"
+msgstr ""
+
+#: src/card.rs:740
+msgid "Website"
+msgstr ""
+
+#: src/card.rs:740 src/card.rs:817
+msgid "License"
+msgstr ""
+
+#: src/card.rs:740
+msgid "Depends on"
+msgstr ""
+
+#: src/card.rs:743
+msgid "Index"
+msgstr ""
+
+#: src/card.rs:743
+msgid "Enter to open it: this archive has to be read in full"
+msgstr ""
+
+#: src/card.rs:751
+msgid "file"
+msgid_plural "files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:753
+msgid "folder"
+msgid_plural "folders"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:757
+#, rust-format
+msgid "{} once extracted"
+msgstr ""
+
+#: src/card.rs:759
+#, rust-format
+msgid "−{}%"
+msgstr ""
+
+#: src/card.rs:768
+#, rust-format
+msgid "Contents of {}"
+msgstr ""
+
+#: src/card.rs:780 src/rings.rs:343
+#, rust-format
+msgid "and {} more"
+msgstr ""
+
+#: src/card.rs:791
+msgid "Typeface"
+msgstr ""
+
+#: src/card.rs:800
+msgid "web font"
+msgstr ""
+
+#: src/card.rs:811
+msgid "character"
+msgid_plural "characters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:813
+msgid "variable"
+msgstr ""
+
+#: src/card.rs:815
+#, rust-format
+msgid "{} {} to {}"
+msgstr ""
+
+#: src/card.rs:817
+msgid "Font"
+msgstr ""
+
+#: src/card.rs:817
+msgid "Version"
+msgstr ""
+
+#: src/card.rs:817
+msgid "Designed by"
+msgstr ""
+
+#: src/card.rs:817
+msgid "Foundry"
+msgstr ""
+
+#: src/card.rs:817
+msgid "Axes"
+msgstr ""
+
+#: src/card.rs:848
+msgid "The quick brown fox jumps over the lazy dog"
+msgstr ""
+
+#: src/card.rs:893
+msgid "Presentation"
+msgstr ""
+
+#: src/card.rs:894
+msgid "E-book"
+msgstr ""
+
+#: src/card.rs:895
+msgid "Spreadsheet"
+msgstr ""
+
+#: src/card.rs:917
+msgid "Book"
+msgstr ""
+
+#: src/card.rs:917
+msgid "Publisher"
+msgstr ""
+
+#: src/card.rs:917 src/rename_ui.rs:321 src/rename_ui.rs:625
+msgid "Date"
+msgstr ""
+
+#: src/card.rs:917
+msgid "Subject"
+msgstr ""
+
+#: src/card.rs:917
+msgid "Summary"
+msgstr ""
+
+#: src/card.rs:924 src/card.rs:943
+msgid "sheet"
+msgid_plural "sheets"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:924 src/card.rs:939
+msgid "slide"
+msgid_plural "slides"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/card.rs:925 src/card.rs:946
+msgid "Document"
+msgstr ""
+
+#: src/card.rs:925 src/card.rs:946
+msgid "Author"
+msgstr ""
+
+#: src/card.rs:925 src/card.rs:946
+msgid "Modified by"
+msgstr ""
+
+#: src/card.rs:925 src/card.rs:946
+msgid "Modified on"
+msgstr ""
+
+#: src/card.rs:927 src/card.rs:944
+msgid "Sheets"
+msgstr ""
+
+#: src/card.rs:946
+msgid "Company"
+msgstr ""
+
+#: src/card.rs:1111
+msgid "No readable image"
+msgstr ""
+
+#: src/carets.rs:186
+msgid "counter: /1, /001, /a"
+msgstr ""
+
+#: src/carets.rs:189 src/ops.rs:1818
+msgid "already exists"
+msgstr ""
+
+#: src/cmd.rs:17 src/net_ui.rs:421 src/net_ui.rs:458 crates/biomerge-app/src/text_view.rs:2877
+msgid "Open"
+msgstr ""
+
+#: src/cmd.rs:17
+msgid "Enter"
+msgstr ""
+
+#: src/cmd.rs:18
+msgid "Open with…"
+msgstr ""
+
+#: src/cmd.rs:18
+msgid "Shift+Enter · O"
+msgstr ""
+
+#: src/cmd.rs:19
+msgid "View"
+msgstr ""
+
+#: src/cmd.rs:20
+msgid "Edit"
+msgstr ""
+
+#: src/cmd.rs:21
+msgid "Edit in the terminal"
+msgstr ""
+
+#: src/cmd.rs:21
+msgid "Shift+F4"
+msgstr ""
+
+#: src/cmd.rs:22
+msgid "Copy to the other panel…"
+msgstr ""
+
+#: src/cmd.rs:23
+msgid "Move to the other panel…"
+msgstr ""
+
+#: src/cmd.rs:24
+msgid "Duplicate here"
+msgstr ""
+
+#: src/cmd.rs:24
+msgid "Shift+F5"
+msgstr ""
+
+#: src/cmd.rs:25
+msgid "New folder…"
+msgstr ""
+
+#: src/cmd.rs:26
+msgid "Create (file, or folder/)…"
+msgstr ""
+
+#: src/cmd.rs:27 src/map.rs:898 crates/biomerge-app/src/folder_view.rs:1518
+msgid "Move to trash"
+msgstr ""
+
+#: src/cmd.rs:27
+msgid "Del · F8 · d"
+msgstr ""
+
+#: src/cmd.rs:28 crates/biomerge-app/src/folder_view.rs:1519
+msgid "Delete permanently"
+msgstr ""
+
+#: src/cmd.rs:28
+msgid "Shift+Del · D"
+msgstr ""
+
+#: src/cmd.rs:29 src/rename_ui.rs:694
+msgid "Rename"
+msgstr ""
+
+#: src/cmd.rs:30
+msgid "Multi-rename…"
+msgstr ""
+
+#: src/cmd.rs:31
+msgid "Undo the last action"
+msgstr ""
+
+#: src/cmd.rs:32
+msgid "Rotate left"
+msgstr ""
+
+#: src/cmd.rs:33
+msgid "Rotate right"
+msgstr ""
+
+#: src/cmd.rs:34
+msgid "Compress…"
+msgstr ""
+
+#: src/cmd.rs:35 src/openers.rs:29
+msgid "Extract here, into a folder"
+msgstr ""
+
+#: src/cmd.rs:36
+msgid "Extract to the other panel…"
+msgstr ""
+
+#: src/cmd.rs:37
+msgid "Create a link in the other panel"
+msgstr ""
+
+#: src/cmd.rs:38
+msgid "Properties"
+msgstr ""
+
+#: src/cmd.rs:38
+msgid "Alt+Enter · i"
+msgstr ""
+
+#: src/cmd.rs:39 src/dialogs.rs:530 crates/biomerge-app/src/app.rs:1574 crates/biomerge-app/src/app.rs:1714
+msgid "Quit"
+msgstr ""
+
+#: src/cmd.rs:39
+msgid "Esc Esc"
+msgstr ""
+
+#: src/cmd.rs:41
+msgid "Select all"
+msgstr ""
+
+#: src/cmd.rs:42
+msgid "Deselect all"
+msgstr ""
+
+#: src/cmd.rs:42
+msgid "Esc"
+msgstr ""
+
+#: src/cmd.rs:43
+msgid "Invert selection"
+msgstr ""
+
+#: src/cmd.rs:44
+msgid "Select by pattern…"
+msgstr ""
+
+#: src/cmd.rs:45
+msgid "Deselect by pattern…"
+msgstr ""
+
+#: src/cmd.rs:46
+msgid "Select the same extension"
+msgstr ""
+
+#: src/cmd.rs:47
+msgid "Compare the two panels"
+msgstr ""
+
+#: src/cmd.rs:47
+msgid "Shift+F2"
+msgstr ""
+
+#: src/cmd.rs:48
+msgid "Copy to memory"
+msgstr ""
+
+#: src/cmd.rs:48
+msgid "Ctrl+C · y then Ctrl+Y"
+msgstr ""
+
+#: src/cmd.rs:49
+msgid "Cut to memory"
+msgstr ""
+
+#: src/cmd.rs:50
+msgid "Paste"
+msgstr ""
+
+#: src/cmd.rs:51
+msgid "Paste, overwriting"
+msgstr ""
+
+#: src/cmd.rs:52 crates/biomerge-app/src/widgets.rs:456
+msgid "Copy path"
+msgstr ""
+
+#: src/cmd.rs:53
+msgid "Copy folder path"
+msgstr ""
+
+#: src/cmd.rs:54
+msgid "Copy name"
+msgstr ""
+
+#: src/cmd.rs:55
+msgid "Copy name without extension"
+msgstr ""
+
+#: src/cmd.rs:57 crates/biomerge-app/src/app.rs:1418 crates/biomerge-app/src/app.rs:1943
+msgid "Search…"
+msgstr ""
+
+#: src/cmd.rs:58
+msgid "Search for a name…"
+msgstr ""
+
+#: src/cmd.rs:59
+msgid "Search in files…"
+msgstr ""
+
+#: src/cmd.rs:60
+msgid "Go to name…"
+msgstr ""
+
+#: src/cmd.rs:61
+msgid "Filter the panel…"
+msgstr ""
+
+#: src/cmd.rs:62
+msgid "Compare two items"
+msgstr ""
+
+#: src/cmd.rs:63
+msgid "Compare with git, or merge a conflict"
+msgstr ""
+
+#: src/cmd.rs:64
+msgid "New terminal tab"
+msgstr ""
+
+#: src/cmd.rs:65
+msgid "Terminal in a window"
+msgstr ""
+
+#: src/cmd.rs:66
+msgid "Rename the terminal tab…"
+msgstr ""
+
+#: src/cmd.rs:66
+msgid "Ctrl+Shift+R · double-click the tab"
+msgstr ""
+
+#: src/cmd.rs:67
+msgid "Command in a terminal…"
+msgstr ""
+
+#: src/cmd.rs:68
+msgid "Background command…"
+msgstr ""
+
+#: src/cmd.rs:69
+msgid "Synchronize (rsync)…"
+msgstr ""
+
+#: src/cmd.rs:70
+msgid "Computer: disks and mounts"
+msgstr ""
+
+#: src/cmd.rs:71
+msgid "Network: shares and devices…"
+msgstr ""
+
+#: src/cmd.rs:71
+msgid "Ctrl+Shift+N"
+msgstr ""
+
+#: src/cmd.rs:72
+msgid "New SSH connection…"
+msgstr ""
+
+#: src/cmd.rs:73
+msgid "Edit the SSH connection…"
+msgstr ""
+
+#: src/cmd.rs:74
+msgid "Give up administrator rights"
+msgstr ""
+
+#: src/cmd.rs:75
+msgid "System memory…"
+msgstr ""
+
+#: src/cmd.rs:75
+msgid "Ctrl+Shift+M"
+msgstr ""
+
+#: src/cmd.rs:76 src/dialogs.rs:504
+msgid "Running tasks"
+msgstr ""
+
+#: src/cmd.rs:77
+msgid "Settings…"
+msgstr ""
+
+#: src/cmd.rs:78
+msgid "Edit settings.json"
+msgstr ""
+
+#: src/cmd.rs:80
+msgid "Quick preview"
+msgstr ""
+
+#: src/cmd.rs:81
+msgid "Disk map"
+msgstr ""
+
+#: src/cmd.rs:82
+msgid "Hidden files"
+msgstr ""
+
+#: src/cmd.rs:83
+msgid "Size bars"
+msgstr ""
+
+#: src/cmd.rs:84 src/net_ui.rs:589
+msgid "Refresh"
+msgstr ""
+
+#: src/cmd.rs:85
+msgid "Sort by name"
+msgstr ""
+
+#: src/cmd.rs:86
+msgid "Sort by extension, then name"
+msgstr ""
+
+#: src/cmd.rs:87
+msgid "Sort by type"
+msgstr ""
+
+#: src/cmd.rs:88
+msgid "Sort by number of files"
+msgstr ""
+
+#: src/cmd.rs:89
+msgid "Sort by creation date"
+msgstr ""
+
+#: src/cmd.rs:90
+msgid "Sort by date"
+msgstr ""
+
+#: src/cmd.rs:91
+msgid "Sort by size"
+msgstr ""
+
+#: src/cmd.rs:92
+msgid "New tab"
+msgstr ""
+
+#: src/cmd.rs:93 crates/biomerge-app/src/app.rs:1637 crates/biomerge-app/src/app.rs:2148
+msgid "Close tab"
+msgstr ""
+
+#: src/cmd.rs:94
+msgid "Next tab"
+msgstr ""
+
+#: src/cmd.rs:95
+msgid "Previous tab"
+msgstr ""
+
+#: src/cmd.rs:95
+msgid "Ctrl+Shift+Tab · ["
+msgstr ""
+
+#: src/cmd.rs:96
+msgid "Swap panels"
+msgstr ""
+
+#: src/cmd.rs:97
+msgid "Same folder in the other panel"
+msgstr ""
+
+#: src/cmd.rs:98
+msgid "Open in the other panel"
+msgstr ""
+
+#: src/cmd.rs:99
+msgid "Equal panels"
+msgstr ""
+
+#: src/cmd.rs:101
+msgid "Parent folder"
+msgstr ""
+
+#: src/cmd.rs:101
+msgid "← · h · Backspace"
+msgstr ""
+
+#: src/cmd.rs:102
+msgid "Enter / open"
+msgstr ""
+
+#: src/cmd.rs:103
+msgid "Back"
+msgstr ""
+
+#: src/cmd.rs:104
+msgid "Forward"
+msgstr ""
+
+#: src/cmd.rs:105
+msgid "Go to path…"
+msgstr ""
+
+#: src/cmd.rs:106 src/places.rs:187
+msgid "Home folder"
+msgstr ""
+
+#: src/cmd.rs:107
+msgid "Root"
+msgstr ""
+
+#: src/cmd.rs:108 src/cmd.rs:155 src/dialogs.rs:279 src/places.rs:204
+msgid "Trash"
+msgstr ""
+
+#: src/cmd.rs:109
+msgid "Empty the trash…"
+msgstr ""
+
+#: src/cmd.rs:110
+msgid "Restore to its original place"
+msgstr ""
+
+#: src/cmd.rs:111
+msgid "Eject the volume or leave the share"
+msgstr ""
+
+#: src/cmd.rs:112
+msgid "Extract the whole archive next to it"
+msgstr ""
+
+#: src/cmd.rs:113
+msgid "Follow the link"
+msgstr ""
+
+#: src/cmd.rs:114
+msgid "zoxide jump…"
+msgstr ""
+
+#: src/cmd.rs:115
+msgid "Favorite folders…"
+msgstr ""
+
+#: src/cmd.rs:116
+msgid "Add this folder to favorites"
+msgstr ""
+
+#: src/cmd.rs:116
+msgid "B · Ctrl+Shift+D"
+msgstr ""
+
+#: src/cmd.rs:117
+msgid "Add to favorites, choosing the key…"
+msgstr ""
+
+#: src/cmd.rs:118
+msgid "Manage favorites…"
+msgstr ""
+
+#: src/cmd.rs:119
+msgid "Delete a favorite…"
+msgstr ""
+
+#: src/cmd.rs:121 crates/biomerge-app/src/app.rs:1404
+msgid "Command palette…"
+msgstr ""
+
+#: src/cmd.rs:122 src/dialogs.rs:475
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: src/cmd.rs:123
+msgid "About"
+msgstr ""
+
+#: src/cmd.rs:140
+msgid "Organize"
+msgstr ""
+
+#: src/cmd.rs:148 src/ram.rs:260
+msgid "Clipboard"
+msgstr ""
+
+#: src/cmd.rs:162 src/map.rs:40
+msgid "Archives"
+msgstr ""
+
+#: src/cmd.rs:169 src/cmd.rs:245
+msgid "Selection"
+msgstr ""
+
+#: src/cmd.rs:176
+msgid "Search, compare"
+msgstr ""
+
+#: src/cmd.rs:184 src/cmd.rs:245 crates/biomerge-app/src/app.rs:1630 crates/biomerge-app/src/app.rs:1631 crates/biomerge-app/src/app.rs:1632 crates/biomerge-app/src/app.rs:1633 crates/biomerge-app/src/app.rs:1634 crates/biomerge-app/src/app.rs:1638 crates/biomerge-app/src/app.rs:1639
+msgid "Go"
+msgstr ""
+
+#: src/cmd.rs:191
+msgid "Favorites"
+msgstr ""
+
+#: src/cmd.rs:199
+msgid "Tabs and panels"
+msgstr ""
+
+#: src/cmd.rs:206
+msgid "Display"
+msgstr ""
+
+#: src/cmd.rs:213
+msgid "Sorting"
+msgstr ""
+
+#: src/cmd.rs:221 src/cmd.rs:245 src/config.rs:114 src/config.rs:115 src/config.rs:116 src/config.rs:117
+msgid "Terminal"
+msgstr ""
+
+#: src/cmd.rs:228
+msgid "Tools"
+msgstr ""
+
+#: src/cmd.rs:237 crates/biomerge-app/src/app.rs:1713
+msgid "Help"
+msgstr ""
+
+#: src/config.rs:106 src/config.rs:107 src/config.rs:108 src/config.rs:109 src/config.rs:110 crates/biomerge-app/src/app.rs:1542 crates/biomerge-app/src/app.rs:1654 crates/biomerge-app/src/app.rs:1658 crates/biomerge-app/src/app.rs:1661 crates/biomerge-app/src/app.rs:1664 crates/biomerge-app/src/app.rs:1665 crates/biomerge-app/src/app.rs:1666 crates/biomerge-app/src/app.rs:1667 crates/biomerge-app/src/app.rs:1668 crates/biomerge-app/src/app.rs:1669 crates/biomerge-app/src/app.rs:1670 crates/biomerge-app/src/app.rs:1671 crates/biomerge-app/src/app.rs:1674
+msgid "Appearance"
+msgstr ""
+
+#: src/config.rs:106
+msgid "Language"
+msgstr ""
+
+#: src/config.rs:106
+msgid "Other languages: .po files in ~/.config/archcommander/lang."
+msgstr ""
+
+#: src/config.rs:107 src/config.rs:114
+msgid "Text size"
+msgstr ""
+
+#: src/config.rs:107
+msgid "Lists, menus and dialogs."
+msgstr ""
+
+#: src/config.rs:108
+msgid "Row height"
+msgstr ""
+
+#: src/config.rs:108
+msgid "In file lists."
+msgstr ""
+
+#: src/config.rs:109
+msgid "Interface font"
+msgstr ""
+
+#: src/config.rs:109
+msgid ".ttf or .otf file."
+msgstr ""
+
+#: src/config.rs:110
+msgid "Monospace font"
+msgstr ""
+
+#: src/config.rs:110
+msgid "Terminals and code. .ttf or .otf file."
+msgstr ""
+
+#: src/config.rs:110
+msgid "Monolisa Nerd, otherwise JetBrains Mono"
+msgstr ""
+
+#: src/config.rs:111 src/config.rs:112 src/config.rs:113
+msgid "Navigation"
+msgstr ""
+
+#: src/config.rs:111
+msgid "Scrolling speed"
+msgstr ""
+
+#: src/config.rs:111
+msgid "Wheel and trackpad. 2: twice as fast."
+msgstr ""
+
+#: src/config.rs:112
+msgid "The hovered panel takes focus"
+msgstr ""
+
+#: src/config.rs:112
+msgid "No click needed: typing goes where the mouse is."
+msgstr ""
+
+#: src/config.rs:113
+msgid "Desktop notifications"
+msgstr ""
+
+#: src/config.rs:113
+msgid "Long task finished, failed or waiting for an answer, when the window is not active."
+msgstr ""
+
+#: src/config.rs:114
+msgid "12 matches “size=9” in foot."
+msgstr ""
+
+#: src/config.rs:115
+msgid "Background opacity"
+msgstr ""
+
+#: src/config.rs:115
+msgid "1: opaque. Below that, it is see-through."
+msgstr ""
+
+#: src/config.rs:116
+msgid "History"
+msgstr ""
+
+#: src/config.rs:116
+msgid "Lines kept. Applies to terminals opened afterwards."
+msgstr ""
+
+#: src/config.rs:116
+msgid "lines"
+msgstr ""
+
+#: src/config.rs:117
+msgid "Claude: answer read after"
+msgstr ""
+
+#: src/config.rs:117
+msgid "Time on screen before the green icon turns orange again."
+msgstr ""
+
+#: src/config.rs:118 src/config.rs:119 src/config.rs:120 src/config.rs:121 src/map.rs:40
+msgid "Programs"
+msgstr ""
+
+#: src/config.rs:118
+msgid "Editor (F4)"
+msgstr ""
+
+#: src/config.rs:118 src/config.rs:119
+msgid "%s: the chosen files."
+msgstr ""
+
+#: src/config.rs:118
+msgid "the one from yazi.toml"
+msgstr ""
+
+#: src/config.rs:119
+msgid "Terminal editor (Shift+F4)"
+msgstr ""
+
+#: src/config.rs:119
+msgid "micro from yazi.toml, otherwise $EDITOR"
+msgstr ""
+
+#: src/config.rs:120
+msgid "Compare (=)"
+msgstr ""
+
+#: src/config.rs:120
+msgid "%s: the two files."
+msgstr ""
+
+#: src/config.rs:120
+msgid "built-in comparison"
+msgstr ""
+
+#: src/config.rs:121
+msgid "External terminal"
+msgstr ""
+
+#: src/config.rs:121
+msgid "To open a terminal in its own window."
+msgstr ""
+
+#: src/config.rs:163
+#, rust-format
+msgid "settings.json unreadable, line {}: {e}"
+msgstr ""
+
+#: src/config.rs:171
+#, rust-format
+msgid "settings.json: {e}"
+msgstr ""
+
+#: src/config.rs:207
+#, rust-format
+msgid "settings.json, value ignored: {}"
+msgstr ""
+
+#: src/dialogs.rs:78
+msgid "The smallest"
+msgstr ""
+
+#: src/dialogs.rs:78
+msgid "Opens everywhere"
+msgstr ""
+
+#: src/dialogs.rs:78
+msgid "The fastest"
+msgstr ""
+
+#: src/dialogs.rs:78
+msgid "The classic"
+msgstr ""
+
+#: src/dialogs.rs:78
+msgid "Very compact"
+msgstr ""
+
+#: src/dialogs.rs:78
+msgid "No compression"
+msgstr ""
+
+#: src/dialogs.rs:128
+msgid "Unknown extension: .7z .zip .tar.zst .tar.gz .tar.xz .tar…"
+msgstr ""
+
+#: src/dialogs.rs:131
+#, rust-format
+msgid "A .{0} holds only one file: choose .tar.{0}"
+msgstr ""
+
+#: src/dialogs.rs:134
+msgid "A name is missing"
+msgstr ""
+
+#: src/dialogs.rs:138
+#, rust-format
+msgid "{} does not exist"
+msgstr ""
+
+#: src/dialogs.rs:253 src/dialogs.rs:869 src/ram.rs:669 src/ram_ui.rs:111
+#, rust-format
+msgid "… and {} more"
+msgstr ""
+
+#: src/dialogs.rs:258
+#, rust-format
+msgid "{} item"
+msgid_plural "{} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/dialogs.rs:271
+#, rust-format
+msgid "Delete {} from {}?"
+msgstr ""
+
+#: src/dialogs.rs:272
+#, rust-format
+msgid "Permanently delete {}?"
+msgstr ""
+
+#: src/dialogs.rs:273
+#, rust-format
+msgid "Move {} to the trash?"
+msgstr ""
+
+#: src/dialogs.rs:276
+msgid "They will not go through the trash"
+msgstr ""
+
+#: src/dialogs.rs:276
+msgid "They can be restored"
+msgstr ""
+
+#: src/dialogs.rs:279 src/dialogs.rs:881 src/ram_ui.rs:113 src/ram_ui.rs:116 src/ram_ui.rs:158 src/ssh_ui.rs:464
+msgid "Delete"
+msgstr ""
+
+#: src/dialogs.rs:295
+msgid "Empty the trash?"
+msgstr ""
+
+#: src/dialogs.rs:295
+msgid "This cannot be undone"
+msgstr ""
+
+#: src/dialogs.rs:297
+#, rust-format
+msgid "{}{size} will be permanently deleted."
+msgid_plural "{}{size} will be permanently deleted."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/dialogs.rs:298 src/ram_ui.rs:103 src/ram_ui.rs:104 src/ram_ui.rs:156
+msgid "Empty"
+msgstr ""
+
+#: src/dialogs.rs:308
+msgid "Update the archive?"
+msgstr ""
+
+#: src/dialogs.rs:308
+msgid "Save as administrator?"
+msgstr ""
+
+#: src/dialogs.rs:309
+#, rust-format
+msgid "“{}” has been modified."
+msgstr ""
+
+#: src/dialogs.rs:311
+msgid "Update"
+msgstr ""
+
+#: src/dialogs.rs:311 src/ssh_ui.rs:500 crates/biomerge-app/src/app.rs:1412 crates/biomerge-app/src/app.rs:1635 crates/biomerge-app/src/app.rs:3051 crates/biomerge-app/src/widgets.rs:449 crates/biomerge-app/src/widgets.rs:639 crates/biomerge-app/src/widgets.rs:641
+msgid "Save"
+msgstr ""
+
+#: src/dialogs.rs:321
+#, rust-format
+msgid "“{}” saved"
+msgstr ""
+
+#: src/dialogs.rs:345
+msgid "OK"
+msgstr ""
+
+#: src/dialogs.rs:398 src/rename_ui.rs:380
+msgid "Folder"
+msgstr ""
+
+#: src/dialogs.rs:400
+msgid "Link to"
+msgstr ""
+
+#: src/dialogs.rs:403 src/panel.rs:1430 crates/biomerge-app/src/app.rs:2981
+msgid "Size"
+msgstr ""
+
+#: src/dialogs.rs:403
+#, rust-format
+msgid "{}  ({} bytes)"
+msgstr ""
+
+#: src/dialogs.rs:405
+#, rust-format
+msgid "{} files, {} folders{}"
+msgstr ""
+
+#: src/dialogs.rs:405
+#, rust-format
+msgid ", {x} unreadable"
+msgstr ""
+
+#: src/dialogs.rs:409
+msgid "On disk"
+msgstr ""
+
+#: src/dialogs.rs:411 src/panel.rs:1433
+msgid "Modified"
+msgstr ""
+
+#: src/dialogs.rs:412 src/panel.rs:1433
+msgid "Created"
+msgstr ""
+
+#: src/dialogs.rs:413 src/dialogs.rs:418
+msgid "Owner"
+msgstr ""
+
+#: src/dialogs.rs:414
+msgid "Permissions"
+msgstr ""
+
+#: src/dialogs.rs:418
+msgid "Group"
+msgstr ""
+
+#: src/dialogs.rs:418 src/map.rs:40
+msgid "Others"
+msgstr ""
+
+#: src/dialogs.rs:420
+msgid "read"
+msgstr ""
+
+#: src/dialogs.rs:420
+msgid "write"
+msgstr ""
+
+#: src/dialogs.rs:420
+msgid "execute"
+msgstr ""
+
+#: src/dialogs.rs:430
+msgid "Apply"
+msgstr ""
+
+#: src/dialogs.rs:435 src/dialogs.rs:437
+msgid "Permissions changed"
+msgstr ""
+
+#: src/dialogs.rs:448
+#, rust-format
+msgid "{} error"
+msgid_plural "{} errors"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/dialogs.rs:456 src/dialogs.rs:497 src/dialogs.rs:518 src/map.rs:805 src/net_ui.rs:588 src/prefs.rs:139 src/ram_ui.rs:96 src/ram_ui.rs:153 src/ram_ui.rs:415 crates/biomerge-app/src/app.rs:3021 crates/biomerge-app/src/folder_view.rs:1123 crates/biomerge-app/src/folder_view.rs:1509 crates/biomerge-app/src/rules_editor.rs:247 crates/biomerge-app/src/text_view.rs:3017
+msgid "Close"
+msgstr ""
+
+#: src/dialogs.rs:458
+#, rust-format
+msgid "Permanently delete as administrator ({})…"
+msgstr ""
+
+#: src/dialogs.rs:491 crates/biomerge-app/src/app.rs:2589
+#, rust-format
+msgid "Version {}"
+msgstr ""
+
+#: src/dialogs.rs:493
+msgid "Dual panels in the Total Commander tradition, always-on recursive sizes, yazi keys, terminals in tabs."
+msgstr ""
+
+#: src/dialogs.rs:495
+#, rust-format
+msgid "{} measured folders in cache"
+msgstr ""
+
+#: src/dialogs.rs:516
+msgid "Close this terminal?"
+msgstr ""
+
+#: src/dialogs.rs:517
+#, rust-format
+msgid "“{what}” is still running in it and will be stopped."
+msgstr ""
+
+#: src/dialogs.rs:528
+msgid "Tasks are running"
+msgstr ""
+
+#: src/dialogs.rs:529
+msgid "Interrupt them and quit? No file will be left half-written."
+msgstr ""
+
+#: src/dialogs.rs:553
+#, rust-format
+msgid "“{one}”"
+msgstr ""
+
+#: src/dialogs.rs:556 src/dialogs.rs:558 src/dialogs.rs:559
+msgid "Move"
+msgstr ""
+
+#: src/dialogs.rs:557 src/dialogs.rs:558
+msgid "Extract"
+msgstr ""
+
+#: src/dialogs.rs:558
+msgid "Move out of the archive"
+msgstr ""
+
+#: src/dialogs.rs:559
+msgid "Move into the archive"
+msgstr ""
+
+#: src/dialogs.rs:559
+msgid "Add to the archive"
+msgstr ""
+
+#: src/dialogs.rs:559
+msgid "Add"
+msgstr ""
+
+#: src/dialogs.rs:588
+#, rust-format
+msgid "From {from}"
+msgstr ""
+
+#: src/dialogs.rs:592
+#, rust-format
+msgid "{} already in the archive: will be replaced"
+msgstr ""
+
+#: src/dialogs.rs:595
+msgid "destination folder"
+msgstr ""
+
+#: src/dialogs.rs:599
+msgid "A name without a final “/” renames along the way"
+msgstr ""
+
+#: src/dialogs.rs:602
+msgid "A separate folder for each archive"
+msgstr ""
+
+#: src/dialogs.rs:606
+msgid "Just copy to memory  ·  Ctrl+Y"
+msgstr ""
+
+#: src/dialogs.rs:670 src/ops.rs:190
+#, rust-format
+msgid "“{}”"
+msgstr ""
+
+#: src/dialogs.rs:676
+#, rust-format
+msgid "{} to compress, in {}"
+msgstr ""
+
+#: src/dialogs.rs:677 src/ssh_ui.rs:472 crates/biomerge-app/src/folder_view.rs:1358
+#, rust-format
+msgid "In {}"
+msgstr ""
+
+#: src/dialogs.rs:700
+#, rust-format
+msgid "Compress {what}"
+msgstr ""
+
+#: src/dialogs.rs:709
+msgid "ARCHIVE NAME"
+msgstr ""
+
+#: src/dialogs.rs:709
+msgid "archive name"
+msgstr ""
+
+#: src/dialogs.rs:711
+msgid "FORMAT"
+msgstr ""
+
+#: src/dialogs.rs:725
+msgid "LEVEL"
+msgstr ""
+
+#: src/dialogs.rs:739
+msgid "Speed"
+msgstr ""
+
+#: src/dialogs.rs:740
+msgid "Compactness"
+msgstr ""
+
+#: src/dialogs.rs:745
+msgid "One archive per item"
+msgstr ""
+
+#: src/dialogs.rs:745
+#, rust-format
+msgid "{n} archives instead of one"
+msgstr ""
+
+#: src/dialogs.rs:751
+msgid "Originals to the trash"
+msgstr ""
+
+#: src/dialogs.rs:751
+msgid "Once the archive is finished and verified"
+msgstr ""
+
+#: src/dialogs.rs:754
+msgid "Alt + ← → : format     ↑ ↓ : level"
+msgstr ""
+
+#: src/dialogs.rs:755
+msgid "An archive with this name exists: it will be replaced"
+msgstr ""
+
+#: src/dialogs.rs:756
+#, rust-format
+msgid "{n} archives already exist: they will be replaced"
+msgstr ""
+
+#: src/dialogs.rs:762 src/dialogs.rs:957
+msgid "Replace"
+msgstr ""
+
+#: src/dialogs.rs:762
+msgid "Compress"
+msgstr ""
+
+#: src/dialogs.rs:841 src/net_ui.rs:306 src/ram_ui.rs:460 crates/biomerge-app/src/text_view.rs:2870
+msgid "Password"
+msgstr ""
+
+#: src/dialogs.rs:845
+#, rust-format
+msgid "{more}The password is not kept; the rights end after 5 minutes without use."
+msgstr ""
+
+#: src/dialogs.rs:860
+msgid "Reading or writing here requires them"
+msgstr ""
+
+#: src/dialogs.rs:861
+#, rust-format
+msgid "{} are protected against deletion"
+msgstr ""
+
+#: src/dialogs.rs:862
+msgid "One item is protected against deletion"
+msgstr ""
+
+#: src/dialogs.rs:872
+msgid "The trash cannot take them: they will be permanently deleted."
+msgstr ""
+
+#: src/dialogs.rs:876
+msgid "Nothing has been touched yet. "
+msgstr ""
+
+#: src/dialogs.rs:888
+msgid "Leave them"
+msgstr ""
+
+#: src/dialogs.rs:888
+msgid "Leave it"
+msgstr ""
+
+#: src/dialogs.rs:889
+msgid "Cancel everything"
+msgstr ""
+
+#: src/dialogs.rs:918
+msgid "Not enough space"
+msgstr ""
+
+#: src/dialogs.rs:921
+#, rust-format
+msgid "{} to copy, {} free: {} short."
+msgstr ""
+
+#: src/dialogs.rs:922
+msgid "Files already there, skipped or replaced, would need less. If the disk fills up, the copy will stop and keep what is finished."
+msgstr ""
+
+#: src/dialogs.rs:923
+msgid "Copy anyway"
+msgstr ""
+
+#: src/dialogs.rs:938
+msgid "This name already exists"
+msgstr ""
+
+#: src/dialogs.rs:940
+msgid "New"
+msgstr ""
+
+#: src/dialogs.rs:940
+msgid "Existing"
+msgstr ""
+
+#: src/dialogs.rs:948
+msgid "  (newer)"
+msgstr ""
+
+#: src/dialogs.rs:953
+msgid "Apply to the next conflicts"
+msgstr ""
+
+#: src/dialogs.rs:958
+msgid "If newer"
+msgstr ""
+
+#: src/dialogs.rs:959
+msgid "Skip"
+msgstr ""
+
+#: src/dialogs.rs:960
+msgid "Keep both"
+msgstr ""
+
+#: src/dialogs.rs:961
+msgid "Stop everything"
+msgstr ""
+
+#: src/dialogs.rs:982
+msgid "Switch panel"
+msgstr ""
+
+#: src/dialogs.rs:983
+msgid "Mark and move down"
+msgstr ""
+
+#: src/dialogs.rs:983
+msgid "Space · Ins"
+msgstr ""
+
+#: src/dialogs.rs:984
+msgid "Extend the selection"
+msgstr ""
+
+#: src/dialogs.rs:984
+msgid "Shift+↑ · Shift+↓"
+msgstr ""
+
+#: src/dialogs.rs:985
+msgid "Up / down"
+msgstr ""
+
+#: src/dialogs.rs:986
+msgid "Next / previous match"
+msgstr ""
+
+#: src/dialogs.rs:987
+msgid "Sort…"
+msgstr ""
+
+#: src/dialogs.rs:988
+msgid "Slots: go there"
+msgstr ""
+
+#: src/dialogs.rs:988
+msgid "1 to 9"
+msgstr ""
+
+#: src/dialogs.rs:989
+msgid "Slots: store"
+msgstr ""
+
+#: src/dialogs.rs:989
+msgid "hold 1 to 9 · Alt+1 to 9"
+msgstr ""
+
+#: src/dialogs.rs:990
+msgid "Forget the clipboard"
+msgstr ""
+
+#: src/dialogs.rs:990
+msgid "Y · Esc"
+msgstr ""
+
+#: src/dialogs.rs:992
+msgid "Keyboard"
+msgstr ""
+
+#: src/dialogs.rs:1092
+msgid "Part of a name, a pattern, or text to find in files"
+msgstr ""
+
+#: src/dialogs.rs:1096
+#, rust-format
+msgid "{}{more} found among {} scanned{}"
+msgid_plural "{}{more} found among {} scanned{}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/dialogs.rs:1099
+msgid "Search"
+msgstr ""
+
+#: src/dialogs.rs:1107 src/ssh_ui.rs:476
+msgid "NAME"
+msgstr ""
+
+#: src/dialogs.rs:1107
+msgid "invoice, or *.rs;*.toml|target*"
+msgstr ""
+
+#: src/dialogs.rs:1108
+msgid "CONTENT"
+msgstr ""
+
+#: src/dialogs.rs:1108
+msgid "text in the files"
+msgstr ""
+
+#: src/dialogs.rs:1112
+msgid "IN"
+msgstr ""
+
+#: src/dialogs.rs:1117
+msgid "Hidden"
+msgstr ""
+
+#: src/dialogs.rs:1118 crates/biomerge-app/src/app.rs:1471 crates/biomerge-app/src/app.rs:1649
+msgid "Respect .gitignore"
+msgstr ""
+
+#: src/dialogs.rs:1120 crates/biomerge-app/src/app.rs:2482
+msgid "Case"
+msgstr ""
+
+#: src/dialogs.rs:1121
+msgid "Whole word"
+msgstr ""
+
+#: src/dialogs.rs:1122 crates/biomerge-app/src/app.rs:1987
+msgid "Regular expression"
+msgstr ""
+
+#: src/dialogs.rs:1158
+msgid "Searching…"
+msgstr ""
+
+#: src/dialogs.rs:1158
+msgid "Nothing found"
+msgstr ""
+
+#: src/dialogs.rs:1158
+msgid "Enter to start"
+msgstr ""
+
+#: src/dialogs.rs:1233 src/ram_ui.rs:94 src/ram_ui.rs:101 src/ram_ui.rs:102 src/ram_ui.rs:155
+msgid "Stop"
+msgstr ""
+
+#: src/dialogs.rs:1233
+msgid "Find"
+msgstr ""
+
+#: src/dialogs.rs:1235
+msgid "To the panel"
+msgstr ""
+
+#: src/dialogs.rs:1235
+msgid "Work on the results as if they were a folder"
+msgstr ""
+
+#: src/dialogs.rs:1237
+msgid "Edit  F4"
+msgstr ""
+
+#: src/dialogs.rs:1240
+msgid "View  F3"
+msgstr ""
+
+#: src/dialogs.rs:1243
+msgid "Go there  Enter"
+msgstr ""
+
+#: src/dialogs.rs:1298
+#, rust-format
+msgid "Results ({})"
+msgstr ""
+
+#: src/find.rs:46
+msgid "starting folder not found"
+msgstr ""
+
+#: src/find.rs:58
+msgid "invalid regular expression"
+msgstr ""
+
+#: src/main.rs:53
+msgid "archcommander [LEFT_FOLDER] [RIGHT_FOLDER]\n  --lang en|fr|es  interface language for this run\n  --bench PATH     measure how fast sizes are computed\n  --frames         report frames over 8.3 ms (120 Hz) and focus losses\n  --waste          count frames redrawn identically, and who asked for them\n  --delays         note in a file where a keystroke loses time (durations only)\n  --probe          measure startup time, then quit"
+msgstr ""
+
+#: src/main.rs:84
+#, rust-format
+msgid "Delays recorded in {}"
+msgstr ""
+
+#: src/map.rs:36
+msgid "This week"
+msgstr ""
+
+#: src/map.rs:36
+msgid "This month"
+msgstr ""
+
+#: src/map.rs:36
+msgid "< 6 months"
+msgstr ""
+
+#: src/map.rs:36
+msgid "< 1 year"
+msgstr ""
+
+#: src/map.rs:36
+msgid "< 3 years"
+msgstr ""
+
+#: src/map.rs:36
+msgid "Older"
+msgstr ""
+
+#: src/map.rs:40
+msgid "Videos"
+msgstr ""
+
+#: src/map.rs:40
+msgid "Images"
+msgstr ""
+
+#: src/map.rs:40 src/rename_ui.rs:627
+msgid "Music"
+msgstr ""
+
+#: src/map.rs:40
+msgid "Code"
+msgstr ""
+
+#: src/map.rs:40 crates/biomerge-app/src/app.rs:1513 crates/biomerge-app/src/app.rs:1694 crates/biomerge-app/src/app.rs:1695 crates/biomerge-app/src/app.rs:1698 crates/biomerge-app/src/app.rs:1700 crates/biomerge-app/src/app.rs:1701 crates/biomerge-app/src/app.rs:1702 crates/biomerge-app/src/app.rs:1703 crates/biomerge-app/src/app.rs:1706 crates/biomerge-app/src/app.rs:1710 crates/biomerge-app/src/app.rs:1712
+msgid "Documents"
+msgstr ""
+
+#: src/map.rs:358
+msgid "modified today"
+msgstr ""
+
+#: src/map.rs:359
+msgid "modified yesterday"
+msgstr ""
+
+#: src/map.rs:360
+#, rust-format
+msgid "modified {d} day ago"
+msgid_plural "modified {d} days ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/map.rs:361
+#, rust-format
+msgid "modified {} month ago"
+msgid_plural "modified {} months ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/map.rs:362
+#, rust-format
+msgid "modified {} year ago"
+msgid_plural "modified {} years ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/map.rs:642 src/map.rs:647 src/ram_ui.rs:332 src/rings.rs:276
+msgid "Reading…"
+msgstr ""
+
+#: src/map.rs:646 src/rings.rs:278
+msgid "Unreadable folder"
+msgstr ""
+
+#: src/map.rs:648 src/rings.rs:279
+msgid "Computing sizes…"
+msgstr ""
+
+#: src/map.rs:648 src/rings.rs:279
+#, rust-format
+msgid "Computing sizes… {}"
+msgstr ""
+
+#: src/map.rs:649 src/rings.rs:281
+msgid "Nothing that takes up space"
+msgstr ""
+
+#: src/map.rs:794 src/rings.rs:348
+#, rust-format
+msgid "{name}: {}"
+msgstr ""
+
+#: src/map.rs:796 src/rings.rs:378
+msgid "< 1%"
+msgstr ""
+
+#: src/map.rs:796 src/rings.rs:378 src/sheet.rs:561
+#, rust-format
+msgid "{:.0}%"
+msgstr ""
+
+#: src/map.rs:809
+msgid "Color by type"
+msgstr ""
+
+#: src/map.rs:901
+msgid "Unmark all"
+msgstr ""
+
+#: src/map.rs:908
+#, rust-format
+msgid "{} item marked, {} to free"
+msgid_plural "{} items marked, {} to free"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/map.rs:910
+msgid "Click: enter   ·   ← : up   ·   right-click or Space: mark   ·   Enter: show in the panel   ·   Del: trash   ·   T: age or type"
+msgstr ""
+
+#: src/map.rs:924 src/ram.rs:786 src/rings.rs:56
+#, rust-format
+msgid "{} other"
+msgid_plural "{} others"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/net.rs:113
+#, rust-format
+msgid "{} on {}"
+msgstr ""
+
+#: src/net.rs:236
+#, rust-format
+msgid "{tool} not found (package {pkg})"
+msgstr ""
+
+#: src/net.rs:265
+msgid "the share is open, but its folder does not show up (package gvfs)"
+msgstr ""
+
+#: src/net.rs:304 src/net.rs:364 src/net.rs:428 src/net.rs:514
+msgid "the server is not responding"
+msgstr ""
+
+#: src/net.rs:323
+msgid "its fingerprint cannot be read; connect to it once with “ssh” in a terminal"
+msgstr ""
+
+#: src/net.rs:355
+msgid "the server asks an unexpected question"
+msgstr ""
+
+#: src/net.rs:378
+msgid "access denied: this server accepts none of the keys offered"
+msgstr ""
+
+#: src/net.rs:379
+msgid "connection refused: no SSH service at this address"
+msgstr ""
+
+#: src/net.rs:430
+msgid "this server does not share files"
+msgstr ""
+
+#: src/net.rs:432
+msgid "this share does not exist"
+msgstr ""
+
+#: src/net.rs:434 src/net.rs:680
+msgid "server not found"
+msgstr ""
+
+#: src/net.rs:436
+msgid "its identity has changed since last time. If that is expected (server reinstalled), remove its old line from ~/.ssh/known_hosts"
+msgstr ""
+
+#: src/net.rs:438
+msgid "the connection failed"
+msgstr ""
+
+#: src/net.rs:440
+msgid "gvfs cannot open this share (package gvfs-smb)"
+msgstr ""
+
+#: src/net.rs:442
+msgid "connection failed"
+msgstr ""
+
+#: src/net.rs:449
+msgid "gio not found (package glib2)"
+msgstr ""
+
+#: src/net.rs:455
+msgid "still in use by a program"
+msgstr ""
+
+#: src/net.rs:554
+msgid "Router"
+msgstr ""
+
+#: src/net.rs:555
+msgid "File server"
+msgstr ""
+
+#: src/net.rs:556
+msgid "This computer"
+msgstr ""
+
+#: src/net.rs:557 src/places.rs:23
+msgid "Computer"
+msgstr ""
+
+#: src/net.rs:558
+msgid "Printer"
+msgstr ""
+
+#: src/net.rs:559
+msgid "Television"
+msgstr ""
+
+#: src/net.rs:560
+msgid "Speaker"
+msgstr ""
+
+#: src/net.rs:561
+msgid "Phone or tablet"
+msgstr ""
+
+#: src/net.rs:562
+msgid "Smart home"
+msgstr ""
+
+#: src/net.rs:563
+msgid "Game console"
+msgstr ""
+
+#: src/net.rs:607
+msgid "Internet router"
+msgstr ""
+
+#: src/net.rs:609
+#, rust-format
+msgid "{} device"
+msgstr ""
+
+#: src/net.rs:611
+msgid "Unnamed device"
+msgstr ""
+
+#: src/net_ui.rs:101
+#, rust-format
+msgid "Connecting to {}…"
+msgstr ""
+
+#: src/net_ui.rs:134
+#, rust-format
+msgid "{label}: connected. ~/.ssh/config extended to open folders despite RemoteCommand"
+msgstr ""
+
+#: src/net_ui.rs:153
+msgid "password required"
+msgstr ""
+
+#: src/net_ui.rs:154
+msgid "server not known yet, to be confirmed"
+msgstr ""
+
+#: src/net_ui.rs:155
+msgid "its RemoteCommand, in ~/.ssh/config, prevents opening its folders"
+msgstr ""
+
+#: src/net_ui.rs:158
+#, rust-format
+msgid "{}: {s}"
+msgstr ""
+
+#: src/net_ui.rs:183
+#, rust-format
+msgid "{}: disconnected"
+msgstr ""
+
+#: src/net_ui.rs:240
+msgid "xdg-open not found (package xdg-utils)"
+msgstr ""
+
+#: src/net_ui.rs:245
+#, rust-format
+msgid "{s}: address copied"
+msgstr ""
+
+#: src/net_ui.rs:258
+msgid "Type “server”, “smb://server/share” or “sftp://name@server”"
+msgstr ""
+
+#: src/net_ui.rs:300
+msgid "This share requires a name and a password"
+msgstr ""
+
+#: src/net_ui.rs:301
+msgid "This SSH key is protected by a passphrase"
+msgstr ""
+
+#: src/net_ui.rs:302
+msgid "This server requires a password"
+msgstr ""
+
+#: src/net_ui.rs:306
+msgid "User"
+msgstr ""
+
+#: src/net_ui.rs:306
+msgid "Passphrase"
+msgstr ""
+
+#: src/net_ui.rs:320
+msgid "Denied"
+msgstr ""
+
+#: src/net_ui.rs:322
+msgid "Name or password denied"
+msgstr ""
+
+#: src/net_ui.rs:324
+msgid "Those of the Windows share, set in Freebox OS: not those of the subscriber account"
+msgstr ""
+
+#: src/net_ui.rs:333
+msgid "Remember"
+msgstr ""
+
+#: src/net_ui.rs:333
+msgid "In the desktop keyring: next time, the share opens on its own"
+msgstr ""
+
+#: src/net_ui.rs:343 src/net_ui.rs:467
+msgid "Log in"
+msgstr ""
+
+#: src/net_ui.rs:351
+msgid "First access to this SSH server"
+msgstr ""
+
+#: src/net_ui.rs:352
+msgid "Its fingerprint, to compare with the one its administrator gives:"
+msgstr ""
+
+#: src/net_ui.rs:356
+msgid "Once accepted, it is recorded in ~/.ssh/known_hosts and no longer asked."
+msgstr ""
+
+#: src/net_ui.rs:360
+msgid "Trust"
+msgstr ""
+
+#: src/net_ui.rs:423 src/net_ui.rs:460 src/panel.rs:832 src/places.rs:87 src/places.rs:88
+msgid "Disconnect"
+msgstr ""
+
+#: src/net_ui.rs:425 src/net_ui.rs:464 src/places.rs:164
+msgid "connected"
+msgstr ""
+
+#: src/net_ui.rs:435
+msgid "click: copy the address"
+msgstr ""
+
+#: src/net_ui.rs:436
+msgid "Web page"
+msgstr ""
+
+#: src/net_ui.rs:440
+msgid "reading shares…"
+msgstr ""
+
+#: src/net_ui.rs:442
+msgid "no shares"
+msgstr ""
+
+#: src/net_ui.rs:467
+msgid "Protected shares"
+msgstr ""
+
+#: src/net_ui.rs:527
+#, rust-format
+msgid "{n} device"
+msgid_plural "{n} devices"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/net_ui.rs:527
+msgid ", searching…"
+msgstr ""
+
+#: src/net_ui.rs:528 src/places.rs:203
+msgid "Network"
+msgstr ""
+
+#: src/net_ui.rs:536
+msgid "Disks and shares"
+msgstr ""
+
+#: src/net_ui.rs:536 src/places.rs:25
+msgid "SSH servers"
+msgstr ""
+
+#: src/net_ui.rs:536
+msgid "Other devices"
+msgstr ""
+
+#: src/net_ui.rs:568
+msgid "No shares found. An address can be given below."
+msgstr ""
+
+#: src/net_ui.rs:581
+msgid "Other address: nas, smb://server/share or sftp://name@server"
+msgstr ""
+
+#: src/net_ui.rs:594
+#, rust-format
+msgid "Connecting to {n}…"
+msgstr ""
+
+#: src/net_ui.rs:596
+msgid "Enter: open. Nothing runs when this window is closed."
+msgstr ""
+
+#: src/notice.rs:31
+msgid "An answer is needed"
+msgstr ""
+
+#: src/notice.rs:41 src/notice.rs:42
+msgid "Failed"
+msgstr ""
+
+#: src/notice.rs:42
+#, rust-format
+msgid "{}\n{} errors"
+msgstr ""
+
+#: src/notice.rs:43 src/palette.rs:367
+msgid "Done"
+msgstr ""
+
+#: src/openers.rs:99
+msgid "Default application"
+msgstr ""
+
+#: src/ops.rs:191
+#, rust-format
+msgid "{} items"
+msgstr ""
+
+#: src/ops.rs:200
+#, rust-format
+msgid "Moving {} → {}"
+msgstr ""
+
+#: src/ops.rs:200
+#, rust-format
+msgid "Copying {} → {}"
+msgstr ""
+
+#: src/ops.rs:202
+#, rust-format
+msgid "Moving {} to the trash"
+msgstr ""
+
+#: src/ops.rs:203
+#, rust-format
+msgid "Deleting {}"
+msgstr ""
+
+#: src/ops.rs:204
+msgid "Emptying the trash"
+msgstr ""
+
+#: src/ops.rs:205
+#, rust-format
+msgid "Restoring {}"
+msgstr ""
+
+#: src/ops.rs:207
+#, rust-format
+msgid "Compressing to {}"
+msgstr ""
+
+#: src/ops.rs:208
+#, rust-format
+msgid "Compressing into {} archives"
+msgstr ""
+
+#: src/ops.rs:212 src/ops.rs:215
+#, rust-format
+msgid "Extracting {}"
+msgstr ""
+
+#: src/ops.rs:217
+#, rust-format
+msgid "Updating {}"
+msgstr ""
+
+#: src/ops.rs:218
+#, rust-format
+msgid "Undo: {title}"
+msgstr ""
+
+#: src/ops.rs:363
+msgid "cancelled"
+msgstr ""
+
+#: src/ops.rs:432
+msgid "writing to disk…"
+msgstr ""
+
+#: src/ops.rs:437
+#, rust-format
+msgid "The destination disk did not confirm the write, the originals are kept: {}"
+msgstr ""
+
+#: src/ops.rs:493
+msgid "waiting: another copy is using this disk"
+msgstr ""
+
+#: src/ops.rs:570 src/ram.rs:902 src/ram.rs:965 src/ram.rs:978 src/ram.rs:988
+msgid "still there"
+msgstr ""
+
+#: src/ops.rs:636
+#, rust-format
+msgid "{}: {}. Stopped there; what was finished is kept."
+msgstr ""
+
+#: src/ops.rs:880
+msgid "unknown archive extension"
+msgstr ""
+
+#: src/ops.rs:911
+msgid "empty archive"
+msgstr ""
+
+#: src/ops.rs:1013
+msgid "this archive format cannot be modified"
+msgstr ""
+
+#: src/ops.rs:1043
+msgid "name is not UTF-8"
+msgstr ""
+
+#: src/ops.rs:1046
+msgid "the archive cannot contain itself"
+msgstr ""
+
+#: src/ops.rs:1073
+msgid "nothing was changed in the archive"
+msgstr ""
+
+#: src/ops.rs:1131
+msgid "7z deletes an archive that becomes empty: delete the file itself instead"
+msgstr ""
+
+#: src/ops.rs:1136
+msgid "the archive changed in the meantime, nothing was replaced"
+msgstr ""
+
+#: src/ops.rs:1182
+#, rust-format
+msgid "{} not found ({e})"
+msgstr ""
+
+#: src/ops.rs:1288
+msgid "cannot copy a folder into itself"
+msgstr ""
+
+#: src/ops.rs:1310
+msgid "source and target are the same file"
+msgstr ""
+
+#: src/ops.rs:1335
+msgid "a folder cannot replace a file, nor the other way round"
+msgstr ""
+
+#: src/ops.rs:1480
+msgid "symbolic link: a network share does not accept them"
+msgstr ""
+
+#: src/ops.rs:1488
+msgid "special file (pipe, socket, device) skipped"
+msgstr ""
+
+#: src/ops.rs:1564
+msgid "modified during the move, the original is kept"
+msgstr ""
+
+#: src/ops.rs:1568
+msgid "the copy is missing or incomplete, the original is kept"
+msgstr ""
+
+#: src/ops.rs:1622
+msgid "a disk is mounted here, eject it first"
+msgstr ""
+
+#: src/ops.rs:1623
+#, rust-format
+msgid "a disk is mounted inside ({}), eject it first"
+msgstr ""
+
+#: src/ops.rs:1784
+msgid "sudo not found"
+msgstr ""
+
+#: src/ops.rs:1795
+#, rust-format
+msgid "raw message: {e:?}"
+msgstr ""
+
+#: src/ops.rs:1797
+msgid "this account has no administrator rights"
+msgstr ""
+
+#: src/ops.rs:1799 src/ram.rs:903
+msgid "password denied"
+msgstr ""
+
+#: src/ops.rs:1801
+msgid "sudo failed"
+msgstr ""
+
+#: src/ops.rs:1816
+msgid "permission denied"
+msgstr ""
+
+#: src/ops.rs:1819
+msgid "disk full"
+msgstr ""
+
+#: src/ops.rs:1820
+msgid "disk quota reached"
+msgstr ""
+
+#: src/ops.rs:1821
+msgid "read-only file system"
+msgstr ""
+
+#: src/ops.rs:1822
+msgid "not a folder"
+msgstr ""
+
+#: src/ops.rs:1831 src/rename.rs:386
+msgid "empty name"
+msgstr ""
+
+#: src/ops.rs:1867
+msgid "suspicious path in the archive"
+msgstr ""
+
+#: src/ops.rs:1892
+msgid "invalid name"
+msgstr ""
+
+#: src/palette.rs:51
+#, rust-format
+msgid "Slot {n}"
+msgstr ""
+
+#: src/palette.rs:55
+msgid "on the left"
+msgstr ""
+
+#: src/palette.rs:55
+msgid "on the right"
+msgstr ""
+
+#: src/palette.rs:56
+#, rust-format
+msgid "Tab {}"
+msgstr ""
+
+#: src/palette.rs:110
+msgid "Command, favorite or tab"
+msgstr ""
+
+#: src/palette.rs:110
+msgid "a few letters are enough"
+msgstr ""
+
+#: src/palette.rs:137
+msgid "Nothing like that"
+msgstr ""
+
+#: src/palette.rs:252
+msgid "Enter or click the letter to change it, Del to remove"
+msgstr ""
+
+#: src/palette.rs:268
+msgid "This key is already used in the favorites list: choose another one"
+msgstr ""
+
+#: src/palette.rs:272
+#, rust-format
+msgid "{c} belonged to “{o}”: the two swapped keys"
+msgstr ""
+
+#: src/palette.rs:273
+#, rust-format
+msgid "“{me}”: g then {c}"
+msgstr ""
+
+#: src/palette.rs:279
+#, rust-format
+msgid "“{}” no longer has a key"
+msgstr ""
+
+#: src/palette.rs:337
+msgid "Change the letter"
+msgstr ""
+
+#: src/palette.rs:343
+msgid "type the new letter… (Backspace: none)"
+msgstr ""
+
+#: src/palette.rs:346
+msgid "Remove from favorites (the folder is not touched)"
+msgstr ""
+
+#: src/palette.rs:361
+msgid "Put back"
+msgstr ""
+
+#: src/palette.rs:369
+msgid "Add the current folder"
+msgstr ""
+
+#: src/palette.rs:377
+#, rust-format
+msgid "“{}” removed."
+msgstr ""
+
+#: src/palette.rs:382
+#, rust-format
+msgid "“{}” put back"
+msgstr ""
+
+#: src/palette.rs:391
+msgid "Added. Type another letter to change the suggested one"
+msgstr ""
+
+#: src/panel.rs:810
+msgid "Extract all"
+msgstr ""
+
+#: src/panel.rs:810
+msgid "Extracts the whole archive into a folder next to it"
+msgstr ""
+
+#: src/panel.rs:814
+msgid "New…"
+msgstr ""
+
+#: src/panel.rs:814
+msgid "Adds a connection to ~/.ssh/config (F7)"
+msgstr ""
+
+#: src/panel.rs:815
+msgid "Edit…"
+msgstr ""
+
+#: src/panel.rs:815
+msgid "Name, address, user, port, key and password of this connection (F4)"
+msgstr ""
+
+#: src/panel.rs:816
+msgid "Removes this connection from ~/.ssh/config, after confirmation (Del)"
+msgstr ""
+
+#: src/panel.rs:818
+msgid "Network…"
+msgstr ""
+
+#: src/panel.rs:818
+msgid "Nearby devices and shares, or an address to type"
+msgstr ""
+
+#: src/panel.rs:826 src/places.rs:91
+msgid "Empty the trash"
+msgstr ""
+
+#: src/panel.rs:826 src/places.rs:91
+msgid "Permanently deletes everything in it, after confirmation"
+msgstr ""
+
+#: src/panel.rs:829
+#, rust-format
+msgid "Restore ({n})"
+msgstr ""
+
+#: src/panel.rs:829
+msgid "Restore"
+msgstr ""
+
+#: src/panel.rs:829
+msgid "Puts the selection back in its original place"
+msgstr ""
+
+#: src/panel.rs:832
+msgid "Closes the connection to this share or server"
+msgstr ""
+
+#: src/panel.rs:837 src/places.rs:85
+msgid "Eject"
+msgstr ""
+
+#: src/panel.rs:837
+#, rust-format
+msgid "Eject {}"
+msgstr ""
+
+#: src/panel.rs:838 src/places.rs:85
+msgid "Unmounts the volume so that it can be unplugged"
+msgstr ""
+
+#: src/panel.rs:843
+msgid "Volumes"
+msgstr ""
+
+#: src/panel.rs:843
+msgid "All disks and mounts"
+msgstr ""
+
+#: src/panel.rs:848
+msgid "Administrator"
+msgstr ""
+
+#: src/panel.rs:848
+msgid "Administrator rights active. Click to give them up; they end on their own after 5 minutes without use"
+msgstr ""
+
+#: src/panel.rs:1195
+msgid "favorite folders  (g)"
+msgstr ""
+
+#: src/panel.rs:1198
+#, rust-format
+msgid "{status}{}\nDouble-click: {twice}"
+msgstr ""
+
+#: src/panel.rs:1345
+msgid "Computer: volumes and network"
+msgstr ""
+
+#: src/panel.rs:1421
+msgid "Connections from ~/.ssh/config"
+msgstr ""
+
+#: src/panel.rs:1421
+msgid "Disks, mounts and network"
+msgstr ""
+
+#: src/panel.rs:1424 src/panel.rs:1425 src/rename_ui.rs:625
+msgid "Name"
+msgstr ""
+
+#: src/panel.rs:1426
+msgid "Ext"
+msgstr ""
+
+#: src/panel.rs:1428
+msgid "Files"
+msgstr ""
+
+#: src/panel.rs:1778
+msgid "Nothing matches the filter"
+msgstr ""
+
+#: src/panel.rs:1778 src/rings.rs:280
+msgid "Empty folder"
+msgstr ""
+
+#: src/panel.rs:1778
+msgid "Only hidden items (press .)"
+msgstr ""
+
+#: src/panel.rs:1809
+msgid "Enter: mount or connect"
+msgstr ""
+
+#: src/panel.rs:1809
+msgid "Enter: open"
+msgstr ""
+
+#: src/panel.rs:1844
+#, rust-format
+msgid "{bad} name to fix out of {n}"
+msgid_plural "{bad} names to fix out of {n}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/panel.rs:1844
+#, rust-format
+msgid "{n} cursors  ·  /1 or /001: counter  ·  Enter confirms, Esc cancels"
+msgstr ""
+
+#: src/panel.rs:1855 src/places.rs:436
+#, rust-format
+msgid "{} free"
+msgstr ""
+
+#: src/places.rs:84
+msgid "Mount"
+msgstr ""
+
+#: src/places.rs:84
+msgid "Mounts this volume and opens it"
+msgstr ""
+
+#: src/places.rs:86 src/places.rs:89
+msgid "Connect"
+msgstr ""
+
+#: src/places.rs:86
+msgid "Opens this server's folders"
+msgstr ""
+
+#: src/places.rs:87
+msgid "Closes the connection to this server"
+msgstr ""
+
+#: src/places.rs:88
+msgid "Leaves this network share"
+msgstr ""
+
+#: src/places.rs:89
+msgid "Opens this network share"
+msgstr ""
+
+#: src/places.rs:90
+msgid "New connection…"
+msgstr ""
+
+#: src/places.rs:90
+msgid "Adds a connection to ~/.ssh/config"
+msgstr ""
+
+#: src/places.rs:117
+#, rust-format
+msgid "{fs}, {size}, not mounted"
+msgstr ""
+
+#: src/places.rs:164
+msgid "disconnected"
+msgstr ""
+
+#: src/places.rs:169
+msgid ", connected"
+msgstr ""
+
+#: src/places.rs:174
+#, rust-format
+msgid "network share, {state}"
+msgstr ""
+
+#: src/places.rs:186 src/places.rs:319
+msgid "System"
+msgstr ""
+
+#: src/places.rs:200
+msgid "no saved connections"
+msgstr ""
+
+#: src/places.rs:200
+#, rust-format
+msgid "{n} server"
+msgid_plural "{n} servers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/places.rs:200
+#, rust-format
+msgid ", {on} connected"
+msgid_plural ", {on} connected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/places.rs:203
+msgid "nearby devices and shares"
+msgstr ""
+
+#: src/places.rs:244
+#, rust-format
+msgid "{dev} is mounted"
+msgstr ""
+
+#: src/places.rs:248 src/special.rs:158
+msgid "udisksctl not found (package udisks2)"
+msgstr ""
+
+#: src/places.rs:335
+msgid "No SSH servers: “New connection…” adds one"
+msgstr ""
+
+#: src/places.rs:402
+#, rust-format
+msgid "Mounting “{}”…"
+msgstr ""
+
+#: src/places.rs:415
+#, rust-format
+msgid "“{}” is not mounted"
+msgstr ""
+
+#: src/places.rs:416
+msgid "Nothing to eject here: choose a removable volume or a share"
+msgstr ""
+
+#: src/prefs.rs:75
+#, rust-format
+msgid "Settings not saved: {e}"
+msgstr ""
+
+#: src/prefs.rs:95
+msgid "Everything is at its default"
+msgstr ""
+
+#: src/prefs.rs:96
+#, rust-format
+msgid "{n} setting changed"
+msgid_plural "{n} settings changed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/prefs.rs:98
+msgid "Settings"
+msgstr ""
+
+#: src/prefs.rs:99
+msgid "Search for a setting…"
+msgstr ""
+
+#: src/prefs.rs:105
+#, rust-format
+msgid "{e}\nFix the file to change settings here."
+msgstr ""
+
+#: src/prefs.rs:120
+msgid "No matching setting"
+msgstr ""
+
+#: src/prefs.rs:140
+msgid "Open settings.json"
+msgstr ""
+
+#: src/prefs.rs:182 crates/biomerge-app/src/app.rs:3001
+msgid "Default"
+msgstr ""
+
+#: src/prefs.rs:183
+msgid "Removes this setting from the file"
+msgstr ""
+
+#: src/prefs.rs:197
+#, rust-format
+msgid "{} Default: {}{}{unit}"
+msgstr ""
+
+#: src/prefs.rs:223
+msgid "Yes"
+msgstr ""
+
+#: src/prefs.rs:223
+msgid "No"
+msgstr ""
+
+#: src/prefs.rs:254
+#, rust-format
+msgid "Default: {empty}"
+msgstr ""
+
+#: src/prefs.rs:257
+msgid "No font at this location"
+msgstr ""
+
+#: src/ram.rs:43
+msgid "Running applications"
+msgstr ""
+
+#: src/ram.rs:45
+msgid "Desktop and session"
+msgstr ""
+
+#: src/ram.rs:47
+msgid "Background services"
+msgstr ""
+
+#: src/ram.rs:48
+msgid "Temporary files in memory"
+msgstr ""
+
+#: src/ram.rs:49
+msgid "Swap"
+msgstr ""
+
+#: src/ram.rs:50
+msgid "Video memory"
+msgstr ""
+
+#: src/ram.rs:51
+msgid "Kernel and drivers"
+msgstr ""
+
+#: src/ram.rs:52
+msgid "Reclaimable cache"
+msgstr ""
+
+#: src/ram.rs:244
+msgid "window management"
+msgstr ""
+
+#: src/ram.rs:246
+msgid "X11 applications"
+msgstr ""
+
+#: src/ram.rs:250
+msgid "volumes and shares"
+msgstr ""
+
+#: src/ram.rs:252
+msgid "xdg portals"
+msgstr ""
+
+#: src/ram.rs:252
+msgid "file choosers, screen capture"
+msgstr ""
+
+#: src/ram.rs:254
+msgid "D-Bus and accessibility"
+msgstr ""
+
+#: src/ram.rs:254
+msgid "messages between applications"
+msgstr ""
+
+#: src/ram.rs:256
+msgid "keyboard input"
+msgstr ""
+
+#: src/ram.rs:258
+msgid "Keyring and keys"
+msgstr ""
+
+#: src/ram.rs:258
+msgid "passwords"
+msgstr ""
+
+#: src/ram.rs:353 src/ram.rs:691
+msgid "container"
+msgid_plural "containers"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ram.rs:356
+msgid "Docker engine"
+msgstr ""
+
+#: src/ram.rs:356
+msgid "dockerd and containerd"
+msgstr ""
+
+#: src/ram.rs:363 src/ram.rs:550 src/ram.rs:707
+msgid "system"
+msgstr ""
+
+#: src/ram.rs:367
+msgid "Bar and panels"
+msgstr ""
+
+#: src/ram.rs:378
+msgid "Omarchy tools"
+msgstr ""
+
+#: src/ram.rs:378
+msgid "monitoring, sleep, settings"
+msgstr ""
+
+#: src/ram.rs:388
+msgid "user service"
+msgstr ""
+
+#: src/ram.rs:392
+msgid "Session"
+msgstr ""
+
+#: src/ram.rs:392
+msgid "session start and tracking"
+msgstr ""
+
+#: src/ram.rs:412
+msgid "in a terminal"
+msgstr ""
+
+#: src/ram.rs:412
+#, rust-format
+msgid "terminal, {cwd}, no. {}"
+msgstr ""
+
+#: src/ram.rs:419
+msgid "this window and its terminals"
+msgstr ""
+
+#: src/ram.rs:421
+msgid "terminal"
+msgstr ""
+
+#: src/ram.rs:550
+msgid "running"
+msgstr ""
+
+#: src/ram.rs:619
+#, rust-format
+msgid "{:.1} GB"
+msgstr ""
+
+#: src/ram.rs:665
+msgid "process"
+msgid_plural "processes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ram.rs:673
+#, rust-format
+msgid "including {} of video memory"
+msgstr ""
+
+#: src/ram.rs:685
+msgid "program"
+msgid_plural "programs"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ram.rs:686
+msgid "Omarchy's bar, tools and applications"
+msgstr ""
+
+#: src/ram.rs:687
+msgid "Windows, sound, portals: needed by the session"
+msgstr ""
+
+#: src/ram.rs:689
+msgid "Stopped: uses nothing"
+msgstr ""
+
+#: src/ram.rs:690
+msgid "Engine running, no containers"
+msgstr ""
+
+#: src/ram.rs:693
+msgid "service"
+msgid_plural "services"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ram.rs:712
+msgid "unused for more than a day"
+msgstr ""
+
+#: src/ram.rs:713 src/ram_ui.rs:115
+msgid "recent"
+msgstr ""
+
+#: src/ram.rs:721
+#, rust-format
+msgid "/tmp and other folders in RAM: {} of files"
+msgstr ""
+
+#: src/ram.rs:723
+msgid ", partly in swap"
+msgstr ""
+
+#: src/ram.rs:726
+#, rust-format
+msgid "; {} to clean up"
+msgstr ""
+
+#: src/ram.rs:736
+#, rust-format
+msgid "{} of {}{}"
+msgstr ""
+
+#: src/ram.rs:736
+msgid ", compressed in RAM"
+msgstr ""
+
+#: src/ram.rs:736
+msgid ", on disk"
+msgstr ""
+
+#: src/ram.rs:743
+msgid "No swap"
+msgstr ""
+
+#: src/ram.rs:744
+#, rust-format
+msgid "Empty, {} available"
+msgstr ""
+
+#: src/ram.rs:745
+#, rust-format
+msgid "{} stored: too much to go back to RAM"
+msgstr ""
+
+#: src/ram.rs:746
+#, rust-format
+msgid "{} stored of {}"
+msgstr ""
+
+#: src/ram.rs:755
+msgid "Not counting what is already included in each program"
+msgstr ""
+
+#: src/ram.rs:755
+msgid "Shared"
+msgstr ""
+
+#: src/ram.rs:755
+msgid "window images, screen"
+msgstr ""
+
+#: src/ram.rs:759
+msgid "Kernel structures"
+msgstr ""
+
+#: src/ram.rs:759
+msgid "files, network, processes"
+msgstr ""
+
+#: src/ram.rs:760
+msgid "Page tables"
+msgstr ""
+
+#: src/ram.rs:760
+msgid "addresses of each program"
+msgstr ""
+
+#: src/ram.rs:761
+msgid "Stacks and per-core data"
+msgstr ""
+
+#: src/ram.rs:766
+msgid "Drivers and buffers"
+msgstr ""
+
+#: src/ram.rs:766
+msgid "Wi-Fi, camera…: the kernel gives no details"
+msgstr ""
+
+#: src/ram.rs:768
+msgid "Essential, managed by Linux"
+msgstr ""
+
+#: src/ram.rs:771
+msgid "Recently read files"
+msgstr ""
+
+#: src/ram.rs:771
+msgid "Names and folders"
+msgstr ""
+
+#: src/ram.rs:773
+msgid "Video driver reserve"
+msgstr ""
+
+#: src/ram.rs:773
+msgid "released by programs, kept for reuse"
+msgstr ""
+
+#: src/ram.rs:775
+msgid "Speeds up disk and video; given back on its own as soon as a program needs it"
+msgstr ""
+
+#: src/ram.rs:786
+msgid "less than 1 MB each"
+msgstr ""
+
+#: src/ram.rs:902
+#, rust-format
+msgid "{name} is still there: it may be waiting for an answer"
+msgstr ""
+
+#: src/ram.rs:904
+#, rust-format
+msgid "{name}: {e}"
+msgstr ""
+
+#: src/ram.rs:913
+msgid "closed"
+msgstr ""
+
+#: src/ram.rs:914
+msgid "restarted"
+msgstr ""
+
+#: src/ram.rs:915
+msgid "stopped"
+msgstr ""
+
+#: src/ram.rs:916
+msgid "emptied"
+msgstr ""
+
+#: src/ram.rs:917
+msgid "cleaned up"
+msgstr ""
+
+#: src/ram.rs:919
+#, rust-format
+msgid "{name}: {what}, {} freed"
+msgstr ""
+
+#: src/ram.rs:919
+#, rust-format
+msgid "{name}: {what}"
+msgstr ""
+
+#: src/ram.rs:924
+#, rust-format
+msgid "{cmd} not found"
+msgstr ""
+
+#: src/ram.rs:1003
+#, rust-format
+msgid "{} was just used"
+msgstr ""
+
+#: src/ram.rs:1013
+#, rust-format
+msgid "{n} items left, including {}"
+msgstr ""
+
+#: src/ram_ui.rs:90
+#, rust-format
+msgid "Its {} processes will be stopped. "
+msgstr ""
+
+#: src/ram_ui.rs:92
+#, rust-format
+msgid "Force {name} to stop?"
+msgstr ""
+
+#: src/ram_ui.rs:92
+#, rust-format
+msgid "{n}Anything unsaved will be lost."
+msgstr ""
+
+#: src/ram_ui.rs:92 src/ram_ui.rs:152
+msgid "Force"
+msgstr ""
+
+#: src/ram_ui.rs:94
+#, rust-format
+msgid "Stop {name}?"
+msgstr ""
+
+#: src/ram_ui.rs:94
+#, rust-format
+msgid "{}\n{n}Work in progress will be interrupted."
+msgstr ""
+
+#: src/ram_ui.rs:96
+#, rust-format
+msgid "Close {name}?"
+msgstr ""
+
+#: src/ram_ui.rs:96
+#, rust-format
+msgid "{n}If there is unsaved work, the application may ask what to do with it."
+msgstr ""
+
+#: src/ram_ui.rs:99
+msgid "Restart the Omarchy bar?"
+msgstr ""
+
+#: src/ram_ui.rs:99
+msgid "It disappears for a moment and comes back with fresh memory. Open windows are not touched."
+msgstr ""
+
+#: src/ram_ui.rs:99 src/ram_ui.rs:100 src/ram_ui.rs:154
+msgid "Restart"
+msgstr ""
+
+#: src/ram_ui.rs:100
+#, rust-format
+msgid "Restart {name}?"
+msgstr ""
+
+#: src/ram_ui.rs:100
+#, rust-format
+msgid "{u} stops for a moment, then comes back with fresh memory."
+msgstr ""
+
+#: src/ram_ui.rs:101
+#, rust-format
+msgid "Stop the container {name}?"
+msgstr ""
+
+#: src/ram_ui.rs:101
+msgid "It is not deleted: “docker start” restarts it."
+msgstr ""
+
+#: src/ram_ui.rs:102
+msgid "Stop Docker?"
+msgstr ""
+
+#: src/ram_ui.rs:102
+#, rust-format
+msgid "{}. Running containers stop too; Docker will start again at the next docker command."
+msgstr ""
+
+#: src/ram_ui.rs:103
+msgid "Empty the swap?"
+msgstr ""
+
+#: src/ram_ui.rs:103
+#, rust-format
+msgid "{}. Everything goes back to RAM, then swap is turned on again. This can take a minute."
+msgstr ""
+
+#: src/ram_ui.rs:104
+msgid "Empty the cache?"
+msgstr ""
+
+#: src/ram_ui.rs:104
+msgid "Harmless, but rarely useful: Linux already gives this memory back as soon as a program needs it, and the next reads will be slower."
+msgstr ""
+
+#: src/ram_ui.rs:113
+#, rust-format
+msgid "Delete {n} item from /tmp?"
+msgid_plural "Delete {n} items from /tmp?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/ram_ui.rs:113
+#, rust-format
+msgid "{}.\nNo program is using them and nothing has touched them for a day. They will not go through the trash.\n\n{}"
+msgstr ""
+
+#: src/ram_ui.rs:115
+msgid "It changed less than a day ago: a program may still need it. "
+msgstr ""
+
+#: src/ram_ui.rs:116
+#, rust-format
+msgid "Delete {name}?"
+msgstr ""
+
+#: src/ram_ui.rs:116
+#, rust-format
+msgid "{r}It will not go through the trash."
+msgstr ""
+
+#: src/ram_ui.rs:157
+msgid "Clean up"
+msgstr ""
+
+#: src/ram_ui.rs:168
+#, rust-format
+msgid "including {} for hardware"
+msgstr ""
+
+#: src/ram_ui.rs:168
+msgid "kernel and drivers"
+msgstr ""
+
+#: src/ram_ui.rs:170
+msgid "Total"
+msgstr ""
+
+#: src/ram_ui.rs:170
+#, rust-format
+msgid "{} usable"
+msgstr ""
+
+#: src/ram_ui.rs:170
+msgid "Installed memory, and what Linux gets of it"
+msgstr ""
+
+#: src/ram_ui.rs:171
+msgid "Used"
+msgstr ""
+
+#: src/ram_ui.rs:171
+#, rust-format
+msgid "including {} reclaimable"
+msgstr ""
+
+#: src/ram_ui.rs:171
+msgid "Everything that is not empty, including the cache, which Linux gives back as soon as needed"
+msgstr ""
+
+#: src/ram_ui.rs:172
+msgid "Really used"
+msgstr ""
+
+#: src/ram_ui.rs:172
+#, rust-format
+msgid "{}% of the total"
+msgstr ""
+
+#: src/ram_ui.rs:172
+msgid "Neither free nor reclaimable: programs, temporary files, video, kernel"
+msgstr ""
+
+#: src/ram_ui.rs:173
+msgid "Reserved for the system"
+msgstr ""
+
+#: src/ram_ui.rs:173
+msgid "Kernel and drivers, plus the share the hardware keeps for itself"
+msgstr ""
+
+#: src/ram_ui.rs:174
+msgid "Available"
+msgstr ""
+
+#: src/ram_ui.rs:174
+msgid "without closing anything"
+msgstr ""
+
+#: src/ram_ui.rs:174
+msgid "Free memory, plus everything Linux reclaims by itself. It keeps a small margin to work with"
+msgstr ""
+
+#: src/ram_ui.rs:223
+#, rust-format
+msgid "Free {}"
+msgstr ""
+
+#: src/ram_ui.rs:286
+#, rust-format
+msgid "{sub}{}{} in swap"
+msgstr ""
+
+#: src/ram_ui.rs:333
+#, rust-format
+msgid "{} available of {}"
+msgstr ""
+
+#: src/ram_ui.rs:334
+#, rust-format
+msgid "{} available of {}, swap {} of {}"
+msgstr ""
+
+#: src/ram_ui.rs:336
+msgid "System memory"
+msgstr ""
+
+#: src/ram_ui.rs:418
+#, rust-format
+msgid "{n}: in progress…"
+msgstr ""
+
+#: src/ram_ui.rs:420
+msgid "Enter: open or free. Nothing is measured when this window is closed."
+msgstr ""
+
+#: src/ram_ui.rs:464
+msgid "It is used once, and not kept."
+msgstr ""
+
+#: src/rename.rs:179
+msgid "file date"
+msgstr ""
+
+#: src/rename.rs:198
+msgid "missing info"
+msgstr ""
+
+#: src/rename.rs:348
+msgid "Invalid regular expression"
+msgstr ""
+
+#: src/rename.rs:387
+msgid "“/” not allowed"
+msgstr ""
+
+#: src/rename.rs:388
+msgid "reserved name"
+msgstr ""
+
+#: src/rename.rs:389
+msgid "name too long"
+msgstr ""
+
+#: src/rename.rs:396
+msgid "duplicate"
+msgstr ""
+
+#: src/rename.rs:408
+msgid "no free name"
+msgstr ""
+
+#: src/rename.rs:456
+#, rust-format
+msgid "{} already exists"
+msgstr ""
+
+#: src/rename_ui.rs:276
+msgid "New name"
+msgstr ""
+
+#: src/rename_ui.rs:277
+msgid "text, and the parts chosen below"
+msgstr ""
+
+#: src/rename_ui.rs:322
+msgid "Date and time"
+msgstr ""
+
+#: src/rename_ui.rs:323
+msgid "Compact"
+msgstr ""
+
+#: src/rename_ui.rs:324
+msgid "Compact, with time"
+msgstr ""
+
+#: src/rename_ui.rs:325
+msgid "Day first"
+msgstr ""
+
+#: src/rename_ui.rs:326
+msgid "Year and month"
+msgstr ""
+
+#: src/rename_ui.rs:328 crates/biomerge-core/src/ignore_rules.rs:224
+msgid "Time"
+msgstr ""
+
+#: src/rename_ui.rs:348
+msgid "Original name"
+msgstr ""
+
+#: src/rename_ui.rs:350
+msgid "Date taken"
+msgstr ""
+
+#: src/rename_ui.rs:351
+msgid "Date taken, then name"
+msgstr ""
+
+#: src/rename_ui.rs:353
+msgid "Track and title"
+msgstr ""
+
+#: src/rename_ui.rs:354
+msgid "Artist and title"
+msgstr ""
+
+#: src/rename_ui.rs:356
+msgid "File date, then name"
+msgstr ""
+
+#: src/rename_ui.rs:357
+msgid "Number, then name"
+msgstr ""
+
+#: src/rename_ui.rs:359
+msgid "Folder name, numbered"
+msgstr ""
+
+#: src/rename_ui.rs:360
+msgid "Used before"
+msgstr ""
+
+#: src/rename_ui.rs:378
+msgid "Whole name"
+msgstr ""
+
+#: src/rename_ui.rs:379
+msgid "Extension"
+msgstr ""
+
+#: src/rename_ui.rs:388
+msgid "Depending on the count"
+msgstr ""
+
+#: src/rename_ui.rs:388
+msgid "Three digits"
+msgstr ""
+
+#: src/rename_ui.rs:388
+msgid "By tens"
+msgstr ""
+
+#: src/rename_ui.rs:388
+msgid "Letters"
+msgstr ""
+
+#: src/rename_ui.rs:388
+msgid "Lowercase letters"
+msgstr ""
+
+#: src/rename_ui.rs:400
+msgid "Starts at"
+msgstr ""
+
+#: src/rename_ui.rs:402
+msgid "Step"
+msgstr ""
+
+#: src/rename_ui.rs:404
+msgid "Digits"
+msgstr ""
+
+#: src/rename_ui.rs:415
+msgid "This sequence does not work"
+msgstr ""
+
+#: src/rename_ui.rs:420
+msgid "Number by date taken"
+msgstr ""
+
+#: src/rename_ui.rs:434
+msgid "Photo date"
+msgstr ""
+
+#: src/rename_ui.rs:434
+msgid "File modification"
+msgstr ""
+
+#: src/rename_ui.rs:434
+msgid "Today"
+msgstr ""
+
+#: src/rename_ui.rs:442
+msgid "Failing that, the file date: the list points it out"
+msgstr ""
+
+#: src/rename_ui.rs:459
+msgid "Lens"
+msgstr ""
+
+#: src/rename_ui.rs:459
+msgid "Dimensions"
+msgstr ""
+
+#: src/rename_ui.rs:459
+msgid "Width"
+msgstr ""
+
+#: src/rename_ui.rs:459
+msgid "Height"
+msgstr ""
+
+#: src/rename_ui.rs:463
+msgid "The date taken is in the Date tab"
+msgstr ""
+
+#: src/rename_ui.rs:467
+msgid "Title"
+msgstr ""
+
+#: src/rename_ui.rs:487
+msgid "Or only a part: drag over the letters to keep"
+msgstr ""
+
+#: src/rename_ui.rs:488
+#, rust-format
+msgid "Keeps letter {}"
+msgstr ""
+
+#: src/rename_ui.rs:489
+#, rust-format
+msgid "Keeps letters {} to {}"
+msgstr ""
+
+#: src/rename_ui.rs:489
+msgid "the last"
+msgstr ""
+
+#: src/rename_ui.rs:493
+msgid "Count from the end"
+msgstr ""
+
+#: src/rename_ui.rs:495
+msgid "Add another part"
+msgstr ""
+
+#: src/rename_ui.rs:590
+msgid "numbered"
+msgstr ""
+
+#: src/rename_ui.rs:620
+#, rust-format
+msgid "Rename {}"
+msgstr ""
+
+#: src/rename_ui.rs:620
+#, rust-format
+msgid "Examples with “{}”; click a line of the preview to change it"
+msgstr ""
+
+#: src/rename_ui.rs:625
+msgid "Templates"
+msgstr ""
+
+#: src/rename_ui.rs:625
+msgid "Counter"
+msgstr ""
+
+#: src/rename_ui.rs:626
+msgid "Photo"
+msgstr ""
+
+#: src/rename_ui.rs:652
+msgid "Find in the name"
+msgstr ""
+
+#: src/rename_ui.rs:652
+msgid "nothing to replace"
+msgstr ""
+
+#: src/rename_ui.rs:653
+msgid "Replace with"
+msgstr ""
+
+#: src/rename_ui.rs:653
+msgid "empty: erase"
+msgstr ""
+
+#: src/rename_ui.rs:658
+msgid "Original case"
+msgstr ""
+
+#: src/rename_ui.rs:658
+msgid "lowercase"
+msgstr ""
+
+#: src/rename_ui.rs:658
+msgid "UPPERCASE"
+msgstr ""
+
+#: src/rename_ui.rs:658
+msgid "Each Word"
+msgstr ""
+
+#: src/rename_ui.rs:658
+msgid "Start only"
+msgstr ""
+
+#: src/rename_ui.rs:659
+msgid "Lowercase extension"
+msgstr ""
+
+#: src/rename_ui.rs:660
+msgid "No accents"
+msgstr ""
+
+#: src/rename_ui.rs:661
+msgid "Spaces to _"
+msgstr ""
+
+#: src/rename_ui.rs:675
+msgid "Reading file information…"
+msgstr ""
+
+#: src/rename_ui.rs:681
+#, rust-format
+msgid "{bad} to fix, in red"
+msgstr ""
+
+#: src/rename_ui.rs:683
+msgid "No name changes"
+msgstr ""
+
+#: src/rename_ui.rs:685
+#, rust-format
+msgid "{n} to rename, {odd} to check in yellow"
+msgstr ""
+
+#: src/rename_ui.rs:687
+#, rust-format
+msgid "{n} to rename"
+msgstr ""
+
+#: src/rings.rs:270
+#, rust-format
+msgid "{} files, {} folders"
+msgstr ""
+
+#: src/rings.rs:337
+msgid "Go up"
+msgstr ""
+
+#: src/rings.rs:353
+msgid "Map"
+msgstr ""
+
+#: src/rotate.rs:34
+msgid "not a file"
+msgstr ""
+
+#: src/rotate.rs:53
+msgid "modified in the meantime, nothing was saved"
+msgstr ""
+
+#: src/rotate.rs:65
+msgid "damaged JPEG file, left as is"
+msgstr ""
+
+#: src/rotate.rs:69
+msgid "neither a JPEG nor a PNG, despite its name"
+msgstr ""
+
+#: src/rotate.rs:204
+#, rust-format
+msgid "unreadable PNG, left as is ({e})"
+msgstr ""
+
+#: src/rotate.rs:205
+msgid "truncated"
+msgstr ""
+
+#: src/rotate.rs:207
+msgid "animated PNG: not supported"
+msgstr ""
+
+#: src/rotate.rs:218
+msgid "too large"
+msgstr ""
+
+#: src/rotate.rs:220
+msgid "not enough memory"
+msgstr ""
+
+#: src/rotate.rs:239
+msgid "write failed"
+msgstr ""
+
+#: src/sheet.rs:133
+msgid "pdfinfo not found (package poppler)"
+msgstr ""
+
+#: src/sheet.rs:137 crates/biomerge-app/src/text_view.rs:2859
+msgid "Password-protected PDF"
+msgstr ""
+
+#: src/sheet.rs:137
+msgid "Unreadable PDF"
+msgstr ""
+
+#: src/sheet.rs:543
+msgid "Unreadable page"
+msgstr ""
+
+#: src/sheet.rs:566
+#, rust-format
+msgid "Page {} / {}   {pc}"
+msgstr ""
+
+#: src/special.rs:35
+msgid "unknown original location"
+msgstr ""
+
+#: src/special.rs:172
+#, rust-format
+msgid "“{name}” is still in use by a program"
+msgstr ""
+
+#: src/special.rs:176
+#, rust-format
+msgid "“{name}” is unmounted"
+msgstr ""
+
+#: src/special.rs:195
+#, rust-format
+msgid "{done}; another partition of the disk is still mounted"
+msgstr ""
+
+#: src/special.rs:199
+#, rust-format
+msgid "“{name}” is ejected"
+msgstr ""
+
+#: src/special.rs:201
+#, rust-format
+msgid "“{name}” can be unplugged"
+msgstr ""
+
+#: src/ssh_ui.rs:43
+msgid "Name: letters without accents, digits, and “.”, “-” or “_”"
+msgstr ""
+
+#: src/ssh_ui.rs:46
+msgid "Address: a host name or an IP address, without spaces"
+msgstr ""
+
+#: src/ssh_ui.rs:49
+msgid "User: no spaces or quotes"
+msgstr ""
+
+#: src/ssh_ui.rs:52
+msgid "Port: a number from 1 to 65535"
+msgstr ""
+
+#: src/ssh_ui.rs:55
+msgid "Key: a path without quotes"
+msgstr ""
+
+#: src/ssh_ui.rs:88 src/ssh_ui.rs:310
+#, rust-format
+msgid "“{}” already exists"
+msgstr ""
+
+#: src/ssh_ui.rs:117
+#, rust-format
+msgid "“{old}” is no longer in this file"
+msgstr ""
+
+#: src/ssh_ui.rs:212
+msgid "invalid path"
+msgstr ""
+
+#: src/ssh_ui.rs:220
+msgid "ssh not found (package openssh)"
+msgstr ""
+
+#: src/ssh_ui.rs:223
+#, rust-format
+msgid "ssh rejects this file, nothing is changed: {}"
+msgstr ""
+
+#: src/ssh_ui.rs:291 src/ssh_ui.rs:350
+#, rust-format
+msgid "“{}” is no longer in {}"
+msgstr ""
+
+#: src/ssh_ui.rs:306
+msgid "Key: this file does not exist (full path, or from “~/”)"
+msgstr ""
+
+#: src/ssh_ui.rs:343 src/ssh_ui.rs:404
+msgid "Move to an SSH server first"
+msgstr ""
+
+#: src/ssh_ui.rs:346
+msgid "This connection is not in ~/.ssh/config: it comes from a favorite, or from a typed address"
+msgstr ""
+
+#: src/ssh_ui.rs:363
+msgid "The file has just changed: close, then start again"
+msgstr ""
+
+#: src/ssh_ui.rs:377
+#, rust-format
+msgid "{}: connection deleted"
+msgstr ""
+
+#: src/ssh_ui.rs:396
+msgid "The password could not be kept (keyring locked, or package libsecret missing)"
+msgstr ""
+
+#: src/ssh_ui.rs:425
+#, rust-format
+msgid "{n}: connection saved"
+msgstr ""
+
+#: src/ssh_ui.rs:452
+#, rust-format
+msgid "Delete {}?"
+msgstr ""
+
+#: src/ssh_ui.rs:452
+#, rust-format
+msgid "These lines leave {}"
+msgstr ""
+
+#: src/ssh_ui.rs:457
+msgid "Its password kept in the keyring is forgotten too. Nothing changes on the server, and the key files stay."
+msgstr ""
+
+#: src/ssh_ui.rs:471
+msgid "New SSH connection"
+msgstr ""
+
+#: src/ssh_ui.rs:476
+msgid "the one to type after “ssh”"
+msgstr ""
+
+#: src/ssh_ui.rs:479
+msgid "ADDRESS"
+msgstr ""
+
+#: src/ssh_ui.rs:479
+msgid "example.com or 10.0.0.2"
+msgstr ""
+
+#: src/ssh_ui.rs:480
+msgid "PORT"
+msgstr ""
+
+#: src/ssh_ui.rs:482
+msgid "USER"
+msgstr ""
+
+#: src/ssh_ui.rs:482
+msgid "same as here"
+msgstr ""
+
+#: src/ssh_ui.rs:483
+msgid "PRIVATE KEY"
+msgstr ""
+
+#: src/ssh_ui.rs:483
+msgid "the usual keys in ~/.ssh"
+msgstr ""
+
+#: src/ssh_ui.rs:484
+msgid "empty: unchanged; otherwise, kept in the desktop keyring"
+msgstr ""
+
+#: src/ssh_ui.rs:484
+msgid "empty: asked if one is needed; otherwise, kept in the keyring"
+msgstr ""
+
+#: src/ssh_ui.rs:485
+msgid "PASSWORD, OR KEY PASSPHRASE"
+msgstr ""
+
+#: src/ssh_ui.rs:488
+msgid "Allow opening its folders"
+msgstr ""
+
+#: src/ssh_ui.rs:488
+msgid "Its RemoteCommand prevents it. Lifts it for sftp only, on all servers"
+msgstr ""
+
+#: src/ssh_ui.rs:491
+#, rust-format
+msgid "Also changes: {}"
+msgstr ""
+
+#: src/term.rs:323
+msgid "Claude is waiting for your answer"
+msgstr ""
+
+#: src/term.rs:324
+msgid "Claude is done"
+msgstr ""
+
+#: src/term.rs:325
+msgid "Claude is working"
+msgstr ""
+
+#: src/term.rs:326
+msgid "Claude is idle"
+msgstr ""
+
+#: src/term.rs:329
+#, rust-format
+msgid "{s}: {n}"
+msgstr ""
+
+#: src/term.rs:869
+#, rust-format
+msgid "{l} line copied to the clipboard"
+msgid_plural "{l} lines copied to the clipboard"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/term.rs:869
+#, rust-format
+msgid "{n} character copied to the clipboard"
+msgid_plural "{n} characters copied to the clipboard"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/undo.rs:39
+#, rust-format
+msgid "Rename of “{}”"
+msgstr ""
+
+#: src/undo.rs:40
+#, rust-format
+msgid "Rename of {} items"
+msgstr ""
+
+#: src/undo.rs:48
+#, rust-format
+msgid "Creation of “{}”"
+msgstr ""
+
+#: src/undo.rs:49
+#, rust-format
+msgid "Creation of {} items"
+msgstr ""
+
+#: src/undo.rs:99
+msgid "modified since, and no trash here: kept"
+msgstr ""
+
+#: src/undo.rs:185
+#, rust-format
+msgid "left there, because {} exists again"
+msgstr ""
+
+#: src/undo.rs:202
+msgid "no longer in the trash"
+msgstr ""
+
+#: src/undo.rs:206
+msgid "the old version, replaced, cannot come back"
+msgstr ""
+
+#: src/util.rs:32
+#, rust-format
+msgid "{n} B"
+msgstr ""
+
+#: src/util.rs:40 crates/biomerge-app/src/folder_view.rs:1673
+msgid "KB"
+msgstr ""
+
+#: src/util.rs:41 crates/biomerge-app/src/folder_view.rs:1673
+msgid "MB"
+msgstr ""
+
+#: src/util.rs:42 crates/biomerge-app/src/folder_view.rs:1673
+msgid "GB"
+msgstr ""
+
+#: src/util.rs:43 crates/biomerge-app/src/folder_view.rs:1673
+msgid "TB"
+msgstr ""
+
+#: src/util.rs:44
+msgid "PB"
+msgstr ""
+
+#: src/util.rs:91 crates/biomerge-app/src/folder_view.rs:1689
+#, rust-format
+msgid "{y}-{mo:02}-{d:02} {h:02}:{mi:02}"
+msgstr ""
+
+#: src/viewer.rs:370
+msgid "No preview for this kind of item"
+msgstr ""
+
+#: src/viewer.rs:590 crates/biomerge-app/src/text_view.rs:2747
+msgid "Loading…"
+msgstr ""
+
+#: src/viewer.rs:599
+#, rust-format
+msgid "{}   {info}   t text   h hex"
+msgstr ""
+
+#: src/viewer.rs:685
+#, rust-format
+msgid "Hex   {info}"
+msgstr ""
+
+#: src/viewer.rs:688
+#, rust-format
+msgid "{}{more} lines   {}   {info}"
+msgstr ""
+
+#: src/viewer.rs:691
+#, rust-format
+msgid "Searching…   {info}"
+msgstr ""
+
+#: src/viewer.rs:692
+#, rust-format
+msgid "“{}”: nothing more   {info}"
+msgstr ""
+
+#: src/viewer.rs:704
+msgid "Find…"
+msgstr ""
+
+#: src/viewer.rs:797
+#, rust-format
+msgid "Loading {}…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:57
+msgid "Patterns separated by spaces:\n*.rs *.toml  keeps these files\n-target/  leaves out this folder (final /: folders only)\n-*.lock or !*.lock  leaves out these files\ndocs/*.md  a pattern with / starts from the compared root\n\"my folder/\"  quotes for spaces"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:60
+msgid "Keys in the reference's order"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:61
+msgid "Keys in alphabetical order"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:62
+msgid "Keys in the files' order"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:65
+msgid "Notes in the text"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:66
+msgid "Notes at the end"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:67
+msgid "Notes ignored"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:70
+msgid "Rejoin paragraphs: automatic"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:71
+msgid "Rejoin paragraphs: never"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:72
+msgid "Rejoin paragraphs: always"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:75
+msgid "Typography: invisible spaces ignored"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:76
+msgid "Typography: quotes and dashes ignored too"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:77
+msgid "Typography: exact text"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:80
+msgid "Context: no lines"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:81
+msgid "Context: 3 lines"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:82
+msgid "Context: 10 lines"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:389
+msgid "A copy is in progress: wait for it to finish or stop it"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:609
+msgid "Choose two files or two folders"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1052
+msgid "No file to compare with HEAD in this tab"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1395 crates/biomerge-app/src/folder_view.rs:1028
+msgid "Del"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1406 crates/biomerge-app/src/app.rs:1599
+msgid "New comparison…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1407 crates/biomerge-app/src/app.rs:1435 crates/biomerge-app/src/app.rs:1600
+msgid "New 3-way merge…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1409 crates/biomerge-app/src/app.rs:1602
+msgid "Resolve conflicts in a 3-way merge"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1411 crates/biomerge-app/src/app.rs:1618 crates/biomerge-app/src/app.rs:2820
+msgid "Compare with HEAD"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1413 crates/biomerge-app/src/app.rs:1636
+msgid "Reload"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1416 crates/biomerge-app/src/app.rs:1643
+msgid "Redo"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1419 crates/biomerge-app/src/app.rs:1634 crates/biomerge-app/src/app.rs:2691
+msgid "Go to line…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1421 crates/biomerge-app/src/app.rs:1638
+msgid "Next difference"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1422 crates/biomerge-app/src/app.rs:1639
+msgid "Previous difference"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1424 crates/biomerge-app/src/app.rs:1640
+msgid "Send the block to the right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1425 crates/biomerge-app/src/app.rs:1641
+msgid "Send the block to the left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1429 crates/biomerge-app/src/app.rs:1602 crates/biomerge-app/src/app.rs:1606 crates/biomerge-app/src/app.rs:1607 crates/biomerge-app/src/app.rs:1608 crates/biomerge-app/src/app.rs:1609 crates/biomerge-app/src/app.rs:1610 crates/biomerge-app/src/app.rs:1611 crates/biomerge-app/src/app.rs:1612 crates/biomerge-app/src/app.rs:1613 crates/biomerge-app/src/app.rs:1614 crates/biomerge-app/src/app.rs:1615 crates/biomerge-app/src/app.rs:1616
+msgid "Merging"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1437 crates/biomerge-app/src/app.rs:1606
+msgid "Next unresolved conflict"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1438 crates/biomerge-app/src/app.rs:1607
+msgid "Previous unresolved conflict"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1440 crates/biomerge-app/src/app.rs:1608 crates/biomerge-app/src/merge_view.rs:2359
+msgid "Take the left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1441 crates/biomerge-app/src/app.rs:1609 crates/biomerge-app/src/merge_view.rs:2360
+msgid "Take the right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1442 crates/biomerge-app/src/app.rs:1610 crates/biomerge-app/src/merge_view.rs:2361
+msgid "Take left then right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1443 crates/biomerge-app/src/app.rs:1611 crates/biomerge-app/src/merge_view.rs:2362
+msgid "Take right then left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1445 crates/biomerge-app/src/app.rs:1612 crates/biomerge-app/src/merge_view.rs:2364
+msgid "Take the base"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1447 crates/biomerge-app/src/merge_view.rs:2367
+msgid "Combine"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1448 crates/biomerge-app/src/app.rs:1614 crates/biomerge-app/src/merge_view.rs:2371
+msgid "Edit with markers"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1449 crates/biomerge-app/src/app.rs:1615 crates/biomerge-app/src/merge_view.rs:2375
+msgid "Back to unresolved"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1452 crates/biomerge-app/src/app.rs:1616
+msgid "Show the common ancestor"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1455 crates/biomerge-app/src/app.rs:1619 crates/biomerge-app/src/app.rs:1644 crates/biomerge-app/src/app.rs:1645 crates/biomerge-app/src/app.rs:1646 crates/biomerge-app/src/app.rs:1647
+msgid "Comparison"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1459 crates/biomerge-app/src/app.rs:1644
+msgid "Strict spaces"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1460 crates/biomerge-app/src/app.rs:1645
+msgid "Ignore trailing spaces"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1461 crates/biomerge-app/src/app.rs:1646
+msgid "Ignore all spaces"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1463 crates/biomerge-app/src/app.rs:1647 crates/biomerge-app/src/app.rs:2482
+msgid "Ignore case"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1465 crates/biomerge-app/src/app.rs:1619 crates/biomerge-app/src/app.rs:2483
+msgid "Ignore rules…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1467 crates/biomerge-app/src/app.rs:1620 crates/biomerge-app/src/app.rs:1621 crates/biomerge-app/src/app.rs:1622 crates/biomerge-app/src/app.rs:1623 crates/biomerge-app/src/app.rs:1624 crates/biomerge-app/src/app.rs:1628 crates/biomerge-app/src/app.rs:1648 crates/biomerge-app/src/app.rs:1649 crates/biomerge-app/src/app.rs:1650 crates/biomerge-app/src/app.rs:1651
+msgid "Folders"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1470 crates/biomerge-app/src/app.rs:1648
+msgid "Differences only"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1473 crates/biomerge-app/src/app.rs:1650
+msgid "Expand all"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1474 crates/biomerge-app/src/app.rs:1651
+msgid "Collapse all"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1475 crates/biomerge-app/src/app.rs:1620
+msgid "Filter names…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1475 crates/biomerge-app/src/app.rs:1620 crates/biomerge-app/src/app.rs:1633
+msgid "Ctrl+Shift+F"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1477 crates/biomerge-app/src/app.rs:1621 crates/biomerge-app/src/folder_view.rs:1018 crates/biomerge-app/src/folder_view.rs:1221
+msgid "Copy to the right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1478 crates/biomerge-app/src/app.rs:1622 crates/biomerge-app/src/folder_view.rs:1023 crates/biomerge-app/src/folder_view.rs:1222
+msgid "Copy to the left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1479 crates/biomerge-app/src/app.rs:1623 crates/biomerge-app/src/folder_view.rs:1027
+msgid "Delete on the left (trash)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1480 crates/biomerge-app/src/app.rs:1624 crates/biomerge-app/src/folder_view.rs:1027
+msgid "Delete on the right (trash)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1495
+msgid "Structural comparison"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1496 crates/biomerge-app/src/app.rs:1681
+msgid "JSON changes…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1497 crates/biomerge-app/src/text_view.rs:2901
+msgid "Realign"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1504 crates/biomerge-app/src/app.rs:1687
+msgid "Unordered arrays"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1505 crates/biomerge-app/src/app.rs:1688
+msgid "Numbers compared by value"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1506 crates/biomerge-app/src/app.rs:1689
+msgid "Strings compared by value"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1508
+msgid "Reference: left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1509
+msgid "Reference: right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1516 crates/biomerge-app/src/app.rs:1694
+msgid "Tracked changes: final text"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1517 crates/biomerge-app/src/app.rs:1695
+msgid "Tracked changes: original text"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1524 crates/biomerge-app/src/app.rs:1700
+msgid "Link addresses"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1525 crates/biomerge-app/src/app.rs:1701
+msgid "Image placeholders"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1526
+msgid "Comments"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1527 crates/biomerge-app/src/app.rs:1703
+msgid "Headers and footers"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1539
+msgid "Headers, footers and page numbers"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1558 crates/biomerge-app/src/app.rs:1664
+msgid "Transparent window"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1561 crates/biomerge-app/src/app.rs:1665
+msgid "Text font…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1563 crates/biomerge-app/src/app.rs:1669
+msgid "Word wrap"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1564 crates/biomerge-app/src/app.rs:1670
+msgid "Align lines"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1566 crates/biomerge-app/src/app.rs:1671 crates/biomerge-app/src/app.rs:2486
+msgid "Only differences"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1573 crates/biomerge-app/src/app.rs:1713
+msgid "About BioMerge"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1574 crates/biomerge-app/src/app.rs:1714
+msgid "Back to the panels"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1613 crates/biomerge-app/src/merge_view.rs:1921
+msgid "Combine both sides"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1630
+msgid "Search in the text…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1631
+msgid "Next match"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1632
+msgid "Previous match"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1632
+msgid "Shift+F3"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1633 crates/biomerge-app/src/app.rs:1943
+msgid "Filter blocks…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1640 crates/biomerge-app/src/app.rs:1641 crates/biomerge-app/src/app.rs:1642 crates/biomerge-app/src/app.rs:1643
+msgid "Editing"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1653
+#, rust-format
+msgid "Theme: {}"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1666 crates/biomerge-app/src/app.rs:2440
+msgid "Larger text"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1667 crates/biomerge-app/src/app.rs:2429
+msgid "Smaller text"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1668
+msgid "Default text size"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1680 crates/biomerge-app/src/app.rs:2492
+msgid "Structural JSON comparison"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1682
+msgid "Realign the JSON"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1690
+msgid "JSON reference: left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1691
+msgid "JSON reference: right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1702
+msgid "Document comments"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1712
+msgid "PDF, headers, footers and page numbers"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1716
+#, rust-format
+msgid "Tab: {}"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1717
+msgid "Tabs"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1750
+msgid "Menu"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1836
+msgid "Clear the name filter"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1850
+msgid "Filter names: *.rs -target/"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1855
+msgid "Filter names"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1907
+msgid "Clear the filter"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1907
+msgid "Clear the search"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1949
+msgid "Filter blocks"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1949
+msgid "Search in the text"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1985
+msgid "Filter blocks (Ctrl+Shift+F)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1986
+msgid "Match accents and case"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:1988
+msgid "Whole words"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2197 crates/biomerge-app/src/app.rs:2802
+msgid "This file contains conflicts: resolve in a 3-way merge"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2300
+#, rust-format
+msgid "{path}\nClick to copy the JSON path"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2318
+msgid "next conflict"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2318
+msgid "take the left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2319
+msgid "copy to the right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2320
+msgid "next block"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2320
+msgid "send"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2336
+#, rust-format
+msgid "Copied: {path}"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2348
+#, rust-format
+msgid "{current} of {total}"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2396
+msgid "Previous difference (Ctrl+↑)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2403
+msgid "Next difference (Ctrl+↓)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2410 crates/biomerge-app/src/app.rs:3493
+msgid "changes"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2410 crates/biomerge-app/src/app.rs:3493
+msgid "additions"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2410 crates/biomerge-app/src/app.rs:3493
+msgid "removals"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2435 crates/biomerge-app/src/app.rs:3354
+msgid "Code size"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2436
+msgid "Code size: one click restores the default size"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2476
+msgid "Spaces: all compared"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2477
+msgid "Spaces: line ends ignored"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2478
+msgid "Spaces: all ignored"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2481
+msgid "Spaces"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2483
+msgid "Rules"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2484
+msgid "Wrap"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2484
+msgid "Word wrap (Alt+Z)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2485
+msgid "Align"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2485
+msgid "Align lines (Alt+L)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2486
+msgid "Differences only (Alt+D)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2487
+msgid "Folders: differences"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2487
+msgid "Folders: differences only"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2488
+msgid "Folders: respect .gitignore"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2495
+msgid "Ancestor"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2495
+msgid "Show the common ancestor (Alt+B)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2533
+msgid "Compares files and folders"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2535 crates/biomerge-app/src/app.rs:2756
+msgid "New comparison"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2591
+msgid "File and folder comparison, written in Rust."
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2626 crates/biomerge-app/src/app.rs:2630 crates/biomerge-app/src/app.rs:2758
+msgid "Left"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2626
+msgid "Left side"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2626 crates/biomerge-app/src/app.rs:2630 crates/biomerge-app/src/app.rs:2758
+msgid "Right"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2626
+msgid "Right side"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2630 crates/biomerge-app/src/merge_view.rs:2058
+msgid "Local version"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2630 crates/biomerge-app/src/app.rs:2888 crates/biomerge-app/src/merge_view.rs:2058
+msgid "Result"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2630 crates/biomerge-app/src/merge_view.rs:2058
+msgid "Remote version"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2697
+msgid "Line number"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2710
+msgid "Type a line number"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2712
+#, rust-format
+msgid "From 1 to {}"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2715
+msgid "g:12, r:12 or d:12 picks the pane (left, result, right)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2715
+msgid "g:12 or d:12 picks the side (left, right)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2768
+msgid "Path of a file or folder"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2775 crates/biomerge-app/src/app.rs:2900
+msgid "File…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2775
+msgid "Folder…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2804
+msgid "Resolve"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2813
+msgid "Compare"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2821
+msgid "The first file given, against its version in the last Git commit"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2837
+msgid "Give a second file to compare"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2852
+msgid "Give a file to compare it with HEAD"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2885
+msgid "Common ancestor (base)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2885
+msgid "The version the other two started from; empty if there is none"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2886
+msgid "Local (left)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2886
+msgid "Your version"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2887
+msgid "Remote (right)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2887
+msgid "The version to merge"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2888
+msgid "File to write the merge to"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2893
+msgid "New 3-way merge"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2914
+msgid "Merge"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2932
+msgid "Give at least the local version, the remote one and the result"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2934
+msgid "Neither the local version nor the remote one exists"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2936
+#, rust-format
+msgid "{} is a folder"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2965
+msgid "Text font"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2966
+msgid "Only monospace fonts are offered."
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2993
+msgid "Search for a font…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:2995
+msgid "Search for a font"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3007
+msgid "Looking for installed fonts…"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3046
+msgid "Unsaved changes"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3048
+msgid "Save them before continuing?"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3054
+msgid "Don't save"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3348
+msgid "Smaller text (Ctrl+-)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3361
+msgid "Code size: one click restores the default size (Ctrl+0)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3364
+msgid "Larger text (Ctrl++)"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3379
+msgid "Dark code"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3381
+msgid "Light code"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3386 crates/biomerge-app/src/app.rs:3391
+msgid "Dark or light code"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3457 crates/biomerge-app/src/merge_view.rs:1080
+msgid "No unresolved conflicts"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3458 crates/biomerge-app/src/merge_view.rs:913
+#, rust-format
+msgid "{n} unresolved conflict"
+msgid_plural "{n} unresolved conflicts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/app.rs:3478
+msgid "No conflicts: everything merged on its own"
+msgstr ""
+
+#: crates/biomerge-app/src/app.rs:3479
+#, rust-format
+msgid "{total} conflict in total; F8 goes to the next unresolved one"
+msgid_plural "{total} conflicts in total; F8 goes to the next unresolved one"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/app.rs:3499
+#, rust-format
+msgid "{value} modified"
+msgid_plural "{value} modified"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/app.rs:3500
+#, rust-format
+msgid "{value} added"
+msgid_plural "{value} added"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/app.rs:3501
+#, rust-format
+msgid "{value} removed"
+msgid_plural "{value} removed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:97
+#, rust-format
+msgid "{}: trash disabled during tests"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:117
+msgid "same text"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:118
+msgid "same value"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:511
+msgid "Cannot prepare the operation"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:630
+#, rust-format
+msgid "Comparing… {} left"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:631 crates/biomerge-app/src/folder_view.rs:857
+msgid "Scanning folders…"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:637
+#, rust-format
+msgid "{} inaccessible"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:640
+#, rust-format
+msgid "{} errors"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:643
+msgid "Comparing texts…"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:646
+#, rust-format
+msgid "{} same text or value"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:649
+#, rust-format
+msgid "{} identical"
+msgid_plural "{} identical"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:689
+#, rust-format
+msgid "{} items in {} ({} read, {threads} threads)"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:804 crates/biomerge-app/src/text_view.rs:3095
+msgid "Left path"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:804 crates/biomerge-app/src/text_view.rs:3095
+msgid "Right path"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:805
+msgid "Choose another folder"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:832 crates/biomerge-app/src/text_view.rs:3121
+msgid "Swap sides"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:859
+msgid "Empty folders"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1009
+msgid "Compare the two files"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1009
+msgid "Double-click"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1055
+msgid "Copying files"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1056
+msgid "Deleting files"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1057
+msgid "Synchronizing files"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1060
+msgid "Stopping after the current item…"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1100
+msgid "Cancelled: the rest of the list was not touched."
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1104
+#, rust-format
+msgid "{}: folder kept, it contains items not shown"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1143
+msgid "Examining the chosen items…"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1214 crates/biomerge-app/src/folder_view.rs:1225
+msgid "Make the right identical to the left"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1215 crates/biomerge-app/src/folder_view.rs:1226
+msgid "Make the left identical to the right"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1216 crates/biomerge-app/src/folder_view.rs:1227
+msgid "Update in both directions"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1223
+msgid "Delete on the left"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1224
+msgid "Delete on the right"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1240
+#, rust-format
+msgid "{} to the {} ({})"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1241
+msgid "item copied"
+msgid_plural "items copied"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1242 crates/biomerge-app/src/folder_view.rs:1252 crates/biomerge-app/src/folder_view.rs:1257
+msgid "right"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1242 crates/biomerge-app/src/folder_view.rs:1252 crates/biomerge-app/src/folder_view.rs:1257
+msgid "left"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1246
+#, rust-format
+msgid "{} on the {}"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1248
+msgid "item moved to the trash"
+msgid_plural "items moved to the trash"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1250
+msgid "item permanently deleted"
+msgid_plural "items permanently deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1255
+#, rust-format
+msgid "{} on the {} ({} copied)"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1256
+msgid "item synchronized"
+msgid_plural "items synchronized"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1261
+#, rust-format
+msgid "{} in both directions ({} copied)"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1262
+msgid "item updated"
+msgid_plural "items updated"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1270
+msgid ", cancelled"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1334 crates/biomerge-app/src/folder_view.rs:1351
+#, rust-format
+msgid "From {}\nto {}"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1342
+#, rust-format
+msgid "Between {}\nand {}"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1365
+msgid "Permanent deletion: nothing will go through the trash."
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1367
+msgid "The items will go to the trash, from which they can be restored."
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1377 crates/biomerge-app/src/folder_view.rs:1392
+msgid "file created"
+msgid_plural "files created"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1378 crates/biomerge-app/src/folder_view.rs:1395
+msgid "file replaced"
+msgid_plural "files replaced"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1379 crates/biomerge-app/src/folder_view.rs:1406 crates/biomerge-app/src/folder_view.rs:1451 crates/biomerge-app/src/folder_view.rs:1458
+msgid "folder created"
+msgid_plural "folders created"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1386
+msgid "To the right"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1386
+msgid "To the left"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1387
+#, rust-format
+msgid "{side}: {}"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1395
+#, rust-format
+msgid "{} ({} overwritten)"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1402
+#, rust-format
+msgid "including {}: the copy will overwrite a newer version"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1402
+msgid "newer file"
+msgid_plural "newer files"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1409
+#, rust-format
+msgid "{} to copy"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1412
+msgid "file deleted"
+msgid_plural "files deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1415 crates/biomerge-app/src/folder_view.rs:1464
+msgid "folder deleted"
+msgid_plural "folders deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1418
+#, rust-format
+msgid "{}: they contain items not shown"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1418 crates/biomerge-app/src/folder_view.rs:1463
+msgid "folder kept"
+msgid_plural "folders kept"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1421
+msgid "file already identical, skipped"
+msgid_plural "files already identical, skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1424
+#, rust-format
+msgid "{} (see the list)"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1424
+msgid "item left aside"
+msgid_plural "items left aside"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/folder_view.rs:1428
+msgid "Only the items in this comparison are affected: what the name filter or .gitignore hides is neither copied nor deleted."
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1452 crates/biomerge-app/src/folder_view.rs:1459
+msgid "created"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1453 crates/biomerge-app/src/folder_view.rs:1460
+msgid "replaces a newer version"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1454 crates/biomerge-app/src/folder_view.rs:1461
+msgid "replaced"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1462
+msgid "deleted"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1508
+msgid "Nothing to do"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1515
+msgid "Synchronize and delete permanently"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1516
+msgid "Synchronize"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1531
+msgid "Delete permanently…"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1532
+msgid "Without going through the trash"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1673
+msgid "B"
+msgstr ""
+
+#: crates/biomerge-app/src/folder_view.rs:1681
+#, rust-format
+msgid "{bytes} B"
+msgstr ""
+
+#: crates/biomerge-app/src/formats.rs:53
+#, rust-format
+msgid "JSONC or JSON5 (line {}, column {}): the structural comparison only takes strict JSON"
+msgstr ""
+
+#: crates/biomerge-app/src/formats.rs:66
+#, rust-format
+msgid "{name}: {error}"
+msgstr ""
+
+#: crates/biomerge-app/src/formats.rs:68
+#, rust-format
+msgid "Invalid JSON, compared as plain text — {}"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:22
+msgid "Git not found: install it, or add it to the PATH"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:23
+#, rust-format
+msgid "Git could not be started: {error}"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:37
+#, rust-format
+msgid "{shown} is not a file"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:44
+#, rust-format
+msgid "{shown} is not in a Git repository"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:47
+#, rust-format
+msgid "{shown} is not tracked by Git"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:50
+msgid "The repository has no commits yet"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:57
+#, rust-format
+msgid "{shown} does not exist in HEAD: it was added since the last commit"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:59
+#, rust-format
+msgid "Git could not read {shown} in HEAD: {why}"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:72 crates/biomerge-app/src/git.rs:75
+#, rust-format
+msgid "Cannot create a temporary file: {e}"
+msgstr ""
+
+#: crates/biomerge-app/src/git.rs:76
+#, rust-format
+msgid "{shown} is a binary file in HEAD"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:352
+#, rust-format
+msgid "{name} (merge)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:437
+msgid "The local version"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:438
+msgid "The remote version"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:439
+msgid "The common ancestor"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:440
+msgid "The result"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:623
+msgid "Comparison options applied at the next reload (F5)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:654
+msgid "The centre shows the common ancestor: Alt+B goes back to the result"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:869
+msgid "the local version"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:870
+msgid "the remote version"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:889
+msgid "Saved with the conflict markers: the file is still in conflict"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:916
+msgid "It will be written with git's markers (<<<<<<< ======= >>>>>>>): the file will stay in conflict for git."
+msgid_plural "They will be written with git's markers (<<<<<<< ======= >>>>>>>): the file will stay in conflict for git."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/merge_view.rs:920
+msgid "F8 goes to the next unresolved conflict."
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:921
+msgid "Save with the conflict markers"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:923
+msgid "Empty result"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:924
+msgid "Save the empty file"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:927
+#, rust-format
+msgid "The result is empty: {side} deleted this file. An empty file will be written in its place."
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:1184
+msgid "The common ancestor is read-only: Alt+B goes back to the result"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:1186
+#, rust-format
+msgid "{} is read-only: only the result, in the centre, can be edited"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:1908
+msgid "Take the left (Ctrl+→)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:1912
+msgid "Take the right (Ctrl+←)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:1916
+msgid "Block actions"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2028
+msgid "No common ancestor: the file was added on both sides"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2029
+msgid "This file does not exist on this side: deleted here, or added on the other side"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2031
+msgid "missing"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2034
+#, rust-format
+msgid "{unresolved} conflict"
+msgid_plural "{unresolved} conflicts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/merge_view.rs:2035
+msgid "Unresolved conflicts: F8 goes to the next one"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2038
+msgid "unknown"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2038
+msgid "The conflicted file has no ||||||| section: the ancestor is not known"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2058
+msgid "Common ancestor"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2084
+#, rust-format
+msgid "{} (result)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2085
+#, rust-format
+msgid "{} (common ancestor)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2092
+#, rust-format
+msgid "{name} ({what}: {label})"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2094 crates/biomerge-core/src/merge3/mod.rs:62
+msgid "common ancestor"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2095
+msgid "local"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2096
+msgid "remote"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2097
+#, rust-format
+msgid "{name} (result)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2159
+msgid "Merging the three versions…"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2273 crates/biomerge-app/src/text_view.rs:2427
+#, rust-format
+msgid "Line {} of {} · Column {column}"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2277
+#, rust-format
+msgid "Block {} of {}: "
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2283
+#, rust-format
+msgid "{} from the left"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2286
+#, rust-format
+msgid "{} from the right"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2289
+#, rust-format
+msgid "{} from both"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2292
+#, rust-format
+msgid "Auto-merge: {}"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2302
+msgid "unresolved"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2303
+msgid "resolved by combining both sides"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2304
+msgid "merged automatically"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2305
+msgid "resolved with the base"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2306
+msgid "resolved with the left"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2307
+msgid "resolved with the right"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2308
+msgid "resolved with the left then the right"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2309
+msgid "resolved with the right then the left"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2310
+msgid "edited, markers remaining"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2311
+msgid "edited by hand"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2315
+msgid "changed on the left"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2316
+msgid "changed on the right"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2317
+msgid "same change on both sides"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2318
+msgid "unchanged"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2377
+msgid "Back to the automatic merge"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2390
+msgid "Common ancestor unknown (the file has no ||||||| section)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2395
+msgid "Common ancestor: no lines (addition)"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2397
+#, rust-format
+msgid "Common ancestor, line {}:"
+msgid_plural "Common ancestor, from line {}:"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/merge_view.rs:2409
+msgid "Suggestion combining both sides:"
+msgstr ""
+
+#: crates/biomerge-app/src/merge_view.rs:2418
+#, rust-format
+msgid "… {more} more line"
+msgid_plural "… {more} more lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/palette.rs:132
+msgid "Search for a command…"
+msgstr ""
+
+#: crates/biomerge-app/src/palette.rs:138
+msgid "Command"
+msgstr ""
+
+#: crates/biomerge-app/src/palette.rs:159
+msgid "No commands"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:129
+msgid "Disable the rule"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:129
+msgid "Enable the rule"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:135
+msgid "Delete the rule"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:139
+msgid "Ignore case in the expression"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:144
+msgid "Text"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:144
+msgid "Ignores only the matched text"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:145
+msgid "Whole line"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:145
+msgid "Ignores any line where the expression matches"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:160
+msgid "Regular expression, e.g. \\d+-\\d+-\\d+"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:160
+msgid "Rule expression"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:173
+#, rust-format
+msgid "Invalid expression: {reason}"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:192
+msgid "Ignore rules"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:195
+msgid "What these regular expressions match does not count as a difference: dates, identifiers, version numbers… The lines concerned stay visible, greyed out."
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:207
+msgid "No rules. Add an expression, or start from a preset."
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:230
+msgid "Add a rule"
+msgstr ""
+
+#: crates/biomerge-app/src/rules_editor.rs:235
+msgid "Add a preset"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:627
+#, rust-format
+msgid "{} changed on disk: F5 reads it again (your changes will be lost)"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:642
+#, rust-format
+msgid "{} is compared by its text, read-only"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:644 crates/biomerge-app/src/text_view.rs:2002
+#, rust-format
+msgid "{} is read-only"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:1500
+msgid "The text changed during the realignment: run “Realign” again"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:1560
+msgid "Plain text comparison: Ctrl+Z undoes the JSON formatting"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:1620
+msgid "Save first: F5 will read the documents again with these options"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2006
+#, rust-format
+msgid "{} changed on disk since it was opened: save refused"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2146
+msgid "This file could not be decoded without loss: read-only"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2424
+#, rust-format
+msgid "Block {current} of {total}"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2433
+#, rust-format
+msgid "{ignored} line ignored"
+msgid_plural "{ignored} lines ignored"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/text_view.rs:2437
+msgid "Identical"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2747
+msgid "Extracting text…"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2828
+msgid "No block contains this filter"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2854
+msgid "Waiting for the other side's password"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2862
+msgid "Wrong password"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2864
+msgid "Kept for this tab only, never saved"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2869
+msgid "Password of the left PDF"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2869
+msgid "Password of the right PDF"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2896
+msgid "Realign the JSON?"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2898
+msgid "Both sides will be rewritten in the order and formatting of the comparison."
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2899
+msgid "Your changes are kept, but not their formatting; Ctrl+Z goes back."
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2907
+msgid "This side is shown rearranged for the comparison: saving it writes this rearranged JSON (key order, formatting), values unchanged."
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2912
+#, rust-format
+msgid "This text is not valid JSON: {error}"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2914
+#, rust-format
+msgid "Save {}?"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2914
+msgid "Save anyway"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2976
+msgid "JSON changes"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2980
+msgid "Comparing values…"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2986
+msgid "No difference in values: only the order or the notation differ."
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2991
+#, rust-format
+msgid "first {count} changes (list truncated)"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:2993
+#, rust-format
+msgid "{count} change"
+msgid_plural "{count} changes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/text_view.rs:3029
+#, rust-format
+msgid "{path} not found in the text"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3040 crates/biomerge-app/src/text_view.rs:3123
+msgid "Save or undo your changes first"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3081
+#, rust-format
+msgid "{name} (working copy)"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3096
+msgid "Choose another file"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3139
+msgid "Text extracted from the document: formatting is not compared"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3149
+msgid "Invalid JSON"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3149
+#, rust-format
+msgid "Compared as plain text: {error}"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3151
+msgid "This side is shown rearranged for the comparison (key order, formatting).\nSaving it writes this rearranged JSON, values unchanged; Ctrl+Z goes back to the file's text."
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3152
+msgid "reformatted"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3544
+msgid "Send this block to the right"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3544
+msgid "Send this block to the left"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3612
+msgid "added"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3613
+msgid "removed"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3614
+msgid "modified"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3615
+msgid "moved"
+msgstr ""
+
+#: crates/biomerge-app/src/text_view.rs:3724
+#, rust-format
+msgid "{rows} hidden line"
+msgid_plural "{rows} hidden lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-app/src/theme.rs:150
+msgid "Like ArchCommander"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:151
+msgid "Glass"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:152
+msgid "Slate and paper"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:153
+msgid "Porcelain"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:154
+msgid "Graphite"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:156
+msgid "Light"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:217
+msgid "Code: same as the theme"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:218
+msgid "Code: light"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:219
+msgid "Code: dark"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:251
+msgid "Links: thin lines"
+msgstr ""
+
+#: crates/biomerge-app/src/theme.rs:252
+msgid "Links: ribbons"
+msgstr ""
+
+#: crates/biomerge-app/src/widgets.rs:444 crates/biomerge-app/src/widgets.rs:620
+msgid "Save this side"
+msgstr ""
+
+#: crates/biomerge-app/src/widgets.rs:502
+msgid "Edit the path"
+msgstr ""
+
+#: crates/biomerge-app/src/widgets.rs:643
+msgid "Save this side (Ctrl+S)"
+msgstr ""
+
+#: crates/biomerge-app/src/widgets.rs:650 crates/biomerge-app/src/widgets.rs:675 crates/biomerge-app/src/widgets.rs:723
+msgid "read-only"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:89
+#, rust-format
+msgid "invalid pattern “{pattern}”: {reason}"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:91
+#, rust-format
+msgid "empty pattern after “{}”"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:93
+msgid "unclosed quote"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:260
+msgid "“**” must take up a whole path level"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:261
+msgid "unclosed bracket “[”"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:262
+#, rust-format
+msgid "reversed range “{from}-{to}”"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:263
+#, rust-format
+msgid "brace “}}” without “{{”"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:264
+#, rust-format
+msgid "unclosed brace “{{”"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:265
+msgid "nested braces"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:266
+msgid "“\\” at the end of the pattern"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:267
+#, rust-format
+msgid "pattern too complex ({other})"
+msgstr ""
+
+#: crates/biomerge-core/src/dirscan.rs:875 crates/biomerge-core/src/fileops.rs:31
+#, rust-format
+msgid "{} is not a folder"
+msgstr ""
+
+#: crates/biomerge-core/src/document.rs:22
+#, rust-format
+msgid "{}: binary file"
+msgstr ""
+
+#: crates/biomerge-core/src/document.rs:24
+#, rust-format
+msgid "{}: the file changed on disk since it was opened"
+msgstr ""
+
+#: crates/biomerge-core/src/document.rs:26
+#, rust-format
+msgid "{path}: the text contains characters that cannot be written in {encoding}"
+msgstr ""
+
+#: crates/biomerge-core/src/document.rs:28
+#, rust-format
+msgid "{}: decoded with losses, save refused"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:117
+msgid "internal error of the PDF reader"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:180
+msgid "invalid %PDF- header"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:181
+msgid "unsupported version"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:182
+msgid "damaged object table"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:183
+msgid "truncated file"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:184
+msgid "unsupported feature"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:185
+msgid "cannot be read"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:186
+msgid "damaged structure"
+msgstr ""
+
+#: crates/biomerge-core/src/extract/pdf.rs:252
+#, rust-format
+msgid "[unreadable page: text not compared, hash {:08x}]"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:67
+#, rust-format
+msgid "{}: neither a zip archive nor an XML document, Word or OpenDocument expected"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:69
+#, rust-format
+msgid "{}: encrypted or password-protected document"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:71
+#, rust-format
+msgid "{}: old binary format (Word 97-2003), not supported"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:73
+#, rust-format
+msgid "{}: not a Word or OpenDocument text document"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:75
+#, rust-format
+msgid "{path}: part “{part}” missing, incomplete document"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:77
+#, rust-format
+msgid "{path}: malformed XML in “{part}” ({detail})"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:83
+#, rust-format
+msgid "{path}: “{part}” exceeds the allowed size ({limit_mb} MB uncompressed)"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:89
+#, rust-format
+msgid "{path}: damaged archive, “{part}” unreadable ({detail})"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:95
+#, rust-format
+msgid "{}: empty file"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:97
+#, rust-format
+msgid "{}: not a PDF (%PDF- header missing)"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:100
+#, rust-format
+msgid "{}: password-protected PDF"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:102
+#, rust-format
+msgid "{}: wrong password"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:104
+#, rust-format
+msgid "{path}: unreadable PDF ({detail})"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:106
+#, rust-format
+msgid "{}: reading the PDF was interrupted, it took too long"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:331
+msgid "tracked changes: final text shown"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:332
+msgid "tracked changes: original text shown"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:336
+msgid "image not compared"
+msgid_plural "images not compared"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:341
+msgid "embedded object not compared"
+msgid_plural "embedded objects not compared"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:347
+msgid "equation reduced to its text"
+msgid_plural "equations reduced to their text"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:351
+msgid "comment ignored"
+msgid_plural "comments ignored"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:355
+msgid "note ignored"
+msgid_plural "notes ignored"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:358
+msgid "headers and footers ignored"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:361
+msgid "macros not compared"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:364
+msgid "scanned document: text not compared"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:369
+msgid "scanned page: text not compared"
+msgid_plural "scanned pages: text not compared"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:374
+msgid "page without text"
+msgid_plural "pages without text"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:380
+msgid "unreadable page (font without character mapping)"
+msgid_plural "unreadable pages (font without character mapping)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:386
+msgid "page not read (damaged, or time limit reached)"
+msgid_plural "pages not read (damaged, or time limit reached)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/biomerge-core/src/extract.rs:390
+msgid "headers, footers and page numbers ignored"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:714
+msgid "invalid UTF-8"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:781
+msgid "nested too deeply"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:799
+msgid "unexpected closing tag"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:819
+msgid "unclosed element"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:821
+msgid "no elements"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:967
+msgid "XML document"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:1237
+#, rust-format
+msgid "[comment] {text}"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:1239
+#, rust-format
+msgid "[comment by {author}] {text}"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:1263
+#, rust-format
+msgid "[image: {alt}]"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:1863 crates/biomerge-core/src/extract.rs:2276
+msgid "header"
+msgstr ""
+
+#: crates/biomerge-core/src/extract.rs:1864 crates/biomerge-core/src/extract.rs:2278
+msgid "footer"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:33
+msgid "both sides point to the same folder"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:35
+msgid "invalid selection: the comparison changed, run it again"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:37
+#, rust-format
+msgid "{}: path outside the compared folder, operation refused"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:39
+#, rust-format
+msgid "{}: this parent folder is a symbolic link or not a folder, operation refused"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:41
+#, rust-format
+msgid "{}: the parent folder does not exist"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:43
+#, rust-format
+msgid "{}: source and destination are the same file"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:45
+#, rust-format
+msgid "{}: a folder and a file have the same name, copy refused"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:47
+#, rust-format
+msgid "{}: file type not supported"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:49
+#, rust-format
+msgid "{}: disappeared since the comparison"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:51
+#, rust-format
+msgid "{}: modified since the confirmation, left untouched"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:53
+#, rust-format
+msgid "{}: same date on both sides, different contents: nothing is copied"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:55
+#, rust-format
+msgid "{}: unknown date, cannot tell which side is newer: nothing is copied"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:57
+#, rust-format
+msgid "{path}: cannot move to the trash ({reason})"
+msgstr ""
+
+#: crates/biomerge-core/src/fileops.rs:59
+msgid "operation cancelled"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:156
+#, rust-format
+msgid "Rule {}: invalid regular expression.\n{error}"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:204
+msgid "ISO date"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:209
+msgid "ISO date and time"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:214
+msgid "Day/month/year date"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:219
+msgid "Date in words (French)"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:234
+msgid "Hexadecimal hash (MD5, SHA…)"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:239
+msgid "Version number"
+msgstr ""
+
+#: crates/biomerge-core/src/ignore_rules.rs:244
+msgid "Number"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:141
+#, rust-format
+msgid "line {line}, column {column}: {kind}"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:150
+msgid "empty document"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:152
+msgid "unexpected end of file"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:154
+#, rust-format
+msgid "unexpected character “{}”"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:156
+msgid "comments are not part of JSON (JSONC or JSON5 file)"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:158
+msgid "trailing comma not allowed in JSON (JSONC or JSON5 file)"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:160
+msgid "invalid number"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:162
+msgid "invalid escape sequence"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:164
+msgid "control character in a string"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:166
+msgid "unterminated string"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:168
+msgid "content after the end of the document"
+msgstr ""
+
+#: crates/biomerge-core/src/json.rs:170
+#, rust-format
+msgid "nested too deeply (more than {MAX_DEPTH} levels)"
+msgstr ""
+
+#: crates/biomerge-core/src/merge3/mod.rs:63
+msgid "local version"
+msgstr ""
+
+#: crates/biomerge-core/src/merge3/mod.rs:64
+msgid "remote version"
+msgstr ""
+
+#: crates/biomerge-core/src/merge3/mod.rs:65
+msgid "result"
+msgstr ""
+
+#: crates/biomerge-core/src/merge3/mod.rs:190
+#, rust-format
+msgid "{path} ({}): binary file, cannot merge"
+msgstr ""
+
+#: crates/biomerge-core/src/merge3/mod.rs:192
+#, rust-format
+msgid "{path} ({}): undecodable text, cannot merge"
+msgstr ""
+
+#: crates/biomerge-core/src/merge3/mod.rs:196
+#, rust-format
+msgid "{path}: malformed conflict markers at line {line}"
+msgstr ""
+
+#: crates/biomerge-core/src/merge3/mod.rs:201
+#, rust-format
+msgid "{count} unresolved conflict: save refused"
+msgid_plural "{count} unresolved conflicts: save refused"
+msgstr[0] ""
+msgstr[1] ""

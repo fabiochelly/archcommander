@@ -1,6 +1,7 @@
 //! Settings and words for the formats compared by more than their lines: JSON compared by
 //! structure, word-processing documents and PDF compared by their text.
 
+use i18n::tr;
 use biomerge_core::Side;
 use biomerge_core::extract::{ExtractOptions, Normalization, NotePlacement, PdfParagraphs, Revision};
 use biomerge_core::json::{ArrayOrder, JsonError, JsonOptions, KeyOrder};
@@ -48,8 +49,8 @@ impl Typography {
 /// not broken files but another language.
 pub fn describe_json_error(error: &JsonError) -> String {
     if error.kind.is_dialect() {
-        format!(
-            "JSONC ou JSON5 (ligne {}, colonne {}) : la comparaison structurelle ne prend que le JSON strict",
+        tr!(
+            "JSONC or JSON5 (line {}, column {}): the structural comparison only takes strict JSON",
             error.line, error.column
         )
     } else {
@@ -62,9 +63,9 @@ pub fn json_failure(errors: &[Option<String>; 2], names: &[String; 2]) -> Option
     let parts: Vec<String> = errors
         .iter()
         .zip(names)
-        .filter_map(|(error, name)| error.as_ref().map(|error| format!("{name} : {error}")))
+        .filter_map(|(error, name)| error.as_ref().map(|error| tr!("{name}: {error}")))
         .collect();
-    (!parts.is_empty()).then(|| format!("JSON invalide, comparé en texte simple — {}", parts.join(" ; ")))
+    (!parts.is_empty()).then(|| tr!("Invalid JSON, compared as plain text — {}", parts.join(" ; ")))
 }
 
 /// Reads the settings saved by [`store`]; what is missing keeps its default.

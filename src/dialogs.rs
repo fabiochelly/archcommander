@@ -1,5 +1,6 @@
 //! Boîtes de dialogue.
 
+use i18n::{tr, trn, tr_noop};
 use crate::flair;
 use crate::icons::Icon;
 use crate::app::{job_ui, App};
@@ -74,7 +75,7 @@ pub struct Pack {
 
 /// Extension et ce qui la distingue.
 const FORMATS: &[(&str, &str)] =
-    &[("7z", "Le plus petit"), ("zip", "S'ouvre partout"), ("tar.zst", "Le plus rapide"), ("tar.gz", "Le classique"), ("tar.xz", "Très compact"), ("tar", "Sans compresser")];
+    &[("7z", tr_noop!("The smallest")), ("zip", tr_noop!("Opens everywhere")), ("tar.zst", tr_noop!("The fastest")), ("tar.gz", tr_noop!("The classic")), ("tar.xz", tr_noop!("Very compact")), ("tar", tr_noop!("No compression"))];
 
 /// Vitesse et compacité, à titre indicatif, par format puis par niveau.
 fn feel(name: &str, level: usize) -> (f32, f32) {
@@ -124,17 +125,17 @@ impl Pack {
     /// Les archives à créer, et combien en remplaceraient une autre.
     fn plan(&self) -> Result<(Vec<(Vec<std::ffi::OsString>, PathBuf)>, usize), String> {
         let (dir, name) = self.split();
-        let Some(f) = crate::archive::format(name) else { return Err("Extension inconnue : .7z .zip .tar.zst .tar.gz .tar.xz .tar…".into()) };
+        let Some(f) = crate::archive::format(name) else { return Err(tr!("Unknown extension: .7z .zip .tar.zst .tar.gz .tar.xz .tar…").into()) };
         let each = self.each();
         if matches!(f, crate::archive::Format::Solo(_)) && (!self.files || (self.names.len() > 1 && !each)) {
-            return Err(format!("Un .{0} ne contient qu'un fichier : choisir .tar.{0}", name.rsplit('.').next().unwrap_or("")));
+            return Err(tr!("A .{0} holds only one file: choose .tar.{0}", name.rsplit('.').next().unwrap_or("")));
         }
         if self.bare().is_empty() {
-            return Err("Il manque un nom".into());
+            return Err(tr!("A name is missing").into());
         }
         let dir = crate::util::normalize(&self.base.join(expand_tilde(dir)));
         if !dir.is_dir() {
-            return Err(format!("{} n'existe pas", tilde(&dir)));
+            return Err(tr!("{} does not exist", tilde(&dir)));
         }
         let groups: Vec<Vec<_>> = if each { self.names.iter().map(|n| vec![n.clone()]).collect() } else { vec![self.names.clone()] };
         let mut seen: FxHashSet<PathBuf> = self.names.iter().map(|n| self.base.join(n)).collect();
@@ -224,7 +225,7 @@ fn buttons_and(ui: &mut Ui, th: &Theme, ok: &str, enabled: bool, danger: bool, o
     ui.add_space(8.0);
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
         r.0 = flair::primary(ui, th, ok, if danger { th.red } else { th.accent }, enabled).clicked();
-        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+        r.1 = flair::quiet(ui, th, tr!("Cancel")).clicked();
         if let Some(t) = other {
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| r.2 = flair::quiet(ui, th, t).clicked());
         }
@@ -249,12 +250,12 @@ fn preview(ui: &mut Ui, th: &Theme, v: &[PathBuf]) {
         ui.add(egui::Label::new(RichText::new(name_of(p)).color(th.text)).truncate());
     }
     if v.len() > 6 {
-        ui.label(RichText::new(format!("… et {} autres", v.len() - 6)).color(th.dim));
+        ui.label(RichText::new(tr!("… and {} more", v.len() - 6)).color(th.dim));
     }
 }
 
 pub fn plural(n: usize) -> String {
-    if n > 1 { format!("{} éléments", thousands(n as u64)) } else { "1 élément".into() }
+    trn!(n, "{} item", "{} items", thousands(n as u64))
 }
 
 impl App {
@@ -267,15 +268,15 @@ impl App {
             Dialog::Delete { paths, perm, archive } => {
                 let (mut ok, mut no) = (false, false);
                 let title = match (&archive, *perm) {
-                    (Some(a), _) => format!("Supprimer {} de {} ?", plural(paths.len()), name_of(a)),
-                    (_, true) => format!("Supprimer définitivement {} ?", plural(paths.len())),
-                    _ => format!("Mettre {} à la corbeille ?", plural(paths.len())),
+                    (Some(a), _) => tr!("Delete {} from {}?", plural(paths.len()), name_of(a)),
+                    (_, true) => tr!("Permanently delete {}?", plural(paths.len())),
+                    _ => tr!("Move {} to the trash?", plural(paths.len())),
                 };
                 let close = modal(&ctx, &th, 480.0, "#supprimer", |ui| {
-                    let sub = if *perm { "Ils ne passeront pas par la corbeille" } else { "Ils pourront être restaurés" };
+                    let sub = if *perm { tr!("They will not go through the trash") } else { tr!("They can be restored") };
                     flair::hero(ui, &th, Icon::EmptyTrash, if *perm { th.red } else { th.accent }, &title, sub);
                     preview(ui, &th, paths);
-                    let (a, b) = buttons(ui, &th, if *perm { "Supprimer" } else { "Corbeille" }, true, *perm);
+                    let (a, b) = buttons(ui, &th, if *perm { tr!("Delete") } else { tr!("Trash") }, true, *perm);
                     (ok, no) = (a || enter(ui), b);
                 });
                 if ok {
@@ -291,11 +292,10 @@ impl App {
             Dialog::EmptyTrash { root, count, size } => {
                 let (mut ok, mut no) = (false, false);
                 let close = modal(&ctx, &th, 460.0, "#vider", |ui| {
-                    flair::hero(ui, &th, Icon::EmptyTrash, th.red, "Vider la corbeille ?", "Sans retour possible");
+                    flair::hero(ui, &th, Icon::EmptyTrash, th.red, tr!("Empty the trash?"), tr!("This cannot be undone"));
                     let size = size.map_or(String::new(), |s| format!(" ({})", crate::util::human(s)));
-                    let end = if *count > 1 { "seront supprimés" } else { "sera supprimé" };
-                    ui.label(format!("{}{size} {end} définitivement.", plural(*count)));
-                    let (a, b) = buttons(ui, &th, "Vider", true, true);
+                    ui.label(trn!(*count, "{}{size} will be permanently deleted.", "{}{size} will be permanently deleted.", plural(*count)));
+                    let (a, b) = buttons(ui, &th, tr!("Empty"), true, true);
                     (ok, no) = (a || enter(ui), b);
                 });
                 if ok {
@@ -305,10 +305,10 @@ impl App {
             }
             Dialog::Reinsert { archive, member, file } => {
                 let (mut ok, mut no) = (false, false);
-                let close = modal(&ctx, &th, 460.0, if member.is_some() { "Mettre à jour l'archive ?" } else { "Enregistrer en administrateur ?" }, |ui| {
-                    ui.label(format!("« {} » a été modifié.", member.clone().unwrap_or_else(|| name_of(archive))));
+                let close = modal(&ctx, &th, 460.0, if member.is_some() { tr!("Update the archive?") } else { tr!("Save as administrator?") }, |ui| {
+                    ui.label(tr!("“{}” has been modified.", member.clone().unwrap_or_else(|| name_of(archive))));
                     ui.label(RichText::new(tilde(archive)).color(th.dim));
-                    let (a, b) = buttons(ui, &th, if member.is_some() { "Mettre à jour" } else { "Enregistrer" }, true, false);
+                    let (a, b) = buttons(ui, &th, if member.is_some() { tr!("Update") } else { tr!("Save") }, true, false);
                     (ok, no) = (a || enter(ui), b);
                 });
                 match member {
@@ -318,7 +318,7 @@ impl App {
                         self.decided(file, j);
                     }
                     None if ok => {
-                        let say = format!("« {} » enregistré", name_of(archive));
+                        let say = tr!("“{}” saved", name_of(archive));
                         self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Put { file: file.clone(), to: archive.clone() }, say, focus: None });
                         self.decided(file, None);
                     }
@@ -342,7 +342,7 @@ impl App {
                     if !p.hint.is_empty() {
                         ui.label(RichText::new(&p.hint).color(th.dim).small());
                     }
-                    let (a, b) = buttons(ui, &th, "OK", !p.text.trim().is_empty() || p.kind == PromptKind::TabName, false);
+                    let (a, b) = buttons(ui, &th, tr!("OK"), !p.text.trim().is_empty() || p.kind == PromptKind::TabName, false);
                     (ok, no) = (a || enter(ui), b);
                 });
                 if ok {
@@ -395,29 +395,29 @@ impl App {
                             ui.add(egui::Label::new(v).selectable(true).wrap());
                             ui.end_row();
                         };
-                        row("Dossier", p.path.parent().map_or("/".into(), tilde));
+                        row(tr!("Folder"), p.path.parent().map_or("/".into(), tilde));
                         if let Ok(l) = std::fs::read_link(&p.path) {
-                            row("Lien vers", l.display().to_string());
+                            row(tr!("Link to"), l.display().to_string());
                         }
                         if let Some((s, d)) = size {
-                            row("Taille", format!("{}  ({} octets)", human(s), thousands(s)));
+                            row(tr!("Size"), tr!("{}  ({} bytes)", human(s), thousands(s)));
                             if let Some((f, n, x)) = d {
-                                row("Contenu", format!("{} fichiers, {} dossiers{}", thousands(f as u64), thousands(n as u64), if x > 0 { format!(", {x} illisibles") } else { String::new() }));
+                                row(tr!("Contents"), tr!("{} files, {} folders{}", thousands(f as u64), thousands(n as u64), if x > 0 { tr!(", {x} unreadable") } else { String::new() }));
                             }
                         }
                         if !p.meta.is_dir() {
-                            row("Sur disque", human(p.meta.blocks() * 512));
+                            row(tr!("On disk"), human(p.meta.blocks() * 512));
                         }
-                        row("Modifié", date(p.meta.mtime()));
-                        row("Créé", p.meta.created().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or("–".into(), |d| date(d.as_secs() as i64)));
-                        row("Propriétaire", p.owner.clone());
-                        row("Droits", format!("{:04o}", p.mode));
+                        row(tr!("Modified"), date(p.meta.mtime()));
+                        row(tr!("Created"), p.meta.created().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or("–".into(), |d| date(d.as_secs() as i64)));
+                        row(tr!("Owner"), p.owner.clone());
+                        row(tr!("Permissions"), format!("{:04o}", p.mode));
                     });
                     ui.add_space(4.0);
                     egui::Grid::new("droits").spacing(vec2(18.0, 4.0)).show(ui, |ui| {
-                        for (who, sh) in [("Propriétaire", 6), ("Groupe", 3), ("Autres", 0)] {
+                        for (who, sh) in [(tr!("Owner"), 6), (tr!("Group"), 3), (tr!("Others"), 0)] {
                             ui.label(RichText::new(who).color(th.dim));
-                            for (what, b) in [("lecture", 4u32), ("écriture", 2), ("exécution", 1)] {
+                            for (what, b) in [(tr!("read"), 4u32), (tr!("write"), 2), (tr!("execute"), 1)] {
                                 let bit = b << sh;
                                 let mut on = p.mode & bit != 0;
                                 if ui.checkbox(&mut on, what).changed() {
@@ -427,14 +427,14 @@ impl App {
                             ui.end_row();
                         }
                     });
-                    let (a, b) = buttons(ui, &th, "Appliquer", p.mode != old, false);
+                    let (a, b) = buttons(ui, &th, tr!("Apply"), p.mode != old, false);
                     (apply, no) = (a, b || enter(ui));
                 });
                 if apply {
                     match std::fs::set_permissions(&p.path, std::fs::Permissions::from_mode(p.mode)) {
-                        Ok(()) => self.say("Droits modifiés"),
+                        Ok(()) => self.say(tr!("Permissions changed")),
                         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-                            self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Chmod(p.path.clone(), p.mode), say: "Droits modifiés".into(), focus: None });
+                            self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Chmod(p.path.clone(), p.mode), say: tr!("Permissions changed").into(), focus: None });
                         }
                         Err(e) => self.warn(crate::ops::explain(&e)),
                     }
@@ -445,7 +445,7 @@ impl App {
                 let mut done = false;
                 let mut root = false;
                 let close = modal(&ctx, &th, 620.0, title, |ui| {
-                    ui.label(RichText::new(format!("{} erreur(s)", list.len())).color(th.red));
+                    ui.label(RichText::new(trn!(list.len(), "{} error", "{} errors", list.len())).color(th.red));
                     egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
                         for e in list.iter().take(500) {
                             ui.add(egui::Label::new(e).selectable(true).wrap());
@@ -453,9 +453,9 @@ impl App {
                     });
                     ui.add_space(6.0);
                     ui.allocate_ui_with_layout(vec2(ui.available_width(), 28.0), Layout::right_to_left(Align::Center), |ui| {
-                        done = ui.button("Fermer").clicked() || enter(ui);
+                        done = ui.button(tr!("Close")).clicked() || enter(ui);
                         if *sudo && !denied.is_empty() {
-                            root = ui.button(format!("Supprimer définitivement en administrateur ({})…", denied.len())).clicked();
+                            root = ui.button(tr!("Permanently delete as administrator ({})…", denied.len())).clicked();
                         }
                     });
                 });
@@ -472,8 +472,8 @@ impl App {
             Dialog::SshDelete(g) => self.ssh_delete_ui(&ctx, &th, g),
             Dialog::Help(q) => {
                 let mut fresh = q.is_empty() && ctx.memory(|m| m.focused().is_none());
-                let close = modal(&ctx, &th, 860.0, "Raccourcis clavier", |ui| {
-                    field(ui, "aide", q, "Filtrer…", &mut fresh, None);
+                let close = modal(&ctx, &th, 860.0, tr!("Keyboard shortcuts"), |ui| {
+                    field(ui, "aide", q, tr!("Filter…"), &mut fresh, None);
                     help(ui, &th, q);
                 });
                 !close
@@ -488,22 +488,22 @@ impl App {
                         ui.image((logo.id(), vec2(crate::app::LOGO, crate::app::LOGO)));
                         ui.add_space(10.0);
                         ui.label(RichText::new("Arch Commander").size(26.0).color(th.bright));
-                        ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(th.accent));
+                        ui.label(RichText::new(tr!("Version {}", env!("CARGO_PKG_VERSION"))).color(th.accent));
                         ui.add_space(10.0);
-                        ui.label(RichText::new("Double panneau à la Total Commander, tailles récursives permanentes, touches de yazi, terminaux dans les onglets.").color(th.text));
+                        ui.label(RichText::new(tr!("Dual panels in the Total Commander tradition, always-on recursive sizes, yazi keys, terminals in tabs.")).color(th.text));
                         ui.add_space(4.0);
-                        ui.label(RichText::new(format!("{} dossiers mesurés en cache", thousands(n as u64))).color(th.dim).small());
+                        ui.label(RichText::new(tr!("{} measured folders in cache", thousands(n as u64))).color(th.dim).small());
                         ui.add_space(14.0);
-                        ok = flair::quiet(ui, &th, "Fermer").clicked() || enter(ui);
+                        ok = flair::quiet(ui, &th, tr!("Close")).clicked() || enter(ui);
                     });
                 });
                 !(ok || close)
             }
             Dialog::Jobs => {
                 let v = self.jobs.clone();
-                !modal(&ctx, &th, 520.0, "Tâches en cours", |ui| {
+                !modal(&ctx, &th, 520.0, tr!("Running tasks"), |ui| {
                     if v.is_empty() {
-                        ui.label(RichText::new("Aucune").color(th.dim));
+                        ui.label(RichText::new(tr!("None")).color(th.dim));
                     }
                     for j in &v {
                         job_ui(ui, j, &th);
@@ -513,9 +513,9 @@ impl App {
             Dialog::Settings(p) => self.prefs_ui(&ctx, &th, p),
             Dialog::CloseTerm(id, what) => {
                 let (mut ok, mut no) = (false, false);
-                let close = modal(&ctx, &th, 420.0, "Fermer ce terminal ?", |ui| {
-                    ui.label(format!("« {what} » y tourne encore et sera arrêté."));
-                    let (a, b) = buttons(ui, &th, "Fermer", true, true);
+                let close = modal(&ctx, &th, 420.0, tr!("Close this terminal?"), |ui| {
+                    ui.label(tr!("“{what}” is still running in it and will be stopped."));
+                    let (a, b) = buttons(ui, &th, tr!("Close"), true, true);
                     (ok, no) = (a || ui.input(|i| i.key_pressed(Key::Enter)), b);
                 });
                 if ok {
@@ -525,9 +525,9 @@ impl App {
             }
             Dialog::Quit => {
                 let (mut ok, mut no) = (false, false);
-                let close = modal(&ctx, &th, 420.0, "Des tâches sont en cours", |ui| {
-                    ui.label("Les interrompre et quitter ? Aucun fichier ne restera à moitié écrit.");
-                    let (a, b) = buttons(ui, &th, "Quitter", true, true);
+                let close = modal(&ctx, &th, 420.0, tr!("Tasks are running"), |ui| {
+                    ui.label(tr!("Interrupt them and quit? No file will be left half-written."));
+                    let (a, b) = buttons(ui, &th, tr!("Quit"), true, true);
                     (ok, no) = (a, b);
                 });
                 if ok {
@@ -550,13 +550,13 @@ impl App {
             Mode::Extract { members, .. } => members[0].rsplit('/').next().unwrap_or("").to_string(),
             _ => name_of(&src[0]),
         };
-        let what = if n == 1 { format!("« {one} »") } else { plural(n) };
+        let what = if n == 1 { tr!("“{one}”") } else { plural(n) };
         let (verb, ok_l) = match mode {
-            Mode::Copy => ("Copier", "Copier"),
-            Mode::Move => ("Déplacer", "Déplacer"),
-            Mode::Unpack { .. } => ("Extraire", "Extraire"),
-            Mode::Extract { mv, .. } => if *mv { ("Sortir de l'archive", "Déplacer") } else { ("Extraire", "Extraire") },
-            Mode::Into { mv, .. } => if *mv { ("Déplacer dans l'archive", "Déplacer") } else { ("Ajouter à l'archive", "Ajouter") },
+            Mode::Copy => (tr!("Copy"), tr!("Copy")),
+            Mode::Move => (tr!("Move"), tr!("Move")),
+            Mode::Unpack { .. } => (tr!("Extract"), tr!("Extract")),
+            Mode::Extract { mv, .. } => if *mv { (tr!("Move out of the archive"), tr!("Move")) } else { (tr!("Extract"), tr!("Extract")) },
+            Mode::Into { mv, .. } => if *mv { (tr!("Move into the archive"), tr!("Move")) } else { (tr!("Add to the archive"), tr!("Add")) },
         };
         // Ce qui serait remplacé dans l'archive visée.
         let clash = if let Mode::Into { archive, into, .. } = mode {
@@ -585,25 +585,25 @@ impl App {
         // Avant le champ, pour qui Ctrl+Y veut dire « rétablir ».
         let yank = copying && ctx.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, Key::Y));
         let close = modal(ctx, th, 640.0, "#transfert", |ui| {
-            flair::hero(ui, th, icon, if icon == Icon::MoveTo { th.orange } else if icon == Icon::Extract { th.green } else { th.accent }, &format!("{verb} {what}"), &format!("Depuis {from}"));
+            flair::hero(ui, th, icon, if icon == Icon::MoveTo { th.orange } else if icon == Icon::Extract { th.green } else { th.accent }, &format!("{verb} {what}"), &tr!("From {from}"));
             if let Mode::Into { .. } = mode {
                 ui.label(RichText::new(dest.as_str()).color(th.text));
                 if clash > 0 {
-                    ui.label(RichText::new(format!("{} déjà dans l'archive : sera remplacé", plural(clash))).color(th.yellow));
+                    ui.label(RichText::new(tr!("{} already in the archive: will be replaced", plural(clash))).color(th.yellow));
                 }
             } else {
-                field(ui, "cible", dest, "dossier de destination", fresh, None);
+                field(ui, "cible", dest, tr!("destination folder"), fresh, None);
             }
             match mode {
                 Mode::Copy | Mode::Move if src.len() == 1 => {
-                    ui.label(RichText::new("Un nom sans « / » final renomme au passage").color(th.dim).small());
+                    ui.label(RichText::new(tr!("A name without a final “/” renames along the way")).color(th.dim).small());
                 }
                 Mode::Unpack { sub } => {
-                    ui.checkbox(sub, "Un dossier distinct par archive");
+                    ui.checkbox(sub, tr!("A separate folder for each archive"));
                 }
                 _ => {}
             }
-            let (a, b, c) = buttons_and(ui, th, ok_l, !dest.trim().is_empty(), clash > 0, copying.then_some("Juste copier en mémoire  ·  Ctrl+Y"));
+            let (a, b, c) = buttons_and(ui, th, ok_l, !dest.trim().is_empty(), clash > 0, copying.then_some(tr!("Just copy to memory  ·  Ctrl+Y")));
             (ok, no, keep) = (a || enter(ui), b, c || yank);
         });
         if keep {
@@ -624,7 +624,7 @@ impl App {
                         Ok(()) => self.start(Kind::Copy { src, dest: d, exact, mv, clobber: false }),
                         // La tâche demandera les droits, et créera le dossier avec.
                         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => self.start(Kind::Copy { src, dest: d, exact, mv, clobber: false }),
-                        Err(e) => self.warn(format!("{} : {}", tilde(mk), crate::ops::explain(&e))),
+                        Err(e) => self.warn(tr!("{}: {}", tilde(mk), crate::ops::explain(&e))),
                     }
                 }
                 Mode::Unpack { sub } => {
@@ -667,14 +667,14 @@ impl App {
     fn pack_form(&mut self, ctx: &Context, th: &Theme, p: &mut Pack) -> bool {
         let (mut ok, mut no) = (false, false);
         let n = p.names.len();
-        let what = if n == 1 { format!("« {} »", p.own()) } else { plural(n) };
+        let what = if n == 1 { tr!("“{}”", p.own()) } else { plural(n) };
         if p.seen.as_ref().is_none_or(|s| s.0 != p.text) {
             p.seen = Some((p.text.clone(), p.plan().map(|x| x.1)));
         }
         let plan = p.seen.as_ref().unwrap().1.clone();
         let sub = match p.size {
-            Some(s) => format!("{} à compresser, dans {}", human(s), tilde(&p.base)),
-            None => format!("Dans {}", tilde(&p.base)),
+            Some(s) => tr!("{} to compress, in {}", human(s), tilde(&p.base)),
+            None => tr!("In {}", tilde(&p.base)),
         };
         // Chaque format a sa couleur, qui teinte toute la boîte.
         let hues = [th.accent, th.yellow, th.green, th.cyan, th.magenta, th.orange];
@@ -697,7 +697,7 @@ impl App {
                 if k > 0.0 { Some(c.map_or(hues[i], |c| crate::theme::mix(c, hues[i], k))) } else { c }
             });
             let hue = hue.unwrap_or(th.accent);
-            flair::hero(ui, th, Icon::Compress, hue, &format!("Compresser {what}"), &sub);
+            flair::hero(ui, th, Icon::Compress, hue, &tr!("Compress {what}"), &sub);
 
             // Le nom sans son dossier ni son extension.
             let a = p.split().0.chars().count();
@@ -706,9 +706,9 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             let w = ui.available_width();
             let fresh = std::mem::take(&mut p.fresh).then_some(sel).flatten();
-            flair::input(ui, th, w, "archive", Icon::Compress, "NOM DE L'ARCHIVE", &mut p.text, "nom de l'archive", fresh, hue);
+            flair::input(ui, th, w, "archive", Icon::Compress, tr!("ARCHIVE NAME"), &mut p.text, tr!("archive name"), fresh, hue);
             ui.add_space(flair::gap(ui));
-            flair::section(ui, th, "FORMAT");
+            flair::section(ui, th, tr!("FORMAT"));
 
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = flair::NEAR;
@@ -716,13 +716,13 @@ impl App {
                 for (i, (x, tip)) in FORMATS.iter().enumerate() {
                     // « .tar.gz » n'est pas « .gz ».
                     let on = f.is_some() && same(f, x);
-                    if flair::card(ui, th, vec2(w, 78.0), &format!(".{x}"), tip, hues[i], on).clicked() {
+                    if flair::card(ui, th, vec2(w, 78.0), &format!(".{x}"), i18n::tr(tip), hues[i], on).clicked() {
                         p.set_ext(x);
                     }
                 }
             });
             ui.add_space(flair::gap(ui) + 2.0);
-            flair::section(ui, th, "NIVEAU");
+            flair::section(ui, th, tr!("LEVEL"));
 
             let f = format(p);
             let seven = matches!(f, Some(crate::archive::Format::Seven(_)));
@@ -731,36 +731,36 @@ impl App {
             if !tar && (up || down) {
                 p.level = if up { (p.level + 1).min(4) } else { p.level.saturating_sub(1).max(low) };
             }
-            flair::notches(ui, th, &mut p.level, &crate::archive::LEVELS, low, !tar, hue);
+            flair::notches(ui, th, &mut p.level, &crate::archive::LEVELS.map(i18n::tr), low, !tar, hue);
             ui.add_space(flair::NEAR + 2.0);
             let (v, c) = feel(&p.split().1.to_lowercase(), if tar { 0 } else { p.level.max(low) as usize });
             let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 20.0), egui::Sense::hover());
             let (l, r) = r.split_left_right_at_fraction(0.5);
-            flair::gauge(ui, l.with_max_x(l.right() - 18.0), th, "Vitesse", v, hue);
-            flair::gauge(ui, r.with_min_x(r.left() + 18.0), th, "Compacité", c, hue);
+            flair::gauge(ui, l.with_max_x(l.right() - 18.0), th, tr!("Speed"), v, hue);
+            flair::gauge(ui, r.with_min_x(r.left() + 18.0), th, tr!("Compactness"), c, hue);
             ui.add_space(flair::gap(ui) + 2.0);
 
             if n > 1 {
                 let mut each = p.each();
-                flair::switch(ui, th, &mut each, "Une archive par élément", &format!("{n} archives au lieu d'une seule"), hue);
+                flair::switch(ui, th, &mut each, tr!("One archive per item"), &tr!("{n} archives instead of one"), hue);
                 if each != p.each() {
                     p.set_each(each);
                 }
                 ui.add_space(flair::NEAR);
             }
-            flair::switch(ui, th, &mut p.trash, "Originaux à la corbeille", "Une fois l'archive terminée et vérifiée", hue);
+            flair::switch(ui, th, &mut p.trash, tr!("Originals to the trash"), tr!("Once the archive is finished and verified"), hue);
             let (msg, color) = match &plan {
                 Err(e) => (e.clone(), th.yellow),
-                Ok(0) => ("Alt + ← → : format     ↑ ↓ : niveau".into(), th.dim),
-                Ok(1) => ("Une archive de ce nom existe : elle sera remplacée".into(), th.yellow),
-                Ok(n) => (format!("{n} archives existent déjà : elles seront remplacées"), th.yellow),
+                Ok(0) => (tr!("Alt + ← → : format     ↑ ↓ : level").into(), th.dim),
+                Ok(1) => (tr!("An archive with this name exists: it will be replaced").into(), th.yellow),
+                Ok(n) => (tr!("{n} archives already exist: they will be replaced"), th.yellow),
             };
             let danger = plan.as_ref().is_ok_and(|n| *n > 0);
             flair::rule(ui, th);
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = flair::NEAR;
-                ok = flair::primary(ui, th, if danger { "Remplacer" } else { "Compresser" }, if danger { th.red } else { hue }, plan.is_ok()).clicked() || (enter(ui) && plan.is_ok());
-                no = flair::quiet(ui, th, "Annuler").clicked();
+                ok = flair::primary(ui, th, if danger { tr!("Replace") } else { tr!("Compress") }, if danger { th.red } else { hue }, plan.is_ok()).clicked() || (enter(ui) && plan.is_ok());
+                no = flair::quiet(ui, th, tr!("Cancel")).clicked();
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(RichText::new(msg).color(color).small()).truncate()));
             });
         });
@@ -838,11 +838,11 @@ fn choice(ui: &mut Ui, th: &Theme, on: bool, key: &str, text: &str, right: &str)
 
 /// Champ du mot de passe administrateur, et ce qu'il devient.
 pub fn password(ui: &mut Ui, th: &Theme, id: &str, secret: &mut String, refused: Option<&str>, more: &str) {
-    let r = ui.add(TextEdit::singleline(secret).id(egui::Id::unique(id)).return_key(None).password(true).hint_text("Mot de passe").desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
+    let r = ui.add(TextEdit::singleline(secret).id(egui::Id::unique(id)).return_key(None).password(true).hint_text(tr!("Password")).desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
     if ui.memory(|m| m.focused().is_none()) {
         r.request_focus();
     }
-    let t = refused.map_or_else(|| format!("{more}Le mot de passe n'est pas gardé ; les droits s'arrêtent après 5 minutes sans servir."), Into::into);
+    let t = refused.map_or_else(|| tr!("{more}The password is not kept; the rights end after 5 minutes without use."), Into::into);
     ui.label(RichText::new(t).color(if refused.is_some() { th.red } else { th.dim }).small());
 }
 
@@ -857,36 +857,36 @@ pub fn ask_root(ctx: &Context, th_job: &Arc<Job>, th: &Theme, secret: &mut Strin
     let close = modal(ctx, th, 500.0, "#droits", |ui| {
         let copy = q.need == Need::Copy;
         let sub = match (copy, n > 1) {
-            (true, _) => "Lire ou écrire ici les demande".into(),
-            (_, true) => format!("{} sont protégés contre la suppression", plural(n)),
-            _ => "Un élément est protégé contre la suppression".into(),
+            (true, _) => tr!("Reading or writing here requires them").into(),
+            (_, true) => tr!("{} are protected against deletion", plural(n)),
+            _ => tr!("One item is protected against deletion").into(),
         };
-        flair::hero(ui, th, Icon::Lock, th.yellow, "Droits administrateur nécessaires", &sub);
+        flair::hero(ui, th, Icon::Lock, th.yellow, tr!("Administrator rights required"), &sub);
         for p in q.paths.iter().take(6) {
             ui.add(egui::Label::new(RichText::new(tilde(p)).color(th.text)).truncate());
         }
         if n > 6 {
-            ui.label(RichText::new(format!("… et {} autres", n - 6)).color(th.dim));
+            ui.label(RichText::new(tr!("… and {} more", n - 6)).color(th.dim));
         }
         if q.need == Need::Trash {
-            ui.label(RichText::new("La corbeille ne peut pas les recevoir : ils seront supprimés définitivement.").color(th.yellow));
+            ui.label(RichText::new(tr!("The trash cannot take them: they will be permanently deleted.")).color(th.yellow));
         }
         ui.add_space(4.0);
         if !q.live {
-            password(ui, th, "mot de passe", secret, q.refused.as_deref(), "Rien n'a encore été touché. ");
+            password(ui, th, "mot de passe", secret, q.refused.as_deref(), tr!("Nothing has been touched yet. "));
         }
         ui.add_space(8.0);
         let ready = q.live || !secret.is_empty();
         ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-            let (t, c) = if copy { ("Continuer", th.accent) } else { ("Supprimer", th.red) };
+            let (t, c) = if copy { (tr!("Continue"), th.accent) } else { (tr!("Delete"), th.red) };
             // Garder Entrée appuyée ouvre la question, sans jamais y répondre.
             ok = flair::primary(ui, th, t, c, ready).clicked() || (ready && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: false, .. }))));
             if copy {
-                stop = flair::quiet(ui, th, "Annuler").clicked();
+                stop = flair::quiet(ui, th, tr!("Cancel")).clicked();
                 return;
             }
-            skip = flair::quiet(ui, th, if n > 1 { "Les laisser" } else { "Le laisser" }).clicked();
-            stop = flair::quiet(ui, th, "Tout annuler").clicked();
+            skip = flair::quiet(ui, th, if n > 1 { tr!("Leave them") } else { tr!("Leave it") }).clicked();
+            stop = flair::quiet(ui, th, tr!("Cancel everything")).clicked();
         });
     });
     let live = q.live;
@@ -915,12 +915,12 @@ pub fn wipe(s: &mut String) {
 pub fn short(ctx: &Context, j: &Arc<Job>, th: &Theme) {
     let Some((need, free)) = *j.short.lock().unwrap() else { return };
     let (mut go, mut no) = (false, false);
-    let close = modal(ctx, th, 520.0, "Place insuffisante", |ui| {
+    let close = modal(ctx, th, 520.0, tr!("Not enough space"), |ui| {
         ui.add(egui::Label::new(RichText::new(&j.title).color(th.dim)).truncate());
         ui.add_space(6.0);
-        ui.label(RichText::new(format!("{} à copier, {} libres : il manque {}.", human(need), human(free), human(need - free))).color(th.bright));
-        ui.label("Des fichiers déjà présents, ignorés ou remplacés, en demanderaient moins. Si le disque se remplit, la copie s'arrêtera en gardant ce qui est terminé.");
-        (go, no) = buttons(ui, th, "Copier quand même", true, true);
+        ui.label(RichText::new(tr!("{} to copy, {} free: {} short.", human(need), human(free), human(need - free))).color(th.bright));
+        ui.label(tr!("Files already there, skipped or replaced, would need less. If the disk fills up, the copy will stop and keep what is finished."));
+        (go, no) = buttons(ui, th, tr!("Copy anyway"), true, true);
     });
     if go || no || close {
         j.reply(if go { Answer::Overwrite } else { Answer::Cancel }, false);
@@ -935,9 +935,9 @@ pub fn conflict(ctx: &Context, j: &Arc<Job>, th: &Theme) {
     let mut all = ctx.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     let mut a = None;
     let newer = q.src_meta.1 > q.dst_meta.1;
-    let close = modal(ctx, th, 620.0, "Ce nom existe déjà", |ui| {
+    let close = modal(ctx, th, 620.0, tr!("This name already exists"), |ui| {
         egui::Grid::new("conflit").num_columns(3).spacing(vec2(18.0, 6.0)).show(ui, |ui| {
-            for (who, p, m, hot) in [("Nouveau", &q.src, q.src_meta, newer), ("En place", &q.dst, q.dst_meta, q.dst_meta.1 > q.src_meta.1)] {
+            for (who, p, m, hot) in [(tr!("New"), &q.src, q.src_meta, newer), (tr!("Existing"), &q.dst, q.dst_meta, q.dst_meta.1 > q.src_meta.1)] {
                 ui.label(RichText::new(who).color(th.dim));
                 ui.vertical(|ui| {
                     ui.set_width(300.0);
@@ -945,20 +945,20 @@ pub fn conflict(ctx: &Context, j: &Arc<Job>, th: &Theme) {
                     ui.add(egui::Label::new(RichText::new(p.parent().map_or(String::new(), tilde)).color(th.dim).small()).truncate());
                 });
                 let c = if hot { th.green } else { th.text };
-                ui.label(RichText::new(format!("{}\n{}{}", human(m.0), date(m.1), if hot { "  (plus récent)" } else { "" })).color(c));
+                ui.label(RichText::new(format!("{}\n{}{}", human(m.0), date(m.1), if hot { tr!("  (newer)") } else { "" })).color(c));
                 ui.end_row();
             }
         });
         ui.add_space(6.0);
-        ui.checkbox(&mut all, "Appliquer aux conflits suivants");
+        ui.checkbox(&mut all, tr!("Apply to the next conflicts"));
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             for (l, k, v) in [
-                ("Remplacer", 'r', Answer::Overwrite),
-                ("Si plus récent", 'p', Answer::Older),
-                ("Ignorer", 'i', Answer::Skip),
-                ("Garder les deux", 'g', Answer::Rename),
-                ("Tout arrêter", 'a', Answer::Cancel),
+                (tr!("Replace"), 'r', Answer::Overwrite),
+                (tr!("If newer"), 'p', Answer::Older),
+                (tr!("Skip"), 'i', Answer::Skip),
+                (tr!("Keep both"), 'g', Answer::Rename),
+                (tr!("Stop everything"), 'a', Answer::Cancel),
             ] {
                 if ui.add(egui::Button::new(l).shortcut_text(k.to_string())).clicked() || typed(ui, k) {
                     a = Some(v);
@@ -979,19 +979,19 @@ pub fn conflict(ctx: &Context, j: &Arc<Job>, th: &Theme) {
 fn help(ui: &mut Ui, th: &Theme, q: &str) {
     let q = crate::util::folded(q);
     const MORE: &[(&str, &str)] = &[
-        ("Changer de panneau", "Tab"),
-        ("Cocher et descendre", "Espace · Inser"),
-        ("Étendre la sélection", "Maj+↑ · Maj+↓"),
-        ("Haut / bas", "k · j · G"),
-        ("Occurrence suivante / précédente", "n · N"),
-        ("Trier…", "o · ,"),
-        ("Emplacements : y aller", "1 à 9"),
-        ("Emplacements : mémoriser", "1 à 9 maintenu · Alt+1 à 9"),
-        ("Oublier le presse-papiers", "Y · Échap"),
+        (tr_noop!("Switch panel"), "Tab"),
+        (tr_noop!("Mark and move down"), tr_noop!("Space · Ins")),
+        (tr_noop!("Extend the selection"), tr_noop!("Shift+↑ · Shift+↓")),
+        (tr_noop!("Up / down"), "k · j · G"),
+        (tr_noop!("Next / previous match"), "n · N"),
+        (tr_noop!("Sort…"), "o · ,"),
+        (tr_noop!("Slots: go there"), tr_noop!("1 to 9")),
+        (tr_noop!("Slots: store"), tr_noop!("hold 1 to 9 · Alt+1 to 9")),
+        (tr_noop!("Forget the clipboard"), tr_noop!("Y · Esc")),
     ];
-    let mut groups: Vec<(&str, Vec<(&str, &str)>)> = vec![("Clavier", MORE.to_vec())];
+    let mut groups: Vec<(&str, Vec<(&str, &str)>)> = vec![(tr!("Keyboard"), MORE.iter().map(|(a, b)| (i18n::tr(a), i18n::tr(b))).collect())];
     for (n, v) in crate::cmd::MENUS {
-        groups.push((n, v.iter().flatten().filter(|c| !c.keys().is_empty()).map(|c| (c.label(), c.keys())).collect()));
+        groups.push((i18n::tr(n), v.iter().flatten().filter(|c| !c.keys().is_empty()).map(|c| (c.label(), c.keys())).collect()));
     }
     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 220.0).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
         ui.columns(2, |cols| {
@@ -1039,7 +1039,7 @@ pub fn props(app: &mut App, path: PathBuf) -> Option<Dialog> {
         s.lines().map(|l| l.split(':').collect::<Vec<_>>()).find(|f| f.get(2).and_then(|v| v.parse().ok()) == Some(id)).map_or(id.to_string(), |f| f[0].to_string())
     };
     Some(Dialog::Props(Box::new(Props {
-        owner: format!("{} : {}", name("/etc/passwd", meta.uid()), name("/etc/group", meta.gid())),
+        owner: tr!("{}: {}", name("/etc/passwd", meta.uid()), name("/etc/group", meta.gid())),
         mode: meta.permissions().mode() & 0o7777,
         meta,
         path,
@@ -1089,14 +1089,14 @@ impl App {
             let running = f.run.as_ref().is_some_and(|r| !r.done.load(Relaxed));
             let sub = match &f.run {
                 _ if !f.err.is_empty() => f.err.clone(),
-                None => "Un morceau de nom, un motif, ou un texte à trouver dans les fichiers".into(),
+                None => tr!("Part of a name, a pattern, or text to find in files").into(),
                 Some(r) => {
                     let n = r.hits.lock().unwrap().len();
                     let more = if n >= MAX_HITS { "+" } else { "" };
-                    format!("{}{more} trouvé{} sur {} parcourus{}", thousands(n as u64), if n > 1 { "s" } else { "" }, thousands(r.scanned.load(Relaxed)), if running { "…" } else { "" })
+                    trn!(n, "{}{more} found among {} scanned{}", "{}{more} found among {} scanned{}", thousands(n as u64), thousands(r.scanned.load(Relaxed)), if running { "…" } else { "" })
                 }
             };
-            flair::hero(ui, th, Icon::Search, if f.err.is_empty() { hue } else { th.red }, "Rechercher", &sub);
+            flair::hero(ui, th, Icon::Search, if f.err.is_empty() { hue } else { th.red }, tr!("Search"), &sub);
             let fresh = std::mem::take(&mut f.fresh);
             let all = |s: &str, on: bool| (fresh && on).then_some((0, s.chars().count()));
             let (a, b) = (all(&f.q.name, !f.in_text), all(&f.q.text, f.in_text));
@@ -1104,22 +1104,22 @@ impl App {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = flair::NEAR;
                 let w = (ui.available_width() - flair::NEAR) / 2.0;
-                flair::input(ui, th, w, "f-nom", Icon::Search, "NOM", &mut f.q.name, "facture, ou *.rs;*.toml|cible*", a, th.accent);
-                flair::input(ui, th, w, "f-texte", Icon::Lines, "CONTENU", &mut f.q.text, "texte dans les fichiers", b, th.magenta);
+                flair::input(ui, th, w, "f-nom", Icon::Search, tr!("NAME"), &mut f.q.name, tr!("invoice, or *.rs;*.toml|target*"), a, th.accent);
+                flair::input(ui, th, w, "f-texte", Icon::Lines, tr!("CONTENT"), &mut f.q.text, tr!("text in the files"), b, th.magenta);
             });
             ui.add_space(flair::NEAR);
             let w = ui.available_width();
-            flair::input(ui, th, w, "f-dossier", Icon::Place, "DANS", &mut f.q.root, "", None, th.accent);
+            flair::input(ui, th, w, "f-dossier", Icon::Place, tr!("IN"), &mut f.q.root, "", None, th.accent);
             ui.add_space(14.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 7.0;
                 let q = &mut f.q;
-                flair::chip(ui, th, &mut q.hidden, "Cachés", true, hue);
-                flair::chip(ui, th, &mut q.gitignore, "Respecter .gitignore", true, hue);
+                flair::chip(ui, th, &mut q.hidden, tr!("Hidden"), true, hue);
+                flair::chip(ui, th, &mut q.gitignore, tr!("Respect .gitignore"), true, hue);
                 let t = !q.text.is_empty();
-                flair::chip(ui, th, &mut q.case, "Casse", t, hue);
-                flair::chip(ui, th, &mut q.word, "Mot entier", t, hue);
-                flair::chip(ui, th, &mut q.regex, "Expression régulière", t, hue);
+                flair::chip(ui, th, &mut q.case, tr!("Case"), t, hue);
+                flair::chip(ui, th, &mut q.word, tr!("Whole word"), t, hue);
+                flair::chip(ui, th, &mut q.regex, tr!("Regular expression"), t, hue);
             });
             ui.add_space(20.0);
             let sig = f.sig();
@@ -1155,7 +1155,7 @@ impl App {
             if n == 0 {
                 let c = area.center();
                 flair::symbol(&p, c - vec2(0.0, 24.0), Icon::Search, 52.0, crate::theme::mix(th.deep, hue, 0.38));
-                let s = if running { "Recherche…" } else if f.run.is_some() && !stale { "Rien trouvé" } else { "Entrée pour lancer" };
+                let s = if running { tr!("Searching…") } else if f.run.is_some() && !stale { tr!("Nothing found") } else { tr!("Enter to start") };
                 p.text(c + vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, s, FontId::proportional(14.0), th.dim);
             }
             // Ce qui a répondu à la demande ressort dans les noms et les lignes.
@@ -1230,17 +1230,17 @@ impl App {
             ui.add_space(20.0);
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = flair::NEAR;
-                start = flair::primary(ui, th, if running && !stale { "Arrêter" } else { "Chercher" }, if running && !stale { th.red } else { hue }, true).clicked();
+                start = flair::primary(ui, th, if running && !stale { tr!("Stop") } else { tr!("Find") }, if running && !stale { th.red } else { hue }, true).clicked();
                 ui.add_enabled_ui(n > 0, |ui| {
-                    feed = flair::quiet(ui, th, "Vers le panneau").on_hover_text("Travailler sur les résultats comme sur un dossier").clicked();
+                    feed = flair::quiet(ui, th, tr!("To the panel")).on_hover_text(tr!("Work on the results as if they were a folder")).clicked();
                     let sel = sel.as_ref();
-                    if flair::quiet(ui, th, "Éditer  F4").clicked() {
+                    if flair::quiet(ui, th, tr!("Edit  F4")).clicked() {
                         edit = sel.cloned();
                     }
-                    if flair::quiet(ui, th, "Voir  F3").clicked() {
+                    if flair::quiet(ui, th, tr!("View  F3")).clicked() {
                         view = sel.cloned();
                     }
-                    if flair::quiet(ui, th, "Y aller  Entrée").clicked() {
+                    if flair::quiet(ui, th, tr!("Go there  Enter")).clicked() {
                         go = sel.cloned();
                     }
                 });
@@ -1295,7 +1295,7 @@ impl App {
                 r.hits.lock().unwrap().iter().filter_map(|h| h.path.strip_prefix(expand_tilde(self.find.q.root.trim())).ok().map(Into::into)).collect()
             });
             rel.sort_by(crate::panel::by_name);
-            let t = format!("Résultats ({})", rel.len());
+            let t = tr!("Results ({})", rel.len());
             let s = self.focus;
             self.go(s, root, None);
             self.panels[s].tab_mut().src = Source::List(t, rel);

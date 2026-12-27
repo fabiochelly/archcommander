@@ -3,6 +3,7 @@
 //! s'applique aussitôt et s'écrit dans settings.json, qui reste modifiable à la
 //! main : le fichier est surveillé, et l'éditeur suit.
 
+use i18n::{tr, trn};
 use crate::app::App;
 use crate::config::{self, Config, Key, Kind, KEYS};
 use crate::flair;
@@ -23,6 +24,8 @@ pub struct Prefs {
     sliding: Option<(&'static str, f64)>,
     /// Le fichier est illisible : on n'y touche pas.
     broken: Option<String>,
+    /// Les langues trouvées en ouvrant.
+    langs: Vec<(String, String)>,
 }
 
 impl App {
@@ -48,6 +51,9 @@ impl App {
         if let Some(w) = warn {
             self.warn(w);
         }
+        if old.langue != self.cfg.langue {
+            i18n::set_lang(&self.cfg.langue);
+        }
         if old.taille_police != self.cfg.taille_police {
             self.th.apply(&self.ctx, self.cfg.taille_police);
         }
@@ -66,7 +72,7 @@ impl App {
         }
         self.doc_at = None;
         if let Err(e) = config::write(&self.doc) {
-            self.warn(format!("Réglages non enregistrés : {e}"));
+            self.warn(tr!("Settings not saved: {e}"));
         }
     }
 
@@ -86,24 +92,23 @@ impl App {
             ui.style_mut().override_font_id = Some(FontId::proportional(13.5));
             let n = KEYS.iter().filter(|k| self.doc.contains_key(k.key)).count();
             let sub = match n {
-                0 => "Tout est par défaut".into(),
-                1 => "1 réglage modifié".into(),
-                n => format!("{n} réglages modifiés"),
+                0 => tr!("Everything is at its default").into(),
+                n => trn!(n, "{n} setting changed", "{n} settings changed"),
             };
-            flair::hero(ui, th, Icon::Lines, th.accent, "Réglages", &sub);
-            let r = ui.add(TextEdit::singleline(&mut p.search).hint_text("Chercher un réglage…").desired_width(f32::INFINITY).margin(vec2(10.0, 7.0)));
+            flair::hero(ui, th, Icon::Lines, th.accent, tr!("Settings"), &sub);
+            let r = ui.add(TextEdit::singleline(&mut p.search).hint_text(tr!("Search for a setting…")).desired_width(f32::INFINITY).margin(vec2(10.0, 7.0)));
             if !std::mem::replace(&mut p.opened, true) {
                 r.request_focus();
             }
             if let Some(e) = &p.broken {
                 ui.add_space(8.0);
-                ui.label(RichText::new(format!("{e}\nCorrige le fichier pour modifier les réglages ici.")).color(th.red));
+                ui.label(RichText::new(tr!("{e}\nFix the file to change settings here.")).color(th.red));
             }
             ui.add_space(10.0);
             let fold = |s: &str| s.chars().map(crate::util::fold).collect::<String>().to_lowercase();
             let words: Vec<String> = fold(&p.search).split_whitespace().map(String::from).collect();
             let fits = |k: &&Key| {
-                let hay = fold(&format!("{} {} {} {}", k.group, k.key, k.label, k.doc));
+                let hay = fold(&format!("{} {} {} {}", i18n::tr(k.group), k.key, i18n::tr(k.label), i18n::tr(k.doc)));
                 words.iter().all(|w| hay.contains(w))
             };
             let list: Vec<&Key> = KEYS.iter().filter(fits).collect();
@@ -112,14 +117,14 @@ impl App {
             egui::ScrollArea::vertical().max_height(h).min_scrolled_height(h).auto_shrink([false, false]).show(ui, |ui| {
                 ui.set_width(ui.available_width() - 12.0);
                 if list.is_empty() {
-                    ui.label(RichText::new("Aucun réglage ne correspond").color(th.dim));
+                    ui.label(RichText::new(tr!("No matching setting")).color(th.dim));
                 }
                 ui.add_enabled_ui(enabled, |ui| {
                     let mut group = "";
                     for k in list {
                         if k.group != group {
                             ui.add_space(if group.is_empty() { 2.0 } else { 14.0 });
-                            flair::section(ui, th, k.group);
+                            flair::section(ui, th, i18n::tr(k.group));
                             group = k.group;
                         }
                         let old = self.doc.get(k.key);
@@ -131,8 +136,8 @@ impl App {
             });
             ui.add_space(12.0);
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-                done = flair::primary(ui, th, "Fermer", th.accent, true).clicked();
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| file = flair::quiet(ui, th, "Ouvrir settings.json").clicked());
+                done = flair::primary(ui, th, tr!("Close"), th.accent, true).clicked();
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| file = flair::quiet(ui, th, tr!("Open settings.json")).clicked());
             });
         });
         if let Some((k, v)) = change {
@@ -170,12 +175,12 @@ fn row(ui: &mut Ui, th: &Theme, k: &'static Key, old: Option<&Value>, p: &mut Pr
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = 4.0;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(k.label).font(flair::semi(13.5)).color(th.bright));
+            ui.label(RichText::new(i18n::tr(k.label)).font(flair::semi(13.5)).color(th.bright));
             ui.label(RichText::new(k.key).font(FontId::monospace(11.0)).color(th.dim));
             if old.is_some() {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    let b = egui::Button::new(RichText::new("Par défaut").size(11.5).color(th.dim)).small();
-                    if ui.add(b).on_hover_text("Retire ce réglage du fichier").clicked() {
+                    let b = egui::Button::new(RichText::new(tr!("Default")).size(11.5).color(th.dim)).small();
+                    if ui.add(b).on_hover_text(tr!("Removes this setting from the file")).clicked() {
                         p.typing.remove(k.key);
                         out = Some(None);
                     }
@@ -187,8 +192,9 @@ fn row(ui: &mut Ui, th: &Theme, k: &'static Key, old: Option<&Value>, p: &mut Pr
         let now = old.and_then(|v| k.check(v)).unwrap_or_else(|| def.clone());
         match k.kind {
             Kind::Number(min, max, step, unit) => {
+                let unit = i18n::tr(unit);
                 let d = def.as_f64().unwrap_or(min);
-                ui.label(hint(&format!("{} Par défaut : {}{}{unit}", k.doc, french(d), if unit.is_empty() { "" } else { " " })));
+                ui.label(hint(&tr!("{} Default: {}{}{unit}", i18n::tr(k.doc), french(d), if unit.is_empty() { "" } else { " " })));
                 let mut x = p.sliding.filter(|s| s.0 == k.key).map_or(now.as_f64().unwrap_or(d), |s| s.1);
                 ui.spacing_mut().slider_width = (ui.available_width() - 130.0).max(80.0);
                 ui.visuals_mut().selection.bg_fill = th.accent;
@@ -197,7 +203,10 @@ fn row(ui: &mut Ui, th: &Theme, k: &'static Key, old: Option<&Value>, p: &mut Pr
                     .trailing_fill(true)
                     .suffix(if unit.is_empty() { String::new() } else { format!(" {unit}") })
                     .custom_formatter(|v, _| french(v))
-                    .custom_parser(|s| s.trim().trim_end_matches(unit).trim().replace(',', ".").replace([' ', '\u{202f}'], "").parse().ok());
+                    .custom_parser(|s| {
+                        let s = s.trim().trim_end_matches(unit).trim().replace(i18n::thousands(), "");
+                        s.replace(',', ".").replace([' ', '\u{202f}', '\u{a0}'], "").parse().ok()
+                    });
                 let r = ui.add(s);
                 if r.dragged() {
                     p.sliding = Some((k.key, x));
@@ -211,13 +220,30 @@ fn row(ui: &mut Ui, th: &Theme, k: &'static Key, old: Option<&Value>, p: &mut Pr
             Kind::Switch => {
                 let mut on = now.as_bool().unwrap_or(true);
                 let was = on;
-                flair::switch(ui, th, &mut on, if was { "Oui" } else { "Non" }, k.doc, th.accent);
+                flair::switch(ui, th, &mut on, if was { tr!("Yes") } else { tr!("No") }, i18n::tr(k.doc), th.accent);
                 if on != was {
                     out = Some(Some(on.into()));
                 }
             }
+            Kind::Language => {
+                ui.label(hint(i18n::tr(k.doc)));
+                if p.langs.is_empty() {
+                    p.langs = i18n::languages();
+                }
+                ui.horizontal_wrapped(|ui| {
+                    for (code, name) in &p.langs {
+                        let on = i18n::code() == code;
+                        let mut chosen = on;
+                        flair::chip(ui, th, &mut chosen, name, true, th.accent);
+                        if chosen && !on {
+                            out = Some(Some(code.as_str().into()));
+                        }
+                    }
+                });
+            }
             Kind::Text(empty) | Kind::Font(empty) => {
-                ui.label(hint(k.doc));
+                let empty = i18n::tr(empty);
+                ui.label(hint(i18n::tr(k.doc)));
                 let set = old.and_then(Value::as_str).unwrap_or_default();
                 let mut s = p.typing.get(k.key).cloned().unwrap_or_else(|| set.to_string());
                 let font = matches!(k.kind, Kind::Font(_));
@@ -225,10 +251,10 @@ fn row(ui: &mut Ui, th: &Theme, k: &'static Key, old: Option<&Value>, p: &mut Pr
                 let ink: Color32 = if bad { th.red } else { th.text };
                 let r = ui.add(
                     TextEdit::singleline(&mut s).id(egui::Id::unique("reglage").with(k.key)).font(FontId::monospace(12.0)).text_color(ink)
-                        .hint_text(format!("Par défaut : {empty}")).desired_width(f32::INFINITY).margin(vec2(8.0, 5.0)),
+                        .hint_text(tr!("Default: {empty}")).desired_width(f32::INFINITY).margin(vec2(8.0, 5.0)),
                 );
                 if bad {
-                    ui.label(RichText::new("Aucune police à cet endroit").size(11.5).color(th.red));
+                    ui.label(RichText::new(tr!("No font at this location")).size(11.5).color(th.red));
                 }
                 if r.changed() {
                     p.typing.insert(k.key, s.clone());
@@ -252,5 +278,5 @@ fn french(x: f64) -> String {
         return crate::util::thousands(x.round() as u64);
     }
     let s = format!("{x:.2}");
-    s.trim_end_matches('0').trim_end_matches('.').replace('.', ",")
+    i18n::decimal(s.trim_end_matches('0').trim_end_matches('.').into())
 }

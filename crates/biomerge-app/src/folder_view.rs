@@ -1,5 +1,6 @@
 //! Mirrored folder trees, updated live while files are compared in the background.
 
+use i18n::{tr, trn, tr_noop, trn_noop};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +14,7 @@ use biomerge_core::extract::{self, ExtractOptions};
 use biomerge_core::fileops::{self, Action, DeleteMode, Newer, Operation, Outcome, Plan, Trasher};
 use biomerge_core::json::{self, Format, JsonDoc, JsonOptions};
 use rayon::prelude::*;
-use chrono::{DateTime, Local};
+use chrono::{DateTime, Datelike, Local, Timelike};
 use egui::{
     Align2, Button, Color32, CornerRadius, CursorIcon, FontId, Key, Modifiers, Painter, Popup, Pos2, Rect,
     RichText, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2,
@@ -93,7 +94,7 @@ struct NoTrash;
 
 impl Trasher for NoTrash {
     fn trash(&self, path: &Path) -> Result<(), String> {
-        Err(format!("{} : corbeille désactivée pendant les tests", path.display()))
+        Err(tr!("{}: trash disabled during tests", path.display()))
     }
 }
 
@@ -113,8 +114,8 @@ pub enum Equivalence {
 impl Equivalence {
     fn label(self) -> &'static str {
         match self {
-            Equivalence::Text => "même texte",
-            Equivalence::Json => "même valeur",
+            Equivalence::Text => tr!("same text"),
+            Equivalence::Json => tr!("same value"),
         }
     }
 }
@@ -507,7 +508,7 @@ impl FolderTab {
                 Ok(Err(error)) => {
                     self.report = Some(Report {
                         title: operation_title(*operation),
-                        summary: "Impossible de préparer l'opération".to_owned(),
+                        summary: tr!("Cannot prepare the operation").to_owned(),
                         cancelled: false,
                         errors: vec![error],
                         kept_dirs: Vec::new(),
@@ -626,26 +627,26 @@ impl FolderTab {
         }
         if self.scanning {
             items.push(StatusItem::Text(match self.walk_time {
-                Some(_) => format!("Comparaison… {} restants", counts.pending),
-                None => "Parcours des dossiers…".to_owned(),
+                Some(_) => tr!("Comparing… {} left", counts.pending),
+                None => tr!("Scanning folders…").to_owned(),
             }));
         } else if let Some(summary) = &self.summary {
             items.push(StatusItem::Text(summary.clone()));
         }
         if self.walk_errors > 0 {
-            items.push(StatusItem::Pill(format!("{} inaccessibles", self.walk_errors)));
+            items.push(StatusItem::Pill(tr!("{} inaccessible", self.walk_errors)));
         }
         if counts.errors > 0 {
-            items.push(StatusItem::Pill(format!("{} erreurs", counts.errors)));
+            items.push(StatusItem::Pill(tr!("{} errors", counts.errors)));
         }
         if self.equivalence_job.is_some() {
-            items.push(StatusItem::Text("Comparaison des textes…".to_owned()));
+            items.push(StatusItem::Text(tr!("Comparing texts…").to_owned()));
         }
         if counts.equivalent > 0 {
-            items.push(StatusItem::Pill(format!("{} même texte ou valeur", counts.equivalent)));
+            items.push(StatusItem::Pill(tr!("{} same text or value", counts.equivalent)));
         }
-        let plural = if counts.same > 1 { "s" } else { "" };
-        items.push(StatusItem::Pill(format!("{} identique{plural}", counts.same)));
+        
+        items.push(StatusItem::Pill(trn!(counts.same, "{} identical", "{} identical", counts.same)));
         items.push(StatusItem::Counts {
             deletions: counts.left_only,
             insertions: counts.right_only,
@@ -684,8 +685,8 @@ impl FolderTab {
                     self.scanning = false;
                     self.equivalence_due = Some(None);
                     self.statuses_changed = true;
-                    self.summary = Some(format!(
-                        "{} éléments en {} ({} lus, {threads} threads)",
+                    self.summary = Some(tr!(
+                        "{} items in {} ({} read, {threads} threads)",
                         self.entries.len(),
                         format_duration(total_time),
                         format_size(bytes_compared),
@@ -800,8 +801,8 @@ impl FolderTab {
                     icon: Icon::Folder,
                     tint: chrome.hues.blue,
                     dirty: false,
-                    label: ["Chemin de gauche", "Chemin de droite"][side],
-                    browse_tip: "Choisir un autre dossier",
+                    label: [tr!("Left path"), tr!("Right path")][side],
+                    browse_tip: tr!("Choose another folder"),
                     title: self.labels[side].as_deref(),
                     read_only: false,
                     badges: &[],
@@ -828,7 +829,7 @@ impl FolderTab {
             SWAP_BUTTON,
         );
         let swap_id = ui.scope_id().with("swap");
-        if widgets::icon_button(ui, chrome, swap, swap_id, Icon::Swap, "Échanger les deux côtés", chrome.text_dim).clicked() {
+        if widgets::icon_button(ui, chrome, swap, swap_id, Icon::Swap, tr!("Swap sides"), chrome.text_dim).clicked() {
             self.paths.swap(0, 1);
             self.inputs.swap(0, 1);
             self.labels.swap(0, 1);
@@ -853,9 +854,9 @@ impl FolderTab {
         }
         if self.entries.is_empty() {
             let text = if self.scanning {
-                "Parcours des dossiers…"
+                tr!("Scanning folders…")
             } else {
-                "Dossiers vides"
+                tr!("Empty folders")
             };
             painter.text(view.center(), Align2::CENTER_CENTER, text, FontId::proportional(14.0), chrome.text_dim);
             return None;
@@ -1005,25 +1006,26 @@ impl FolderTab {
                     ui.close();
                 }
             };
-            go(ui, Item::new("Comparer les deux fichiers").icon(Icon::Compare).keys("Double-clic").enabled(single_file), MenuChoice::Open);
+            go(ui, Item::new(tr!("Compare the two files")).icon(Icon::Compare).keys(tr!("Double-click")).enabled(single_file), MenuChoice::Open);
             separator(ui, chrome);
             for (operation, name, icon) in SYNC_CHOICES {
+                let name = i18n::tr(name);
                 go(ui, Item::new(name).icon(icon).enabled(self.can_sync()), MenuChoice::Operate(operation));
             }
             separator(ui, chrome);
             go(
                 ui,
-                Item::new("Copier vers la droite").icon(Icon::CopyRight).keys("Ctrl+→").enabled(enabled),
+                Item::new(tr!("Copy to the right")).icon(Icon::CopyRight).keys("Ctrl+→").enabled(enabled),
                 MenuChoice::Operate(Operation::Copy { from: Side::Left }),
             );
             go(
                 ui,
-                Item::new("Copier vers la gauche").icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(enabled),
+                Item::new(tr!("Copy to the left")).icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(enabled),
                 MenuChoice::Operate(Operation::Copy { from: Side::Right }),
             );
             separator(ui, chrome);
-            for (which, name) in [(Side::Left, "Supprimer à gauche (corbeille)"), (Side::Right, "Supprimer à droite (corbeille)")] {
-                let keys = if which == side { "Suppr" } else { "" };
+            for (which, name) in [(Side::Left, tr!("Delete on the left (trash)")), (Side::Right, tr!("Delete on the right (trash)"))] {
+                let keys = if which == side { tr!("Del") } else { "" };
                 go(
                     ui,
                     Item::new(name).icon(Icon::Trash).keys(keys).danger().enabled(enabled),
@@ -1050,12 +1052,12 @@ impl FolderTab {
         painter.rect(card, 10.0, chrome.raised, Stroke::new(1.0, chrome.border), StrokeKind::Inside);
         let inner = card.shrink2(vec2(16.0, 12.0));
         let verb = match operation {
-            Operation::Copy { .. } => "Copie",
-            Operation::Delete { .. } => "Suppression",
-            Operation::Mirror { .. } | Operation::Update => "Synchronisation",
+            Operation::Copy { .. } => tr!("Copying files"),
+            Operation::Delete { .. } => tr!("Deleting files"),
+            Operation::Mirror { .. } | Operation::Update => tr!("Synchronizing files"),
         };
         let title = if cancelling {
-            "Arrêt après l'élément en cours…".to_owned()
+            tr!("Stopping after the current item…").to_owned()
         } else {
             format!("{verb}… {} / {}", snapshot.items_done, snapshot.items_total)
         };
@@ -1078,7 +1080,7 @@ impl FolderTab {
         painter.rect_filled(bar, 1.5, chrome.hover);
         painter.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * share.clamp(0.0, 1.0), 3.0)), 1.5, chrome.accent);
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(button));
-        if child.add_enabled(!cancelling, Button::new("Annuler").min_size(button.size())).clicked() {
+        if child.add_enabled(!cancelling, Button::new(tr!("Cancel")).min_size(button.size())).clicked() {
             self.cancel_operation();
         }
     }
@@ -1095,11 +1097,11 @@ impl FolderTab {
                 let color = if report.errors.is_empty() { chrome.text_dim } else { chrome.error };
                 ui.label(RichText::new(&report.summary).color(color));
                 if report.cancelled {
-                    ui.label(RichText::new("Annulé : le reste de la liste n'a pas été touché.").color(chrome.warning));
+                    ui.label(RichText::new(tr!("Cancelled: the rest of the list was not touched.")).color(chrome.warning));
                 }
                 let mut lines: Vec<(String, Color32)> = report.errors.iter().map(|e| (e.clone(), chrome.error)).collect();
                 lines.extend(report.kept_dirs.iter().map(|dir| {
-                    (format!("{} : dossier conservé, il contient des éléments non affichés", dir.display()), chrome.text_dim)
+                    (tr!("{}: folder kept, it contains items not shown", dir.display()), chrome.text_dim)
                 }));
                 if !lines.is_empty() {
                     ui.add_space(4.0);
@@ -1118,7 +1120,7 @@ impl FolderTab {
                 }
                 ui.add_space(10.0);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(primary_button(chrome, "Fermer")).clicked() {
+                    if ui.add(primary_button(chrome, tr!("Close"))).clicked() {
                         close = true;
                     }
                 });
@@ -1138,11 +1140,11 @@ impl FolderTab {
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
                         ui.spinner();
-                        ui.label(RichText::new("Examen des éléments choisis…").color(chrome.text_dim));
+                        ui.label(RichText::new(tr!("Examining the chosen items…")).color(chrome.text_dim));
                     });
                     ui.add_space(10.0);
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Annuler").clicked() {
+                        if ui.button(tr!("Cancel")).clicked() {
                             answer = Some(Answer::Cancel);
                         }
                     });
@@ -1209,63 +1211,63 @@ enum Answer {
 
 /// The synchronisations, as menus offer them.
 pub const SYNC_CHOICES: [(Operation, &str, Icon); 3] = [
-    (Operation::Mirror { to: Side::Right, mode: DeleteMode::Trash }, "Rendre la droite identique à la gauche", Icon::Mirror),
-    (Operation::Mirror { to: Side::Left, mode: DeleteMode::Trash }, "Rendre la gauche identique à la droite", Icon::Mirror),
-    (Operation::Update, "Mettre à jour dans les deux sens", Icon::Sync),
+    (Operation::Mirror { to: Side::Right, mode: DeleteMode::Trash }, tr_noop!("Make the right identical to the left"), Icon::Mirror),
+    (Operation::Mirror { to: Side::Left, mode: DeleteMode::Trash }, tr_noop!("Make the left identical to the right"), Icon::Mirror),
+    (Operation::Update, tr_noop!("Update in both directions"), Icon::Sync),
 ];
 
 fn operation_title(operation: Operation) -> String {
     match operation {
-        Operation::Copy { from: Side::Left } => "Copier vers la droite",
-        Operation::Copy { from: Side::Right } => "Copier vers la gauche",
-        Operation::Delete { side: Side::Left, .. } => "Supprimer à gauche",
-        Operation::Delete { side: Side::Right, .. } => "Supprimer à droite",
-        Operation::Mirror { to: Side::Right, .. } => "Rendre la droite identique à la gauche",
-        Operation::Mirror { to: Side::Left, .. } => "Rendre la gauche identique à la droite",
-        Operation::Update => "Mettre à jour dans les deux sens",
+        Operation::Copy { from: Side::Left } => tr!("Copy to the right"),
+        Operation::Copy { from: Side::Right } => tr!("Copy to the left"),
+        Operation::Delete { side: Side::Left, .. } => tr!("Delete on the left"),
+        Operation::Delete { side: Side::Right, .. } => tr!("Delete on the right"),
+        Operation::Mirror { to: Side::Right, .. } => tr!("Make the right identical to the left"),
+        Operation::Mirror { to: Side::Left, .. } => tr!("Make the left identical to the right"),
+        Operation::Update => tr!("Update in both directions"),
     }
     .to_owned()
 }
 
-fn plural(count: usize, one: &str, many: &str) -> String {
-    format!("{count} {}", if count > 1 { many } else { one })
+fn plural(count: usize, what: (&'static str, &'static str)) -> String {
+    format!("{count} {}", i18n::trn(count, what))
 }
 
 fn outcome_summary(operation: Operation, outcome: &Outcome) -> String {
     let done = outcome.completed;
     let mut text = match operation {
-        Operation::Copy { from } => format!(
-            "{} vers la {} ({})",
-            plural(done, "élément copié", "éléments copiés"),
-            if from == Side::Left { "droite" } else { "gauche" },
+        Operation::Copy { from } => tr!(
+            "{} to the {} ({})",
+            plural(done, trn_noop!("item copied", "items copied")),
+            if from == Side::Left { tr!("right") } else { tr!("left") },
             format_size(outcome.bytes_copied)
         ),
-        Operation::Delete { side, mode } => format!(
-            "{} à {}",
+        Operation::Delete { side, mode } => tr!(
+            "{} on the {}",
             if mode == DeleteMode::Trash {
-                plural(done, "élément mis à la corbeille", "éléments mis à la corbeille")
+                plural(done, trn_noop!("item moved to the trash", "items moved to the trash"))
             } else {
-                plural(done, "élément supprimé définitivement", "éléments supprimés définitivement")
+                plural(done, trn_noop!("item permanently deleted", "items permanently deleted"))
             },
-            if side == Side::Left { "gauche" } else { "droite" }
+            if side == Side::Left { tr!("left") } else { tr!("right") }
         ),
-        Operation::Mirror { to, .. } => format!(
-            "{} à {} ({} copiés)",
-            plural(done, "élément synchronisé", "éléments synchronisés"),
-            if to == Side::Left { "gauche" } else { "droite" },
+        Operation::Mirror { to, .. } => tr!(
+            "{} on the {} ({} copied)",
+            plural(done, trn_noop!("item synchronized", "items synchronized")),
+            if to == Side::Left { tr!("left") } else { tr!("right") },
             format_size(outcome.bytes_copied)
         ),
-        Operation::Update => format!(
-            "{} dans les deux sens ({} copiés)",
-            plural(done, "élément mis à jour", "éléments mis à jour"),
+        Operation::Update => tr!(
+            "{} in both directions ({} copied)",
+            plural(done, trn_noop!("item updated", "items updated")),
             format_size(outcome.bytes_copied)
         ),
     };
     if !outcome.errors.is_empty() {
-        text.push_str(&format!(", {}", plural(outcome.errors.len(), "échec", "échecs")));
+        text.push_str(&format!(", {}", plural(outcome.errors.len(), trn_noop!("failed", "failures"))));
     }
     if outcome.cancelled {
-        text.push_str(", annulé");
+        text.push_str(tr!(", cancelled"));
     }
     text
 }
@@ -1329,7 +1331,7 @@ fn confirm_contents(ui: &mut Ui, chrome: &UiPalette, roots: &[PathBuf; 2], plan:
     let deleting = match plan.operation {
         Operation::Mirror { to, .. } => {
             ui.label(
-                RichText::new(format!("De {}\nvers {}", home_relative(&roots[to.other().index()]), home_relative(&roots[to.index()])))
+                RichText::new(tr!("From {}\nto {}", home_relative(&roots[to.other().index()]), home_relative(&roots[to.index()])))
                     .size(12.0)
                     .color(chrome.text_dim),
             );
@@ -1337,7 +1339,7 @@ fn confirm_contents(ui: &mut Ui, chrome: &UiPalette, roots: &[PathBuf; 2], plan:
         }
         Operation::Update => {
             ui.label(
-                RichText::new(format!("Entre {}\net {}", home_relative(&roots[0]), home_relative(&roots[1])))
+                RichText::new(tr!("Between {}\nand {}", home_relative(&roots[0]), home_relative(&roots[1])))
                     .size(12.0)
                     .color(chrome.text_dim),
             );
@@ -1346,23 +1348,23 @@ fn confirm_contents(ui: &mut Ui, chrome: &UiPalette, roots: &[PathBuf; 2], plan:
         Operation::Copy { from } => {
             let to = from.other();
             ui.label(
-                RichText::new(format!("De {}\nvers {}", home_relative(&roots[from.index()]), home_relative(&roots[to.index()])))
+                RichText::new(tr!("From {}\nto {}", home_relative(&roots[from.index()]), home_relative(&roots[to.index()])))
                     .size(12.0)
                     .color(chrome.text_dim),
             );
             None
         }
         Operation::Delete { side, .. } => {
-            ui.label(RichText::new(format!("Dans {}", home_relative(&roots[side.index()]))).size(12.0).color(chrome.text_dim));
+            ui.label(RichText::new(tr!("In {}", home_relative(&roots[side.index()]))).size(12.0).color(chrome.text_dim));
             Some(side)
         }
     };
     ui.add_space(6.0);
     if deleting.is_some() {
         if permanent {
-            total_line(ui, Icon::Warning, chrome.error, "Suppression définitive : rien ne passera par la corbeille.".to_owned());
+            total_line(ui, Icon::Warning, chrome.error, tr!("Permanent deletion: nothing will go through the trash.").to_owned());
         } else {
-            total_line(ui, Icon::Trash, chrome.text, "Les éléments iront dans la corbeille, d'où ils pourront être restaurés.".to_owned());
+            total_line(ui, Icon::Trash, chrome.text, tr!("The items will go to the trash, from which they can be restored.").to_owned());
         }
     }
     let size = |bytes: u64| format_size(bytes);
@@ -1371,59 +1373,59 @@ fn confirm_contents(ui: &mut Ui, chrome: &UiPalette, roots: &[PathBuf; 2], plan:
         for from in [Side::Left, Side::Right] {
             let count = |action: Action| plan.items.iter().filter(|item| item.from == from && item.action == action).count();
             let mut parts = Vec::new();
-            for (action, one, many) in [
-                (Action::Create, "fichier créé", "fichiers créés"),
-                (Action::Overwrite, "fichier remplacé", "fichiers remplacés"),
-                (Action::CreateDir, "dossier créé", "dossiers créés"),
+            for (action, what) in [
+                (Action::Create, trn_noop!("file created", "files created")),
+                (Action::Overwrite, trn_noop!("file replaced", "files replaced")),
+                (Action::CreateDir, trn_noop!("folder created", "folders created")),
             ] {
                 if count(action) > 0 {
-                    parts.push(plural(count(action), one, many));
+                    parts.push(plural(count(action), what));
                 }
             }
             if !parts.is_empty() {
-                let side = if from == Side::Left { "Vers la droite" } else { "Vers la gauche" };
-                total_line(ui, if from == Side::Left { Icon::ArrowRight } else { Icon::ArrowLeft }, chrome.text, format!("{side} : {}", parts.join(", ")));
+                let side = if from == Side::Left { tr!("To the right") } else { tr!("To the left") };
+                total_line(ui, if from == Side::Left { Icon::ArrowRight } else { Icon::ArrowLeft }, chrome.text, tr!("{side}: {}", parts.join(", ")));
             }
         }
     }
     if totals.creates > 0 && !sync {
-        total_line(ui, Icon::File, chrome.text, plural(totals.creates, "fichier créé", "fichiers créés"));
+        total_line(ui, Icon::File, chrome.text, plural(totals.creates, trn_noop!("file created", "files created")));
     }
     if totals.overwrites > 0 && !sync {
-        total_line(ui, Icon::Copy, chrome.text, format!("{} ({} écrasés)", plural(totals.overwrites, "fichier remplacé", "fichiers remplacés"), size(totals.bytes_replaced)));
+        total_line(ui, Icon::Copy, chrome.text, tr!("{} ({} overwritten)", plural(totals.overwrites, trn_noop!("file replaced", "files replaced")), size(totals.bytes_replaced)));
     }
     if totals.overwrites_of_newer > 0 {
         total_line(
             ui,
             Icon::Warning,
             chrome.warning,
-            format!("dont {} : la copie écrasera une version plus récente", plural(totals.overwrites_of_newer, "fichier plus récent", "fichiers plus récents")),
+            tr!("including {}: the copy will overwrite a newer version", plural(totals.overwrites_of_newer, trn_noop!("newer file", "newer files"))),
         );
     }
     if totals.create_dirs > 0 && !sync {
-        total_line(ui, Icon::Folder, chrome.text, plural(totals.create_dirs, "dossier créé", "dossiers créés"));
+        total_line(ui, Icon::Folder, chrome.text, plural(totals.create_dirs, trn_noop!("folder created", "folders created")));
     }
     if totals.bytes_to_copy > 0 {
-        total_line(ui, Icon::CopyRight, chrome.text_dim, format!("{} à copier", size(totals.bytes_to_copy)));
+        total_line(ui, Icon::CopyRight, chrome.text_dim, tr!("{} to copy", size(totals.bytes_to_copy)));
     }
     if totals.deletes > 0 {
-        total_line(ui, Icon::Trash, chrome.text, format!("{} ({})", plural(totals.deletes, "fichier supprimé", "fichiers supprimés"), size(totals.bytes_to_delete)));
+        total_line(ui, Icon::Trash, chrome.text, format!("{} ({})", plural(totals.deletes, trn_noop!("file deleted", "files deleted")), size(totals.bytes_to_delete)));
     }
     if totals.delete_dirs > 0 {
-        total_line(ui, Icon::Folder, chrome.text, plural(totals.delete_dirs, "dossier supprimé", "dossiers supprimés"));
+        total_line(ui, Icon::Folder, chrome.text, plural(totals.delete_dirs, trn_noop!("folder deleted", "folders deleted")));
     }
     if totals.dirs_kept > 0 {
-        total_line(ui, Icon::Folder, chrome.text_dim, format!("{} : ils contiennent des éléments non affichés", plural(totals.dirs_kept, "dossier conservé", "dossiers conservés")));
+        total_line(ui, Icon::Folder, chrome.text_dim, tr!("{}: they contain items not shown", plural(totals.dirs_kept, trn_noop!("folder kept", "folders kept"))));
     }
     if totals.identical > 0 {
-        total_line(ui, Icon::MenuCheck, chrome.text_dim, plural(totals.identical, "fichier déjà identique, ignoré", "fichiers déjà identiques, ignorés"));
+        total_line(ui, Icon::MenuCheck, chrome.text_dim, plural(totals.identical, trn_noop!("file already identical, skipped", "files already identical, skipped")));
     }
     if totals.blocked > 0 {
-        total_line(ui, Icon::Cross, chrome.error, format!("{} (voir la liste)", plural(totals.blocked, "élément laissé de côté", "éléments laissés de côté")));
+        total_line(ui, Icon::Cross, chrome.error, tr!("{} (see the list)", plural(totals.blocked, trn_noop!("item left aside", "items left aside"))));
     }
     if sync {
         ui.label(
-            RichText::new("Seuls les éléments de cette comparaison sont concernés : ce que le filtre des noms ou .gitignore masque n'est ni copié ni supprimé.")
+            RichText::new(tr!("Only the items in this comparison are affected: what the name filter or .gitignore hides is neither copied nor deleted."))
                 .size(12.0)
                 .color(chrome.text_dim),
         );
@@ -1446,20 +1448,20 @@ fn confirm_contents(ui: &mut Ui, chrome: &UiPalette, roots: &[PathBuf; 2], plan:
                                 _ if sync && !matches!(item.action, Action::Delete | Action::DeleteDir) => {
                                     let arrow = if item.from == Side::Left { "→" } else { "←" };
                                     let (word, color) = match item.action {
-                                        Action::CreateDir => ("dossier créé", chrome.text_dim),
-                                        Action::Create => ("créé", chrome.text_dim),
-                                        _ if item.newer == Newer::Destination => ("remplace une version plus récente", chrome.warning),
-                                        _ => ("remplacé", chrome.text_dim),
+                                        Action::CreateDir => (tr!("folder created"), chrome.text_dim),
+                                        Action::Create => (tr!("created"), chrome.text_dim),
+                                        _ if item.newer == Newer::Destination => (tr!("replaces a newer version"), chrome.warning),
+                                        _ => (tr!("replaced"), chrome.text_dim),
                                     };
                                     (format!("{arrow} {word}"), color)
                                 }
-                                Action::CreateDir => ("dossier créé".to_owned(), chrome.text_dim),
-                                Action::Create => ("créé".to_owned(), chrome.text_dim),
-                                Action::Overwrite if item.newer == Newer::Destination => ("remplace une version plus récente".to_owned(), chrome.warning),
-                                Action::Overwrite => ("remplacé".to_owned(), chrome.text_dim),
-                                Action::Delete => ("supprimé".to_owned(), chrome.text_dim),
-                                Action::DeleteDir if item.unlisted > 0 => ("dossier conservé".to_owned(), chrome.text_dim),
-                                Action::DeleteDir => ("dossier supprimé".to_owned(), chrome.text_dim),
+                                Action::CreateDir => (tr!("folder created").to_owned(), chrome.text_dim),
+                                Action::Create => (tr!("created").to_owned(), chrome.text_dim),
+                                Action::Overwrite if item.newer == Newer::Destination => (tr!("replaces a newer version").to_owned(), chrome.warning),
+                                Action::Overwrite => (tr!("replaced").to_owned(), chrome.text_dim),
+                                Action::Delete => (tr!("deleted").to_owned(), chrome.text_dim),
+                                Action::DeleteDir if item.unlisted > 0 => (tr!("folder kept").to_owned(), chrome.text_dim),
+                                Action::DeleteDir => (tr!("folder deleted").to_owned(), chrome.text_dim),
                             };
                             let icon = if matches!(item.action, Action::CreateDir | Action::DeleteDir) { Icon::Folder } else { Icon::File };
                             (icon, color, &item.rel, tag)
@@ -1503,31 +1505,31 @@ fn confirm_contents(ui: &mut Ui, chrome: &UiPalette, roots: &[PathBuf; 2], plan:
     ui.add_space(12.0);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
         if plan.is_empty() {
-            ui.label(RichText::new("Rien à faire").color(chrome.text_dim));
-            if ui.add(primary_button(chrome, "Fermer")).clicked() {
+            ui.label(RichText::new(tr!("Nothing to do")).color(chrome.text_dim));
+            if ui.add(primary_button(chrome, tr!("Close"))).clicked() {
                 answer = Some(Answer::Cancel);
             }
             return;
         }
         let confirm = match (sync, deleting, permanent) {
-            (true, Some(_), true) => "Synchroniser et supprimer définitivement",
-            (true, _, _) => "Synchroniser",
-            (false, None, _) => "Copier",
-            (false, Some(_), false) => "Mettre à la corbeille",
-            (false, Some(_), true) => "Supprimer définitivement",
+            (true, Some(_), true) => tr!("Synchronize and delete permanently"),
+            (true, _, _) => tr!("Synchronize"),
+            (false, None, _) => tr!("Copy"),
+            (false, Some(_), false) => tr!("Move to trash"),
+            (false, Some(_), true) => tr!("Delete permanently"),
         };
         let button = if deleting.is_some() && permanent { danger_button(chrome, confirm) } else { primary_button(chrome, confirm) };
         if ui.add(button).clicked() {
             answer = Some(Answer::Go { permanent: deleting.is_some() && permanent });
         }
-        if ui.button("Annuler").clicked() {
+        if ui.button(tr!("Cancel")).clicked() {
             answer = Some(Answer::Cancel);
         }
         if deleting.is_some() && !permanent {
             // At the far left, away from the buttons that confirm.
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let text = RichText::new("Supprimer définitivement…").color(chrome.error).size(12.5);
-                if ui.add(Button::new(text).frame(false)).on_hover_text("Sans passer par la corbeille").clicked() {
+                let text = RichText::new(tr!("Delete permanently…")).color(chrome.error).size(12.5);
+                if ui.add(Button::new(text).frame(false)).on_hover_text(tr!("Without going through the trash")).clicked() {
                     answer = Some(Answer::AskPermanent);
                 }
             });
@@ -1668,7 +1670,7 @@ fn paint_disclosure(painter: &Painter, center: Pos2, expanded: bool, color: Colo
 }
 
 pub fn format_size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["o", "Ko", "Mo", "Go", "To"];
+    const UNITS: [&str; 5] = [tr_noop!("B"), tr_noop!("KB"), tr_noop!("MB"), tr_noop!("GB"), tr_noop!("TB")];
     let mut value = bytes as f64;
     let mut unit = 0;
     while value >= 1024.0 && unit + 1 < UNITS.len() {
@@ -1676,15 +1678,15 @@ pub fn format_size(bytes: u64) -> String {
         unit += 1;
     }
     if unit == 0 {
-        format!("{bytes} o")
+        tr!("{bytes} B")
     } else {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{value:.1} {}", i18n::tr(UNITS[unit]))
     }
 }
 
 fn format_date(time: SystemTime) -> String {
     let date: DateTime<Local> = time.into();
-    date.format("%d/%m/%Y %H:%M").to_string()
+    tr!("{y}-{mo:02}-{d:02} {h:02}:{mi:02}", y = date.year(), mo = date.month(), d = date.day(), h = date.hour(), mi = date.minute())
 }
 
 fn format_duration(duration: Duration) -> String {

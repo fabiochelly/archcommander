@@ -1,0 +1,3 @@
+# The tests check the French texts, and so the whole translation chain.
+[env]
+ARCHCMD_LANG = "fr"

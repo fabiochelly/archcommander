@@ -4,6 +4,7 @@
 //! (`bsdtar`) pour l'essentiel, 7-Zip pour les rar et les formats rares, et
 //! une simple décompression pour un fichier seul (`journal.gz`).
 
+use i18n::{tr, tr_noop};
 use crate::listing::Entry;
 use crate::util::unescape_octal;
 use crate::util::cores;
@@ -91,7 +92,7 @@ pub fn format(name: &str) -> Option<Format> {
     }
 }
 
-pub const LEVELS: [&str; 5] = ["Aucune", "Rapide", "Normale", "Forte", "Maximale"];
+pub const LEVELS: [&str; 5] = [tr_noop!("None"), tr_noop!("Fast"), tr_noop!("Normal"), tr_noop!("High"), tr_noop!("Maximum")];
 
 /// Niveau propre au compresseur, pour chacun des `LEVELS`.
 fn strength(tool: &str, level: u8) -> u32 {
@@ -224,9 +225,9 @@ impl Archive {
     /// toucherait que la copie extraite.
     pub fn why_readonly(&self) -> Option<&'static str> {
         if self.outer.is_some() {
-            Some("Archive imbriquée : lecture seule (F5 pour l'extraire)")
+            Some(tr!("Nested archive: read-only (F5 to extract it)"))
         } else if writable(&self.label).is_none() {
-            Some("Ce format d'archive est en lecture seule")
+            Some(tr!("This archive format is read-only"))
         } else {
             None
         }
@@ -291,7 +292,7 @@ fn read(file: &Path, name: &str) -> Result<(Members, Engine), String> {
     // Un simple texte serait pris par libarchive pour un sommaire mtree.
     let text = head.iter().all(|&c| c >= 32 || matches!(c, b'\n' | b'\r' | b'\t'));
     if text && !head.starts_with(b"!<arch>") && !head.starts_with(b"07070") {
-        return Err("ce n'est pas une archive".into());
+        return Err(tr!("not an archive").into());
     }
     // Le rar est mieux lu par 7-Zip ; ailleurs il sert de recours.
     if ["rar", "cbr", "001"].contains(&ext(name).as_str()) {
@@ -316,16 +317,16 @@ pub fn verify(file: &Path) -> Result<(), String> {
     let mut head = [0; 8];
     let n = std::fs::File::open(file).and_then(|mut f| f.read(&mut head)).map_err(|e| crate::ops::explain(&e))?;
     if is_seven(&head[..n]) {
-        let o = seven_cmd("t").args(["-bso0", "--"]).arg(file).output().map_err(|_| "7z est introuvable (paquet 7zip)".to_string())?;
-        return if o.status.success() { Ok(()) } else { Err("l'archive obtenue est illisible".into()) };
+        let o = seven_cmd("t").args(["-bso0", "--"]).arg(file).output().map_err(|_| tr!("7z not found (package 7zip)").to_string())?;
+        return if o.status.success() { Ok(()) } else { Err(tr!("the resulting archive is unreadable").into()) };
     }
     if is_solo(&file.file_name().unwrap_or_default().to_string_lossy()) {
         let ok = Command::new("sh").arg("-c").arg(format!("exec {} \"$1\"", unpacker(file))).arg("sh").arg(file).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-        return if ok { Ok(()) } else { Err("l'archive obtenue est illisible".into()) };
+        return if ok { Ok(()) } else { Err(tr!("the resulting archive is unreadable").into()) };
     }
     // Pour afficher une archive abîmée, ce qui s'en lit suffit ; pas ici.
     let (o, _) = mtree(file)?;
-    if o.status.success() { Ok(()) } else { Err("l'archive obtenue est illisible".into()) }
+    if o.status.success() { Ok(()) } else { Err(tr!("the resulting archive is unreadable").into()) }
 }
 
 fn mtree(file: &Path) -> Result<(std::process::Output, Members), String> {
@@ -337,7 +338,7 @@ fn mtree(file: &Path) -> Result<(std::process::Output, Members), String> {
         .arg(arg)
         .stdin(Stdio::null())
         .output()
-        .map_err(|_| "bsdtar est introuvable (paquet libarchive)".to_string())?;
+        .map_err(|_| tr!("bsdtar not found (package libarchive)").to_string())?;
     let m = parse_mtree(&String::from_utf8_lossy(&o.stdout));
     Ok((o, m))
 }
@@ -346,7 +347,7 @@ fn tar(file: &Path) -> Result<Members, String> {
     let (o, m) = mtree(file)?;
     if m.is_empty() && !o.status.success() {
         let e = String::from_utf8_lossy(&o.stderr);
-        return Err(format!("archive illisible : {}", e.lines().next().unwrap_or("format inconnu")));
+        return Err(tr!("unreadable archive: {}", e.lines().next().unwrap_or(tr!("unknown format"))));
     }
     Ok(m)
 }
@@ -359,11 +360,11 @@ fn seven_cmd(verb: &str) -> Command {
 }
 
 fn seven(file: &Path) -> Result<Members, String> {
-    let o = seven_cmd("l").args(["-slt", "-ba", "--"]).arg(file).output().map_err(|_| "7z est introuvable (paquet 7zip)".to_string())?;
+    let o = seven_cmd("l").args(["-slt", "-ba", "--"]).arg(file).output().map_err(|_| tr!("7z not found (package 7zip)").to_string())?;
     let m = parse_slt(&String::from_utf8_lossy(&o.stdout));
     if m.is_empty() && !o.status.success() {
         let e = String::from_utf8_lossy(&o.stderr).to_string() + &String::from_utf8_lossy(&o.stdout);
-        return Err(if e.contains("assword") { "archive chiffrée".into() } else { "archive illisible".into() });
+        return Err(if e.contains("assword") { tr!("encrypted archive").into() } else { tr!("unreadable archive").into() });
     }
     Ok(m)
 }
@@ -383,7 +384,7 @@ fn solo(file: &Path, name: &str) -> Result<(Members, Engine), String> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|_| format!("{} est introuvable", unpacker(file)))?;
+        .map_err(|_| tr!("{} not found", unpacker(file)))?;
     let mut out = ch.stdout.take().unwrap();
     let mut buf = vec![0u8; 1 << 16];
     let (mut size, mut head, mut whole) = (0u64, vec![], false);
@@ -408,7 +409,7 @@ fn solo(file: &Path, name: &str) -> Result<(Members, Engine), String> {
     }
     let ok = ch.wait().is_ok_and(|s| s.success());
     if whole && !ok {
-        return Err("fichier compressé illisible".into());
+        return Err(tr!("unreadable compressed file").into());
     }
     if head.get(257..262) == Some(b"ustar") {
         if let Ok(m) = tar(file) {

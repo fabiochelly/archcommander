@@ -1,5 +1,6 @@
 //! The editor of the ignore rules, and their place in the settings.
 
+use i18n::tr;
 use biomerge_core::ignore_rules::{IGNORE_PRESETS, IgnoreRule, IgnoreRules, IgnoreScope};
 use egui::{Align2, Button, Popup, Rect, RichText, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 
@@ -125,23 +126,23 @@ fn rule_row(ui: &mut Ui, chrome: &UiPalette, index: usize, rule: &mut IgnoreRule
     // egui centres a checkbox in its interaction height, a little below the middle of the row.
     let check = Rect::from_center_size(pos2(line.left() + 12.0, y - 4.0), vec2(22.0, 22.0));
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(check));
-    let tip = if rule.enabled { "Désactiver la règle" } else { "Activer la règle" };
+    let tip = if rule.enabled { tr!("Disable the rule") } else { tr!("Enable the rule") };
     if child.checkbox(&mut rule.enabled, "").on_hover_text(tip).changed() {
         changed = true;
     }
 
     let remove_rect = Rect::from_center_size(pos2(line.right() - 14.0, y), vec2(28.0, 28.0));
-    if widgets::icon_button(ui, chrome, remove_rect, id.with("remove"), Icon::Trash, "Supprimer la règle", chrome.text_dim).clicked() {
+    if widgets::icon_button(ui, chrome, remove_rect, id.with("remove"), Icon::Trash, tr!("Delete the rule"), chrome.text_dim).clicked() {
         remove = true;
     }
     let case_rect = Rect::from_center_size(pos2(remove_rect.left() - 18.0, y), vec2(28.0, 28.0));
-    if toggle(ui, chrome, case_rect, id.with("case"), Icon::Case, "Ignorer la casse dans l'expression", rule.case_insensitive) {
+    if toggle(ui, chrome, case_rect, id.with("case"), Icon::Case, tr!("Ignore case in the expression"), rule.case_insensitive) {
         rule.case_insensitive = !rule.case_insensitive;
         changed = true;
     }
     let scopes = [
-        (IgnoreScope::MatchedText, "Texte", "Ignore seulement le texte trouvé"),
-        (IgnoreScope::WholeLine, "Ligne entière", "Ignore toute ligne où l'expression est trouvée"),
+        (IgnoreScope::MatchedText, tr!("Text"), tr!("Ignores only the matched text")),
+        (IgnoreScope::WholeLine, tr!("Whole line"), tr!("Ignores any line where the expression matches")),
     ];
     let mut right = case_rect.left() - 10.0;
     for (slot, (scope, text, tip)) in scopes.into_iter().enumerate().rev() {
@@ -156,7 +157,7 @@ fn rule_row(ui: &mut Ui, chrome: &UiPalette, index: usize, rule: &mut IgnoreRule
     let field = Rect::from_min_max(pos2(check.right() + 10.0, line.top()), pos2(right - 10.0, line.bottom()));
     let error = rule.check().err().filter(|_| !rule.pattern.is_empty());
     let color = if rule.enabled { chrome.text } else { chrome.text_dim };
-    let response = widgets::code_field(ui, chrome, id.with("pattern"), field, &mut rule.pattern, "Expression régulière, ex. \\d{4}-\\d{2}-\\d{2}", color, "Expression de la règle", error.is_some());
+    let response = widgets::code_field(ui, chrome, id.with("pattern"), field, &mut rule.pattern, tr!("Regular expression, e.g. \\d+-\\d+-\\d+"), color, tr!("Rule expression"), error.is_some());
     if focus {
         response.request_focus();
     }
@@ -169,7 +170,7 @@ fn rule_row(ui: &mut Ui, chrome: &UiPalette, index: usize, rule: &mut IgnoreRule
         ui.painter().text(
             pos2(field.left() + 2.0, rect.center().y),
             Align2::LEFT_CENTER,
-            format!("Expression invalide : {reason}"),
+            tr!("Invalid expression: {reason}"),
             egui::FontId::proportional(11.5),
             chrome.error,
         );
@@ -188,11 +189,10 @@ pub fn show(ctx: &egui::Context, chrome: &UiPalette, rules: &mut Vec<IgnoreRule>
     let modal = egui::Modal::new(egui::Id::unique("ignore-rules")).frame(dialog_frame(chrome)).show(ctx, |ui| {
         ui.set_width(WIDTH);
         ui.spacing_mut().item_spacing.y = 6.0;
-        ui.label(RichText::new("Règles d'ignorance").font(widgets::semibold(16.0)));
+        ui.label(RichText::new(tr!("Ignore rules")).font(widgets::semibold(16.0)));
         ui.label(
             RichText::new(
-                "Ce que ces expressions régulières trouvent ne compte pas comme une différence : dates, \
-                 identifiants, numéros de version… Les lignes concernées restent visibles, en grisé.",
+                tr!("What these regular expressions match does not count as a difference: dates, identifiers, version numbers… The lines concerned stay visible, greyed out."),
             )
             .color(chrome.text_dim)
             .size(12.0),
@@ -204,7 +204,7 @@ pub fn show(ctx: &egui::Context, chrome: &UiPalette, rules: &mut Vec<IgnoreRule>
             ui.painter().text(
                 rect.center(),
                 Align2::CENTER_CENTER,
-                "Aucune règle. Ajoute une expression, ou pars d'un préréglage.",
+                tr!("No rules. Add an expression, or start from a preset."),
                 egui::FontId::proportional(13.0),
                 chrome.text_dim,
             );
@@ -227,16 +227,16 @@ pub fn show(ctx: &egui::Context, chrome: &UiPalette, rules: &mut Vec<IgnoreRule>
         }
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            if ui.add(Button::new("Ajouter une règle").min_size(vec2(0.0, 32.0))).clicked() {
+            if ui.add(Button::new(tr!("Add a rule")).min_size(vec2(0.0, 32.0))).clicked() {
                 rules.push(IgnoreRule::text(""));
                 ctx.data_mut(|d| d.insert_temp(focus_id, rules.len() - 1));
                 changed = true;
             }
-            let response = ui.add(Button::new("Ajouter un préréglage").min_size(vec2(0.0, 32.0)));
+            let response = ui.add(Button::new(tr!("Add a preset")).min_size(vec2(0.0, 32.0)));
             Popup::menu(&response).frame(menu_frame(chrome)).show(|ui| {
                 menu_width(ui, 420.0);
                 for preset in IGNORE_PRESETS {
-                    if Item::new(preset.name).keys(preset.example).show(ui, chrome).clicked() {
+                    if Item::new(i18n::tr(preset.name)).keys(preset.example).show(ui, chrome).clicked() {
                         rules.push(preset.rule());
                         changed = true;
                         ui.close();
@@ -244,7 +244,7 @@ pub fn show(ctx: &egui::Context, chrome: &UiPalette, rules: &mut Vec<IgnoreRule>
                 }
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(crate::folder_view::primary_button(chrome, "Fermer")).clicked() {
+                if ui.add(crate::folder_view::primary_button(chrome, tr!("Close"))).clicked() {
                     close = true;
                 }
             });

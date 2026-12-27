@@ -876,7 +876,7 @@ pub fn bench(path: &OsStr) {
         let t = Instant::now();
         let (d, v) = scan(&pool, &p, &skips, &AtomicBool::new(false), &AtomicU64::new(0)).expect("scan");
         let n: usize = v.iter().map(Vec::len).sum();
-        println!("{name}: {:?}  {} octets, {} fichiers, {} dossiers ({n} entrées, {} illisibles)", t.elapsed(), d.size, d.files, d.dirs, d.denied);
+        println!("{name}: {:?}  {} bytes, {} files, {} folders ({n} entries, {} unreadable)", t.elapsed(), d.size, d.files, d.dirs, d.denied);
     }
 }
 

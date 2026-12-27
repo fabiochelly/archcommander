@@ -27,6 +27,7 @@
 //! dominant ending is the result's keep their own ending (a mixed file stays mixed), the others
 //! take the result's.
 
+use i18n::{tr, trn};
 mod chunks;
 mod markers;
 #[cfg(test)]
@@ -58,10 +59,10 @@ impl Version {
     /// Its name in messages.
     pub fn label(self) -> &'static str {
         match self {
-            Version::Base => "ancêtre commun",
-            Version::Left => "version locale",
-            Version::Right => "version distante",
-            Version::Result => "résultat",
+            Version::Base => tr!("common ancestor"),
+            Version::Left => tr!("local version"),
+            Version::Right => tr!("remote version"),
+            Version::Result => tr!("result"),
         }
     }
 }
@@ -186,21 +187,18 @@ pub struct MergeCounts {
 pub enum MergeError {
     #[error(transparent)]
     Document(#[from] DocumentError),
-    #[error("{path} ({}) : fichier binaire, fusion impossible", version.label())]
+    #[error("{}", tr!("{path} ({}): binary file, cannot merge", .version.label(), path = .path.display()))]
     Binary { path: PathBuf, version: Version },
-    #[error("{path} ({}) : texte indécodable, fusion impossible", version.label())]
+    #[error("{}", tr!("{path} ({}): undecodable text, cannot merge", .version.label(), path = .path.display()))]
     Undecodable { path: PathBuf, version: Version },
     #[error("{}", unresolved_message(*.0))]
     Unresolved(usize),
-    #[error("{path} : marqueurs de conflit mal formés à la ligne {line}")]
+    #[error("{}", tr!("{path}: malformed conflict markers at line {line}", path = .path.display(), line = .line))]
     Markers { path: PathBuf, line: usize },
 }
 
 fn unresolved_message(count: usize) -> String {
-    match count {
-        1 => "1 conflit non résolu : enregistrement refusé".to_owned(),
-        n => format!("{n} conflits non résolus : enregistrement refusé"),
-    }
+    trn!(count, "{count} unresolved conflict: save refused", "{count} unresolved conflicts: save refused")
 }
 
 /// The state of a chunk that an edit changes, to restore it on undo or redo.

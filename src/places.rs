@@ -4,6 +4,7 @@
 //! Ses lignes ne sont pas des fichiers : l'onglet n'a aucun élément, aucune
 //! commande de fichier ne peut donc s'y tromper de cible.
 
+use i18n::{tr, trn, tr_noop};
 use crate::app::{App, Msg};
 use crate::cmd::Cmd;
 use crate::icons::Icon;
@@ -19,9 +20,9 @@ use std::sync::mpsc::Sender;
 use std::sync::Arc;
 use std::time::Duration;
 
-pub const NAME: &str = "Ordinateur";
+pub const NAME: &str = tr_noop!("Computer");
 /// Le sous-ensemble où sont rangés les serveurs SSH.
-pub const SERVERS: &str = "Serveurs SSH";
+pub const SERVERS: &str = tr_noop!("SSH servers");
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum What {
@@ -80,14 +81,14 @@ impl Place {
     /// Boutons du haut pour cette ligne : icône, texte, bulle, commande.
     pub fn actions(&self) -> Option<(Icon, &'static str, &'static str, Cmd)> {
         Some(match &self.what {
-            What::Volume(_) if self.at.is_none() => (Icon::Disk, "Monter", "Monte ce volume et l'ouvre", Cmd::Enter),
-            What::Volume(_) if self.removable().is_some() => (Icon::Eject, "Éjecter", "Démonte le volume pour pouvoir le débrancher", Cmd::Eject),
-            What::Share(s) if s.ssh && self.at.is_none() => (Icon::Network, "Connecter", "Ouvre les dossiers de ce serveur", Cmd::Enter),
-            What::Share(s) if s.ssh => (Icon::Eject, "Déconnecter", "Ferme la connexion à ce serveur", Cmd::Eject),
-            What::Share(_) if self.at.is_some() => (Icon::Eject, "Déconnecter", "Quitte ce partage réseau", Cmd::Eject),
-            What::Share(_) => (Icon::Network, "Connecter", "Ouvre ce partage réseau", Cmd::Enter),
-            What::Servers => (Icon::Add, "Nouvelle connexion…", "Ajoute une connexion à ~/.ssh/config", Cmd::SshNew),
-            What::Trash => (Icon::EmptyTrash, "Vider la corbeille", "Supprime définitivement tout son contenu, après confirmation", Cmd::EmptyTrash),
+            What::Volume(_) if self.at.is_none() => (Icon::Disk, tr!("Mount"), tr!("Mounts this volume and opens it"), Cmd::Enter),
+            What::Volume(_) if self.removable().is_some() => (Icon::Eject, tr!("Eject"), tr!("Unmounts the volume so that it can be unplugged"), Cmd::Eject),
+            What::Share(s) if s.ssh && self.at.is_none() => (Icon::Network, tr!("Connect"), tr!("Opens this server's folders"), Cmd::Enter),
+            What::Share(s) if s.ssh => (Icon::Eject, tr!("Disconnect"), tr!("Closes the connection to this server"), Cmd::Eject),
+            What::Share(_) if self.at.is_some() => (Icon::Eject, tr!("Disconnect"), tr!("Leaves this network share"), Cmd::Eject),
+            What::Share(_) => (Icon::Network, tr!("Connect"), tr!("Opens this network share"), Cmd::Enter),
+            What::Servers => (Icon::Add, tr!("New connection…"), tr!("Adds a connection to ~/.ssh/config"), Cmd::SshNew),
+            What::Trash => (Icon::EmptyTrash, tr!("Empty the trash"), tr!("Permanently deletes everything in it, after confirmation"), Cmd::EmptyTrash),
             _ => return None,
         })
     }
@@ -113,7 +114,7 @@ fn volume(l: &str, root: &str) -> Option<Place> {
     let size = get("SIZE").unwrap_or_default();
     let info = match &at {
         Some(m) => format!("{fs}, {m}"),
-        None => format!("{fs}, {size}, non monté"),
+        None => tr!("{fs}, {size}, not mounted"),
     };
     Some(Place::new(What::Volume(dev), label, info, at.map(Into::into)))
 }
@@ -160,17 +161,17 @@ fn shares(marks: &[(String, PathBuf)]) -> Vec<Place> {
     shares.sort_by_key(rank);
     let place = |s: Share| {
         let at = up.iter().find(|m| m.0.same(&s)).map(|m| m.1.clone());
-        let state = if at.is_some() { "connecté" } else { "déconnecté" };
+        let state = if at.is_some() { tr!("connected") } else { tr!("disconnected") };
         // Un favori posé sur le partage lui donne son nom.
         let named = marks.iter().find(|m| net::split(&m.1).is_some_and(|(x, rest)| x.same(&s) && rest.as_os_str().is_empty()));
         if s.ssh {
             let d = servers.iter().find(|x| x.share().same(&s)).map(|x| x.detail()).filter(|d| !d.is_empty());
-            let info = d.map_or(String::new(), |d| format!(", {d}")) + if at.is_some() { ", connecté" } else { "" };
+            let info = d.map_or(String::new(), |d| format!(", {d}")) + if at.is_some() { tr!(", connected") } else { "" };
             return Place::new(What::Share(s.clone()), named.map_or_else(|| s.label(), |m| m.0.clone()), format!("SSH{info}"), at);
         }
         match named {
             Some(m) => Place::new(What::Share(s.clone()), m.0.clone(), format!("{}, {state}", s.label()), at),
-            None => Place::new(What::Share(s.clone()), s.label(), format!("partage réseau, {state}"), at),
+            None => Place::new(What::Share(s.clone()), s.label(), tr!("network share, {state}"), at),
         }
     };
     shares.into_iter().map(place).collect()
@@ -182,8 +183,8 @@ fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
     let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let root = root_device(&table);
     let mut v = vec![
-        Place::new(What::Root, "Système", "/", Some("/".into())),
-        Place::new(What::Home, "Dossier personnel", tilde(&home()), Some(home())),
+        Place::new(What::Root, tr!("System"), "/", Some("/".into())),
+        Place::new(What::Home, tr!("Home folder"), tilde(&home()), Some(home())),
     ];
     let o = Command::new("lsblk").args(["-Ppo", "NAME,LABEL,SIZE,FSTYPE,MOUNTPOINT,TYPE"]).output();
     v.extend(o.iter().flat_map(|o| std::str::from_utf8(&o.stdout).unwrap_or("").lines()).filter_map(|l| volume(l, &root)));
@@ -196,12 +197,11 @@ fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
     v.extend(shares);
     {
         let (n, on) = (ssh.len(), ssh.iter().filter(|p| p.at.is_some()).count());
-        let s = |n: usize| if n > 1 { "s" } else { "" };
-        let info = if n == 0 { "aucune connexion enregistrée".into() } else { format!("{n} serveur{}", s(n)) + &if on > 0 { format!(", {on} connecté{}", s(on)) } else { String::new() } };
-        v.push(Place::new(What::Servers, SERVERS, info, None));
+        let info = if n == 0 { tr!("no saved connections").into() } else { trn!(n, "{n} server", "{n} servers") + &if on > 0 { trn!(on, ", {on} connected", ", {on} connected") } else { String::new() } };
+        v.push(Place::new(What::Servers, i18n::tr(SERVERS), info, None));
     }
-    v.push(Place::new(What::Network, "Réseau", "appareils et partages à proximité", None));
-    v.push(Place::new(What::Trash, "Corbeille", "", None));
+    v.push(Place::new(What::Network, tr!("Network"), tr!("nearby devices and shares"), None));
+    v.push(Place::new(What::Trash, tr!("Trash"), "", None));
     v.extend(ssh);
     v
 }
@@ -241,11 +241,11 @@ fn mount(dev: String, slot: usize, tx: Sender<Msg>, ctx: egui::Context) {
                 let s = String::from_utf8_lossy(&o.stdout).trim().trim_end_matches('.').to_string();
                 match s.split_once(" at ") {
                     Some((_, p)) => Msg::Go(slot, p.into()),
-                    _ => Msg::Toast(format!("{dev} est monté"), false),
+                    _ => Msg::Toast(tr!("{dev} is mounted"), false),
                 }
             }
-            Ok(o) => Msg::Toast(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("échec").into(), true),
-            Err(_) => Msg::Toast("udisksctl est introuvable (paquet udisks2)".into(), true),
+            Ok(o) => Msg::Toast(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or(tr!("failed")).into(), true),
+            Err(_) => Msg::Toast(tr!("udisksctl not found (package udisks2)").into(), true),
         };
         let _ = tx.send(m);
         ctx.request_repaint();
@@ -316,7 +316,7 @@ impl App {
             Ok(Msg::Places(v)) => v,
             _ => {
                 refresh(self.shares_known(), true, self.tx.clone(), self.ctx.clone());
-                vec![Place::new(What::Root, "Système", "/", Some("/".into()))]
+                vec![Place::new(What::Root, tr!("System"), "/", Some("/".into()))]
             }
         };
         // Un serveur SSH, ou leur liste, est derrière une seule ligne.
@@ -332,7 +332,7 @@ impl App {
         let v = level(&shares(&self.shares_known()), true);
         if v.is_empty() {
             self.computer(slot);
-            return self.say("Aucun serveur SSH : « Nouvelle connexion… » en ajoute un");
+            return self.say(tr!("No SSH servers: “New connection…” adds one"));
         }
         let row = row_of(&v, &self.panels[slot].tab().dir);
         self.show_places(slot, v, row);
@@ -399,7 +399,7 @@ impl App {
             (_, Some(at)) => self.go(s, at, None),
             (What::Share(sh), None) => self.join(s, sh, PathBuf::new(), None, false),
             (What::Volume(dev), None) => {
-                self.say(format!("Montage de « {} »…", p.label));
+                self.say(tr!("Mounting “{}”…", p.label));
                 mount(dev, s, self.tx.clone(), self.ctx.clone());
             }
             _ => {}
@@ -412,8 +412,8 @@ impl App {
         match (p.removable(), p.what, p.at) {
             (Some(m), ..) => self.eject(m),
             (_, What::Share(s), Some(_)) => self.leave_share(s),
-            (_, What::Volume(_) | What::Share(_), None) => self.say(format!("« {} » n'est pas monté", p.label)),
-            _ => self.say("Rien à éjecter ici : choisir un volume amovible ou un partage"),
+            (_, What::Volume(_) | What::Share(_), None) => self.say(tr!("“{}” is not mounted", p.label)),
+            _ => self.say(tr!("Nothing to eject here: choose a removable volume or a share")),
         }
     }
 }
@@ -433,7 +433,7 @@ pub fn row(p: &Painter, th: &Theme, r: Rect, x: f32, place: &Place, size: f32, s
         p.galley(pos2(right - g.size().x, cy - g.size().y / 2.0), g, soft);
         right -= 5.6 * size;
         if r.width() > 380.0 {
-            let s = format!("{} libres", human(free));
+            let s = tr!("{} free", human(free));
             p.text(pos2(right, cy), Align2::RIGHT_CENTER, s, small.clone(), if solid { th.bright } else { th.text });
             right -= 8.0 * size;
         }

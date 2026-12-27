@@ -1,5 +1,6 @@
 //! Shared chrome: menu rows and text fields.
 
+use i18n::tr;
 use std::path::{Path, PathBuf};
 
 use egui::{
@@ -440,19 +441,19 @@ pub fn path_bar(ui: &mut Ui, look: &Look, id: Id, rect: Rect, bar: PathBar<'_>) 
     // The save button: an icon in the classic look, a word elsewhere, as the mockups have it.
     if bar.dirty {
         if chrome == Chrome::Classic {
-            if icon_button(ui, palette, take(BUTTON), id.with("save"), Icon::Save, "Enregistrer ce côté", palette.warning).clicked() {
+            if icon_button(ui, palette, take(BUTTON), id.with("save"), Icon::Save, tr!("Save this side"), palette.warning).clicked() {
                 action = PathAction::Save;
             }
         } else {
             let font = semibold(12.5);
-            let width = text_size(ui, "Enregistrer", &font).x + if chrome == Chrome::Verre { 46.0 } else { 28.0 };
+            let width = text_size(ui, tr!("Save"), &font).x + if chrome == Chrome::Verre { 46.0 } else { 28.0 };
             let slot = take(width.round() + 6.0).shrink2(vec2(3.0, 0.0)).translate(vec2(-3.0, 0.0));
             if save_button(ui, look, slot, id.with("save")).clicked() {
                 action = PathAction::Save;
             }
         }
     }
-    if icon_button(ui, palette, take(BUTTON), id.with("copy"), Icon::Copy, "Copier le chemin", palette.text_dim).clicked() {
+    if icon_button(ui, palette, take(BUTTON), id.with("copy"), Icon::Copy, tr!("Copy path"), palette.text_dim).clicked() {
         ui.ctx().copy_text(bar.path.display().to_string());
     }
     if !bar.fixed && icon_button(ui, palette, take(BUTTON), id.with("browse"), Icon::FolderOpen, bar.browse_tip, palette.text_dim).clicked() {
@@ -498,7 +499,7 @@ pub fn path_bar(ui: &mut Ui, look: &Look, id: Id, rect: Rect, bar: PathBar<'_>) 
                 data.insert_temp(id.with("just-opened"), true);
             });
         }
-        let _ = response.on_hover_cursor(egui::CursorIcon::Text).on_hover_text("Modifier le chemin");
+        let _ = response.on_hover_cursor(egui::CursorIcon::Text).on_hover_text(tr!("Edit the path"));
     }
 
     let y = rect.center().y;
@@ -616,7 +617,7 @@ pub fn paint_tile(painter: &egui::Painter, rect: Rect, tint: Color32, icon: Icon
 fn save_button(ui: &mut Ui, look: &Look, rect: Rect, id: Id) -> Response {
     let palette = &look.ui;
     let response = ui.interact(rect, id, Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Enregistrer ce côté"));
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, tr!("Save this side")));
     let hovered = response.hovered();
     let painter = ui.painter();
     let (fill, border, text, radius) = match palette.chrome {
@@ -635,18 +636,18 @@ fn save_button(ui: &mut Ui, look: &Look, rect: Rect, id: Id) -> Response {
     let font = semibold(12.5);
     if palette.chrome == Chrome::Verre {
         icons::paint(painter, Icon::Check, icons::square(pos2(rect.left() + 20.0, rect.center().y), 14.0), text);
-        painter.text(pos2(rect.left() + 32.0, rect.center().y), Align2::LEFT_CENTER, "Enregistrer", font, text);
+        painter.text(pos2(rect.left() + 32.0, rect.center().y), Align2::LEFT_CENTER, tr!("Save"), font, text);
     } else {
-        painter.text(rect.center(), Align2::CENTER_CENTER, "Enregistrer", font, text);
+        painter.text(rect.center(), Align2::CENTER_CENTER, tr!("Save"), font, text);
     }
-    response.on_hover_text("Enregistrer ce côté (Ctrl+S)").on_hover_cursor(egui::CursorIcon::PointingHand)
+    response.on_hover_text(tr!("Save this side (Ctrl+S)")).on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// The width the chips of a header take, gaps included.
 fn chips_width(ui: &Ui, look: &Look, read_only: bool, badges: &[Badge]) -> f32 {
     let mut width = 0.0;
     if read_only {
-        width += chip_size(ui, look, "lecture seule", true) + 8.0;
+        width += chip_size(ui, look, tr!("read-only"), true) + 8.0;
     }
     for badge in badges {
         width += chip_size(ui, look, &badge.text, false) + 8.0;
@@ -671,7 +672,7 @@ fn chips(ui: &Ui, painter: &egui::Painter, look: &Look, id: Id, area: Rect, mut 
         if palette.chrome == Chrome::Classic {
             x += read_only_badge(painter, palette, pos2(x, y)) + 8.0;
         } else {
-            let badge = Badge::new("lecture seule", "");
+            let badge = Badge::new(tr!("read-only"), "");
             x = paint_chip(painter, look, pos2(x, y), &badge).right() + 8.0;
         }
     }
@@ -719,7 +720,7 @@ fn paint_chip(painter: &egui::Painter, look: &Look, left: egui::Pos2, badge: &Ba
 /// A pill with a lock, starting at `left` and centred on its height. Returns its width.
 fn read_only_badge(painter: &egui::Painter, palette: &UiPalette, left: egui::Pos2) -> f32 {
     let font = medium(11.0);
-    let galley = painter.layout_no_wrap("lecture seule".to_owned(), font, palette.text_dim);
+    let galley = painter.layout_no_wrap(tr!("read-only").to_owned(), font, palette.text_dim);
     let width = (galley.size().x + 32.0).round();
     let rect = Rect::from_min_size(pos2(left.x, left.y - 10.0), vec2(width, 20.0));
     painter.rect(rect, 10.0, mix(palette.raised, palette.hover, 0.6), Stroke::new(1.0, palette.border), StrokeKind::Inside);

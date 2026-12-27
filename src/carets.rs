@@ -1,6 +1,7 @@
 //! Renommage à plusieurs curseurs : un curseur dans chaque nom sélectionné, et
 //! chaque frappe s'applique à tous. Les touches sont celles d'un champ simple.
 
+use i18n::tr;
 use crate::rename::{Item, Row, settle};
 use crate::util::split_ext;
 use egui::{Event, Key, Modifiers};
@@ -182,10 +183,10 @@ impl Carets {
         self.rows = settle(&self.items, self.names.iter().enumerate().map(|(i, n)| numbered(&n.text, i)).collect(), &self.present, false);
         for r in &mut self.rows {
             if r.after.contains('/') {
-                r.error = Some("compteur : /1, /001, /a");
+                r.error = Some(tr!("counter: /1, /001, /a"));
             }
             if r.shifted {
-                r.error = Some("existe déjà");
+                r.error = Some(tr!("already exists"));
             }
         }
     }

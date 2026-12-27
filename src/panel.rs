@@ -1,5 +1,6 @@
 //! Un panneau : ses onglets, sa sélection, et son dessin.
 
+use i18n::{tr, trn};
 use crate::archive::Archive;
 use crate::index::{Index, Key as DirKey};
 use crate::listing::{arrange, Entry, Sort};
@@ -175,7 +176,7 @@ impl Tab {
             Source::Archive(a) if a.inner.is_empty() => a.label.clone(),
             Source::Archive(a) => a.inner.rsplit('/').next().unwrap_or("").into(),
             Source::Term(s) => s.title(&self.dir),
-            Source::Places(_) => if self.in_servers() { crate::places::SERVERS } else { crate::places::NAME }.into(),
+            Source::Places(_) => i18n::tr(if self.in_servers() { crate::places::SERVERS } else { crate::places::NAME }).into(),
         }
     }
 
@@ -806,15 +807,15 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
     let mut v: Vec<(Icon, String, &str, Color32, bool, Cmd)> = vec![];
     if let Source::Archive(a) = &tab.src {
         if a.outer.is_none() {
-            v.push((Icon::Extract, "Extraire tout".into(), "Extrait l'archive entière dans un dossier à côté d'elle", th.accent, true, Cmd::UnpackAll));
+            v.push((Icon::Extract, tr!("Extract all").into(), tr!("Extracts the whole archive into a folder next to it"), th.accent, true, Cmd::UnpackAll));
         }
     } else if let Source::Places(_) = &tab.src {
         if tab.in_servers() {
-            v.push((Icon::Add, "Nouvelle…".into(), "Ajoute une connexion à ~/.ssh/config (F7)", th.accent, true, Cmd::SshNew));
-            v.push((Icon::Pencil, "Modifier…".into(), "Nom, adresse, utilisateur, port, clé et mot de passe de cette connexion (F4)", th.accent, true, Cmd::SshEdit));
-            v.push((Icon::EmptyTrash, "Supprimer…".into(), "Retire cette connexion de ~/.ssh/config, après confirmation (Suppr)", th.red, true, Cmd::Trash));
+            v.push((Icon::Add, tr!("New…").into(), tr!("Adds a connection to ~/.ssh/config (F7)"), th.accent, true, Cmd::SshNew));
+            v.push((Icon::Pencil, tr!("Edit…").into(), tr!("Name, address, user, port, key and password of this connection (F4)"), th.accent, true, Cmd::SshEdit));
+            v.push((Icon::EmptyTrash, tr!("Delete…").into(), tr!("Removes this connection from ~/.ssh/config, after confirmation (Del)"), th.red, true, Cmd::Trash));
         } else {
-            v.push((Icon::Network, "Réseau…".into(), "Appareils et partages à proximité, ou une adresse à taper", th.accent, true, Cmd::Network));
+            v.push((Icon::Network, tr!("Network…").into(), tr!("Nearby devices and shares, or an address to type"), th.accent, true, Cmd::Network));
         }
         if let Some((i, s, tip, c)) = tab.place().and_then(crate::places::Place::actions) {
             v.push((i, s.into(), tip, if c == Cmd::EmptyTrash { th.red } else { th.accent }, true, c));
@@ -822,29 +823,29 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
     } else if !matches!(tab.src, Source::Dir) {
     } else if let Some(root) = crate::special::trash_root(&tab.dir) {
         let top = tab.dir.parent() == Some(root);
-        v.push((Icon::EmptyTrash, "Vider la corbeille".into(), "Supprime définitivement tout son contenu, après confirmation", th.red, !top || !tab.entries.is_empty(), Cmd::EmptyTrash));
+        v.push((Icon::EmptyTrash, tr!("Empty the trash").into(), tr!("Permanently deletes everything in it, after confirmation"), th.red, !top || !tab.entries.is_empty(), Cmd::EmptyTrash));
         if top {
             let n = tab.marks.len();
-            v.push((Icon::Restore, if n > 1 { format!("Restaurer ({n})") } else { "Restaurer".into() }, "Remet la sélection à son emplacement d'origine", th.accent, n > 0 || tab.current().is_some(), Cmd::Restore));
+            v.push((Icon::Restore, if n > 1 { tr!("Restore ({n})") } else { tr!("Restore").into() }, tr!("Puts the selection back in its original place"), th.accent, n > 0 || tab.current().is_some(), Cmd::Restore));
         }
     } else if crate::net::split(&tab.dir).is_some() {
-        v.push((Icon::Eject, "Déconnecter".into(), "Ferme la connexion à ce partage ou ce serveur", th.accent, true, Cmd::Eject));
+        v.push((Icon::Eject, tr!("Disconnect").into(), tr!("Closes the connection to this share or server"), th.accent, true, Cmd::Eject));
     } else if crate::special::is_media(&tab.dir) {
         let m = crate::special::target(&crate::special::mounts_shown(), &tab.dir, tab.current_path().as_deref());
         match m {
             Some(m) => {
-                let s = if tab.dir.starts_with(&m.at) { "Éjecter".into() } else { format!("Éjecter {}", m.name()) };
-                v.push((Icon::Eject, s, "Démonte le volume pour pouvoir le débrancher", th.accent, true, Cmd::Eject));
+                let s = if tab.dir.starts_with(&m.at) { tr!("Eject").into() } else { tr!("Eject {}", m.name()) };
+                v.push((Icon::Eject, s, tr!("Unmounts the volume so that it can be unplugged"), th.accent, true, Cmd::Eject));
             }
             None => {
                 // Un volume tout juste branché : le dossier apparaît avant le montage.
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
-                v.push((Icon::Disk, "Volumes".into(), "Tous les disques et montages", th.accent, true, Cmd::Volumes));
+                v.push((Icon::Disk, tr!("Volumes").into(), tr!("All disks and mounts"), th.accent, true, Cmd::Volumes));
             }
         }
     }
     if matches!(tab.src, Source::Dir) && (tab.admin || lk.focused) && crate::admin::live().is_some() {
-        v.push((Icon::Lock, "Administrateur".into(), "Droits administrateur actifs. Cliquer pour les rendre ; ils s'arrêtent seuls après 5 minutes sans servir", th.yellow, true, Cmd::AdminOff));
+        v.push((Icon::Lock, tr!("Administrator").into(), tr!("Administrator rights active. Click to give them up; they end on their own after 5 minutes without use"), th.yellow, true, Cmd::AdminOff));
     }
     let mut x = r.right() - 8.0;
     if v.is_empty() {
@@ -1191,10 +1192,10 @@ impl Panel {
                 if pull.is_some() {
                     continue;
                 }
-                let twice = if t.term().is_some() { "renommer" } else { "dossiers favoris  (g)" };
+                let twice = if t.term().is_some() { "renommer" } else { tr!("favorite folders  (g)") };
                 let re = re.on_hover_ui(|ui| {
                     let status = t.term().and_then(|s| s.status()).map_or(String::new(), |s| s + "\n");
-                    ui.label(format!("{status}{}\nDouble-clic : {twice}", crate::util::tilde(&t.dir)));
+                    ui.label(tr!("{status}{}\nDouble-click: {twice}", crate::util::tilde(&t.dir)));
                 });
                 if re.double_clicked() {
                     acts.push(if t.term().is_some() { Act::NameTab(i) } else { Act::Favorites });
@@ -1294,9 +1295,9 @@ impl Panel {
             }
             segs.reverse();
             if let Source::Places(_) = &tab.src {
-                segs = vec![(crate::places::NAME.into(), Act::Focus)];
+                segs = vec![(i18n::tr(crate::places::NAME).into(), Act::Focus)];
                 if tab.in_servers() {
-                    segs = vec![(crate::places::NAME.into(), Act::Cmd(crate::cmd::Cmd::Volumes)), (crate::places::SERVERS.into(), Act::Focus)];
+                    segs = vec![(i18n::tr(crate::places::NAME).into(), Act::Cmd(crate::cmd::Cmd::Volumes)), (i18n::tr(crate::places::SERVERS).into(), Act::Focus)];
                 }
             }
             match &tab.src {
@@ -1341,7 +1342,7 @@ impl Panel {
             let mut hit = false;
             let here = matches!(tab.src, Source::Places(_)) && !tab.in_servers();
             let b = Rect::from_center_size(pos2(x + 8.0, r.center().y), vec2(24.0, 24.0));
-            let re = ui.interact(b, id.with("ordinateur"), Sense::click()).on_hover_text("Ordinateur : volumes et réseau");
+            let re = ui.interact(b, id.with("ordinateur"), Sense::click()).on_hover_text(tr!("Computer: volumes and network"));
             if re.hovered() && !here {
                 cp.rect_filled(b, 6.0, mix(th.bg, th.text, 0.12));
             }
@@ -1417,17 +1418,19 @@ impl Panel {
         let name_w = x_count - x_name;
         let places = tab.places().cloned();
         if places.is_some() {
-            head(x_name, 200.0, if tab.in_servers() { "Connexions de ~/.ssh/config" } else { "Disques, montages et réseau" }, None, false);
+            head(x_name, 200.0, if tab.in_servers() { tr!("Connections from ~/.ssh/config") } else { tr!("Disks, mounts and network") }, None, false);
         } else {
-            head(x_name, 52.0, "Nom", Some(Sort::Name), false);
-            head(x_name + 64.0, 48.0, "Ext", Some(Sort::Ext), false);
+            // La flèche du tri suit le mot, plus ou moins long selon la langue.
+            let w = (p.layout_no_wrap(tr!("Name").into(), small.clone(), th.dim).size().x + 18.0).max(52.0);
+            head(x_name, w, tr!("Name"), Some(Sort::Name), false);
+            head(x_name + w + 12.0, 48.0, tr!("Ext"), Some(Sort::Ext), false);
             if count_w > 0.0 {
-                head(x_count, count_w, "Fichiers", Some(Sort::Count), true);
+                head(x_count, count_w, tr!("Files"), Some(Sort::Count), true);
             }
-            head(x_size, size_w, "Taille", Some(Sort::Size), true);
+            head(x_size, size_w, tr!("Size"), Some(Sort::Size), true);
         }
         if date_w > 0.0 && places.is_none() {
-            head(x_date, date_w, if tab.sort == Sort::Btime { "Créé" } else { "Modifié" }, Some(if tab.sort == Sort::Btime { Sort::Btime } else { Sort::Mtime }), true);
+            head(x_date, date_w, if tab.sort == Sort::Btime { tr!("Created") } else { tr!("Modified") }, Some(if tab.sort == Sort::Btime { Sort::Btime } else { Sort::Mtime }), true);
         }
         p.hline((rect.left() + PAD)..=(rect.right() - PAD), y - 0.5, Stroke::new(1.0, th.line));
 
@@ -1772,7 +1775,7 @@ impl Panel {
         }
         lp.set(icons_at, sheet.shape());
         if places.is_none() && tab.loaded && !tab.stale && tab.shown().next().is_none() {
-            let s = if !tab.filter.is_empty() { "Rien ne correspond au filtre" } else if tab.entries.is_empty() { "Dossier vide" } else { "Uniquement des éléments cachés (touche . )" };
+            let s = if !tab.filter.is_empty() { tr!("Nothing matches the filter") } else if tab.entries.is_empty() { tr!("Empty folder") } else { tr!("Only hidden items (press .)") };
             lp.text(area.center_top() + vec2(0.0, 60.0), Align2::CENTER_CENTER, s, font.clone(), th.dim);
         }
         if lk.dragging && places.is_none() && hover.is_some_and(|q| area.contains(q)) && drop_on.is_none() {
@@ -1803,7 +1806,7 @@ impl Panel {
         p.hline(rect.x_range(), foot.top() + 0.5, Stroke::new(1.0, th.line));
         let cy = foot.center().y;
         if places.is_some() {
-            let s = tab.place().map_or("", |p| if p.at.is_none() && p.actions().is_some_and(|a| a.3 == crate::cmd::Cmd::Enter) { "Entrée : monter ou se connecter" } else { "Entrée : ouvrir" });
+            let s = tab.place().map_or("", |p| if p.at.is_none() && p.actions().is_some_and(|a| a.3 == crate::cmd::Cmd::Enter) { tr!("Enter: mount or connect") } else { tr!("Enter: open") });
             p.text(pos2(foot.left() + 14.0, cy), Align2::LEFT_CENTER, s, small, th.dim);
             return;
         }
@@ -1838,7 +1841,7 @@ impl Panel {
         let mut x = foot.left() + 14.0;
         if let Some(m) = &self.multi {
             let (bad, n) = (m.errors(), m.names.len());
-            let (s, c) = if bad > 0 { (format!("{bad} nom(s) à corriger sur {n}"), th.red) } else { (format!("{n} curseurs  ·  /1 ou /001 : compteur  ·  Entrée valide, Échap annule"), th.accent) };
+            let (s, c) = if bad > 0 { (trn!(bad, "{bad} name to fix out of {n}", "{bad} names to fix out of {n}"), th.red) } else { (tr!("{n} cursors  ·  /1 or /001: counter  ·  Enter confirms, Esc cancels"), th.accent) };
             let g = elide(&p, &s, small, c, limit - x);
             p.galley(pos2(x, cy - g.size().y / 2.0), g, c);
         } else if !tab.filter.is_empty() {
@@ -1849,7 +1852,7 @@ impl Panel {
             let g = elide(&p, &tab.filter, small, th.accent, limit - x);
             p.galley(pos2(x, cy - g.size().y / 2.0), g, th.accent);
         } else if let Some((free, all)) = tab.space {
-            let g = p.layout_no_wrap(format!("{} libres", human(free)), small, th.dim);
+            let g = p.layout_no_wrap(tr!("{} free", human(free)), small, th.dim);
             if x + 82.0 + g.size().x < limit {
                 let bar = Rect::from_min_size(pos2(x, cy - 2.5), vec2(70.0, 5.0));
                 let used = 1.0 - free as f32 / all.max(1) as f32;

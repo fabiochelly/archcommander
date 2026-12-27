@@ -1,6 +1,7 @@
 //! Fenêtre de renommage multiple : le modèle de nom, une zone d'options dessous
 //! (toujours avec les vraies valeurs d'un des fichiers), les retouches, l'aperçu.
 
+use i18n::{tr, trn, tr_noop};
 use crate::app::App;
 use crate::dialogs::{buttons, enter, modal, plural, Dialog};
 use crate::flair::{self, semi, FAST};
@@ -272,8 +273,8 @@ fn model(ui: &mut Ui, th: &Theme, m: &mut Multi, size: f32) {
     let p = ui.painter();
     flair::glow(p, r, 11.0, th.accent, 0.45 * k);
     p.rect(r, 11.0, mix(th.deep, th.accent, 0.05 * k), Stroke::new(1.0 + 0.4 * k, mix(mix(th.bg, th.text, 0.16), th.accent, k)), StrokeKind::Inside);
-    p.text(pos2(r.left() + 18.0, r.top() + 17.0), Align2::LEFT_CENTER, "Nouveau nom", FontId::proportional(11.5), mix(th.dim, th.accent, k));
-    p.text(pos2(r.right() - 18.0, r.top() + 17.0), Align2::RIGHT_CENTER, "du texte, et les morceaux choisis dessous", FontId::proportional(11.5), th.dim);
+    p.text(pos2(r.left() + 18.0, r.top() + 17.0), Align2::LEFT_CENTER, tr!("New name"), FontId::proportional(11.5), mix(th.dim, th.accent, k));
+    p.text(pos2(r.right() - 18.0, r.top() + 17.0), Align2::RIGHT_CENTER, tr!("text, and the parts chosen below"), FontId::proportional(11.5), th.dim);
     // Un jeton s'efface d'un coup, pas crochet par crochet.
     if focus {
         let (back, del) = ui.input(|i| (i.key_pressed(Key::Backspace), i.key_pressed(Key::Delete)));
@@ -317,14 +318,14 @@ fn model(ui: &mut Ui, th: &Theme, m: &mut Multi, size: f32) {
 }
 
 const DATES: &[(&str, &str)] = &[
-    ("Date", "Y-M-D"),
-    ("Date et heure", "Y-M-D_h-m-s"),
-    ("Compacte", "YMD"),
-    ("Compacte et heure", "YMD_hms"),
-    ("Jour d'abord", "D-M-Y"),
-    ("Année et mois", "Y-M"),
-    ("Année", "Y"),
-    ("Heure", "h-m-s"),
+    (tr_noop!("Date"), "Y-M-D"),
+    (tr_noop!("Date and time"), "Y-M-D_h-m-s"),
+    (tr_noop!("Compact"), "YMD"),
+    (tr_noop!("Compact, with time"), "YMD_hms"),
+    (tr_noop!("Day first"), "D-M-Y"),
+    (tr_noop!("Year and month"), "Y-M"),
+    (tr_noop!("Year"), "Y"),
+    (tr_noop!("Time"), "h-m-s"),
 ];
 const SOURCES: [&str; 3] = ["prise", "fichier", "jour"];
 
@@ -344,19 +345,19 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
     };
     match m.tool {
         Tool::Models => {
-            let mut v: Vec<(&str, String)> = vec![("Nom d'origine", SAME.into())];
+            let mut v: Vec<(&str, String)> = vec![(tr!("Original name"), SAME.into())];
             if m.has.0 {
-                v.push(("Date de prise de vue", "[prise:Y-M-D_h-m-s].[E]".into()));
-                v.push(("Prise de vue, puis nom", "[prise:Y-M-D]_[N].[E]".into()));
+                v.push((tr!("Date taken"), "[prise:Y-M-D_h-m-s].[E]".into()));
+                v.push((tr!("Date taken, then name"), "[prise:Y-M-D]_[N].[E]".into()));
             } else if m.has.1 {
-                v.push(("Piste et titre", "[piste] - [titre].[E]".into()));
-                v.push(("Artiste et titre", "[artiste] - [titre].[E]".into()));
+                v.push((tr!("Track and title"), "[piste] - [titre].[E]".into()));
+                v.push((tr!("Artist and title"), "[artiste] - [titre].[E]".into()));
             } else {
-                v.push(("Date du fichier, puis nom", "[fichier:Y-M-D]_[N].[E]".into()));
-                v.push(("Numéro, puis nom", "[C]_[N].[E]".into()));
+                v.push((tr!("File date, then name"), "[fichier:Y-M-D]_[N].[E]".into()));
+                v.push((tr!("Number, then name"), "[C]_[N].[E]".into()));
             }
-            v.push(("Nom du dossier, numéroté", "[P]_[C].[E]".into()));
-            let new: Vec<_> = m.recent.iter().filter(|r| !v.iter().any(|x| x.1 == **r)).map(|r| ("Déjà utilisé", r.clone())).collect();
+            v.push((tr!("Folder name, numbered"), "[P]_[C].[E]".into()));
+            let new: Vec<_> = m.recent.iter().filter(|r| !v.iter().any(|x| x.1 == **r)).map(|r| (tr!("Used before"), r.clone())).collect();
             v.extend(new);
             let w = (ui.available_width() - 16.0) / 3.0;
             egui::Grid::new("modeles").spacing(vec2(8.0, 8.0)).show(ui, |ui| {
@@ -374,9 +375,9 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
         }
         Tool::Name => {
             ui.horizontal(|ui| {
-                flip(ui, m, "Nom entier", "[N]");
-                flip(ui, m, "Extension", "[E]");
-                flip(ui, m, "Dossier", "[P]");
+                flip(ui, m, tr!("Whole name"), "[N]");
+                flip(ui, m, tr!("Extension"), "[E]");
+                flip(ui, m, tr!("Folder"), "[P]");
             });
             ruler(ui, th, m);
         }
@@ -384,7 +385,7 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
             let cur = m.find(|s| s.starts_with('C')).map(|r| m.rule.expr[r].to_string());
             let mut set: Option<String> = None;
             ui.horizontal(|ui| {
-                for (name, spec) in [("Selon le nombre", ""), ("Trois chiffres", ":1:1:3"), ("De dix en dix", ":10:10"), ("Lettres", ":A"), ("Petites lettres", ":a")] {
+                for (name, spec) in [(tr!("Depending on the count"), ""), (tr!("Three digits"), ":1:1:3"), (tr!("By tens"), ":10:10"), (tr!("Letters"), ":A"), (tr!("Lowercase letters"), ":a")] {
                     let t = format!("[C{spec}]");
                     let on = cur.as_ref() == Some(&t);
                     if bit(ui, th, name, &m.series(spec).unwrap_or_default(), None, on) {
@@ -396,11 +397,11 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
             });
             ui.horizontal(|ui| {
                 let letters = !m.cnt[0].is_empty() && m.cnt[0].bytes().all(|b| b.is_ascii_alphabetic());
-                let mut edited = small(ui, th, 0, "Commence à", 56.0, "1", &mut m.cnt[0]);
+                let mut edited = small(ui, th, 0, tr!("Starts at"), 56.0, "1", &mut m.cnt[0]);
                 ui.add_space(8.0);
-                edited |= small(ui, th, 1, "Avance de", 44.0, "1", &mut m.cnt[1]);
+                edited |= small(ui, th, 1, tr!("Step"), 44.0, "1", &mut m.cnt[1]);
                 ui.add_space(8.0);
-                ui.add_enabled_ui(!letters, |ui| edited |= small(ui, th, 2, "Chiffres", 60.0, "auto", &mut m.cnt[2]));
+                ui.add_enabled_ui(!letters, |ui| edited |= small(ui, th, 2, tr!("Digits"), 60.0, "auto", &mut m.cnt[2]));
                 let or = |s: &str| if s.is_empty() { "1".to_string() } else { s.trim().to_string() };
                 let mut spec = format!(":{}:{}", or(&m.cnt[0]), or(&m.cnt[1]));
                 if !m.cnt[2].is_empty() && !letters {
@@ -411,12 +412,12 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
                     set = Some(format!("[C{spec}]"));
                 }
                 if s.is_none() {
-                    ui.label(RichText::new("Cette série ne marche pas").size(12.5).color(th.red));
+                    ui.label(RichText::new(tr!("This sequence does not work")).size(12.5).color(th.red));
                 }
                 if m.has.0 {
                     ui.add_space(12.0);
                     let was = m.by_date;
-                    flair::chip(ui, th, &mut m.by_date, "Numéroter par date de prise de vue", true, th.accent);
+                    flair::chip(ui, th, &mut m.by_date, tr!("Number by date taken"), true, th.accent);
                     if was != m.by_date {
                         m.sort();
                     }
@@ -430,7 +431,7 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
         Tool::Date => {
             ui.horizontal(|ui| {
                 let was = m.of;
-                let all: &[(usize, &str)] = &[(0, "Prise de vue"), (1, "Modification du fichier"), (2, "Aujourd'hui")];
+                let all: &[(usize, &str)] = &[(0, tr!("Photo date")), (1, tr!("File modification")), (2, tr!("Today"))];
                 choice(ui, th, &mut m.of, if m.has.0 { all } else { &all[1..] });
                 // Changer de source garde le format déjà posé.
                 if let Some(r) = m.find(dated).filter(|_| was != m.of) {
@@ -438,7 +439,7 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
                     m.put(&t.unwrap(), Some(r));
                 }
                 if m.of == 0 {
-                    ui.label(RichText::new("À défaut, la date du fichier : la liste le signale").size(12.0).color(th.dim));
+                    ui.label(RichText::new(tr!("Failing that, the file date: the list points it out")).size(12.0).color(th.dim));
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -455,15 +456,15 @@ fn options(ui: &mut Ui, th: &Theme, m: &mut Multi) {
         }
         Tool::Photo => {
             ui.horizontal_wrapped(|ui| {
-                for (name, t) in [("Appareil", "[appareil]"), ("Objectif", "[objectif]"), ("Dimensions", "[W]x[H]"), ("Largeur", "[W]"), ("Hauteur", "[H]")] {
+                for (name, t) in [(tr!("Device"), "[appareil]"), (tr!("Lens"), "[objectif]"), (tr!("Dimensions"), "[W]x[H]"), (tr!("Width"), "[W]"), (tr!("Height"), "[H]")] {
                     flip(ui, m, name, t);
                 }
             });
-            ui.label(RichText::new("La date de prise de vue est dans l'onglet Date").size(12.0).color(th.dim));
+            ui.label(RichText::new(tr!("The date taken is in the Date tab")).size(12.0).color(th.dim));
         }
         Tool::Music => {
             ui.horizontal_wrapped(|ui| {
-                for (name, t) in [("Piste", "[piste]"), ("Titre", "[titre]"), ("Artiste", "[artiste]"), ("Album", "[album]")] {
+                for (name, t) in [(tr!("Track"), "[piste]"), (tr!("Title"), "[titre]"), (tr!("Artist"), "[artiste]"), (tr!("Album"), "[album]")] {
                     flip(ui, m, name, t);
                 }
             });
@@ -483,15 +484,15 @@ fn ruler(ui: &mut Ui, th: &Theme, m: &mut Multi) {
     ui.horizontal(|ui| {
         ui.set_height(27.0);
         let s = match sel {
-            None => "Ou une partie seulement : glisser sur les lettres à garder".to_string(),
-            Some((a, b)) if a == b => format!("Garde la lettre {}", a + 1),
-            Some((a, b)) => format!("Garde les lettres {} à {}", a + 1, if b == n - 1 { "la dernière".into() } else { (b + 1).to_string() }),
+            None => tr!("Or only a part: drag over the letters to keep").to_string(),
+            Some((a, b)) if a == b => tr!("Keeps letter {}", a + 1),
+            Some((a, b)) => tr!("Keeps letters {} to {}", a + 1, if b == n - 1 { tr!("the last").into() } else { (b + 1).to_string() }),
         };
         ui.label(RichText::new(s).size(12.5).color(th.text));
         if sel.is_some() {
-            flair::chip(ui, th, &mut m.from_end, "Compter depuis la fin", true, th.accent);
+            flair::chip(ui, th, &mut m.from_end, tr!("Count from the end"), true, th.accent);
         }
-        if m.part.is_some() && ui.add(egui::Button::new(RichText::new("Ajouter une autre partie").size(12.5)).corner_radius(13)).clicked() {
+        if m.part.is_some() && ui.add(egui::Button::new(RichText::new(tr!("Add another part")).size(12.5)).corner_radius(13)).clicked() {
             (m.part, m.pick) = (None, None);
         }
     });
@@ -586,7 +587,7 @@ fn preview(ui: &mut Ui, th: &Theme, m: &mut Multi, size: f32, h: f32) {
                 let (note, c) = match (row.error, row.note, row.shifted) {
                     (Some(e), ..) => (e, th.red),
                     (_, Some(n), _) => (n, th.yellow),
-                    (_, _, true) => ("numéroté", th.yellow),
+                    (_, _, true) => (tr!("numbered"), th.yellow),
                     _ => ("", th.dim),
                 };
                 let n = p.layout_no_wrap(note.into(), FontId::proportional(size - 1.0), c);
@@ -616,14 +617,14 @@ impl App {
             let top = ui.cursor().top();
             let was = m.rule.clone();
             ui.spacing_mut().item_spacing.y = 0.0;
-            flair::hero(ui, th, Icon::Lines, th.accent, &format!("Renommer {}", plural(m.items.len())), &format!("Exemples avec « {} » ; cliquer sur une ligne de l'aperçu pour en changer", m.items[m.sample].name));
+            flair::hero(ui, th, Icon::Lines, th.accent, &tr!("Rename {}", plural(m.items.len())), &tr!("Examples with “{}”; click a line of the preview to change it", m.items[m.sample].name));
             model(ui, th, m, size);
             ui.add_space(12.0);
 
             let (expr, tool) = (m.rule.expr.clone(), m.tool);
-            let mut tabs = vec![(Tool::Models, "Modèles"), (Tool::Name, "Nom"), (Tool::Counter, "Compteur"), (Tool::Date, "Date")];
-            tabs.extend(m.has.0.then_some((Tool::Photo, "Photo")));
-            tabs.extend(m.has.1.then_some((Tool::Music, "Musique")));
+            let mut tabs = vec![(Tool::Models, tr!("Templates")), (Tool::Name, tr!("Name")), (Tool::Counter, tr!("Counter")), (Tool::Date, tr!("Date"))];
+            tabs.extend(m.has.0.then_some((Tool::Photo, tr!("Photo"))));
+            tabs.extend(m.has.1.then_some((Tool::Music, tr!("Music"))));
             egui::Frame::new().fill(mix(th.bg, th.text, 0.035)).stroke(Stroke::new(1.0, mix(th.bg, th.text, 0.1))).corner_radius(11).inner_margin(12).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 choice(ui, th, &mut m.tool, &tabs);
@@ -648,16 +649,16 @@ impl App {
             ui.horizontal(|ui| {
                 let w = (ui.available_width() - 10.0) / 2.0;
                 ui.spacing_mut().item_spacing.x = 10.0;
-                flair::input(ui, th, w, "multi-chercher", Icon::Search, "Chercher dans le nom", &mut m.rule.find, "rien à remplacer", None, th.accent);
-                flair::input(ui, th, w, "multi-remplacer", Icon::MoveTo, "Remplacer par", &mut m.rule.with, "vide : effacer", None, th.accent);
+                flair::input(ui, th, w, "multi-chercher", Icon::Search, tr!("Find in the name"), &mut m.rule.find, tr!("nothing to replace"), None, th.accent);
+                flair::input(ui, th, w, "multi-remplacer", Icon::MoveTo, tr!("Replace with"), &mut m.rule.with, tr!("empty: erase"), None, th.accent);
             });
             ui.add_space(10.0);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
-                choice(ui, th, &mut m.rule.case, &[(Case::Keep, "Casse d'origine"), (Case::Lower, "minuscules"), (Case::Upper, "MAJUSCULES"), (Case::Title, "Chaque Mot"), (Case::First, "Début seul")]);
-                flair::chip(ui, th, &mut m.rule.low_ext, "Extension en minuscules", true, th.accent);
-                flair::chip(ui, th, &mut m.rule.plain, "Sans accents", true, th.accent);
-                flair::chip(ui, th, &mut m.rule.under, "Espaces en _", true, th.accent);
+                choice(ui, th, &mut m.rule.case, &[(Case::Keep, tr!("Original case")), (Case::Lower, tr!("lowercase")), (Case::Upper, tr!("UPPERCASE")), (Case::Title, tr!("Each Word")), (Case::First, tr!("Start only"))]);
+                flair::chip(ui, th, &mut m.rule.low_ext, tr!("Lowercase extension"), true, th.accent);
+                flair::chip(ui, th, &mut m.rule.plain, tr!("No accents"), true, th.accent);
+                flair::chip(ui, th, &mut m.rule.under, tr!("Spaces to _"), true, th.accent);
                 flair::chip(ui, th, &mut m.rule.regex, "Regex", !m.rule.find.is_empty(), th.accent);
             });
             ui.add_space(12.0);
@@ -671,26 +672,26 @@ impl App {
             let e = &m.rule.expr;
             let waits = m.reading.is_some() && (m.by_date || ["[prise:", "[appareil]", "[objectif]", "[W]", "[H]", "[artiste]", "[titre]", "[album]", "[piste]"].iter().any(|t| e.contains(t)));
             let (msg, c, ok) = match &m.rows {
-                _ if waits => ("Lecture des infos des fichiers…".into(), th.dim, false),
+                _ if waits => (tr!("Reading file information…").into(), th.dim, false),
                 Err(e) => (e.clone(), th.red, false),
                 Ok(v) => {
                     let count = |f: &dyn Fn(&Row) -> bool| v.iter().filter(|r| f(r)).count();
                     let (n, bad, odd) = (count(&|r| r.changed && r.error.is_none()), count(&|r| r.error.is_some()), count(&|r| r.shifted || r.note.is_some()));
                     if bad > 0 {
-                        (format!("{bad} à corriger, en rouge"), th.red, false)
+                        (tr!("{bad} to fix, in red"), th.red, false)
                     } else if n == 0 {
-                        ("Aucun nom ne change".into(), th.dim, false)
+                        (tr!("No name changes").into(), th.dim, false)
                     } else if odd > 0 {
-                        (format!("{n} à renommer, {odd} à vérifier en jaune"), th.yellow, true)
+                        (tr!("{n} to rename, {odd} to check in yellow"), th.yellow, true)
                     } else {
-                        (format!("{n} à renommer"), th.text, true)
+                        (tr!("{n} to rename"), th.text, true)
                     }
                 }
             };
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(msg).font(semi(size)).color(c));
-                let (a, b) = buttons(ui, th, "Renommer", ok, false);
+                let (a, b) = buttons(ui, th, tr!("Rename"), ok, false);
                 (apply, cancel) = (a || (ok && enter(ui)), b);
             });
         });
@@ -708,8 +709,8 @@ impl App {
             } else {
                 let Some((done, err)) = self.rename_plan(plan) else { return false };
                 match err {
-                    Some(e) => self.warn(format!("{e} ({} renommé(s) avant l'arrêt)", done.len())),
-                    None => self.say(format!("{} renommé(s)", done.len())),
+                    Some(e) => self.warn(trn!(done.len(), "{e} ({} renamed before stopping)", "{e} ({} renamed before stopping)", done.len())),
+                    None => self.say(trn!(done.len(), "{} renamed", "{} renamed", done.len())),
                 }
                 self.did_rename(done);
                 self.tab_mut().marks.clear();

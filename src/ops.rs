@@ -9,6 +9,7 @@
 //!    et confirmée par le disque d'arrivée ;
 //!  - rien n'est supprimé là où un autre disque est monté : son contenu partirait.
 
+use i18n::tr;
 use crate::util::split_ext;
 use rustix::fs::{RenameFlags, CWD};
 use std::ffi::{OsStr, OsString};
@@ -104,6 +105,8 @@ static ARCHIVES: Mutex<()> = Mutex::new(());
 
 pub struct Job {
     pub title: String,
+    /// Suppression, corbeille ou vidage : proposer sudo a un sens.
+    pub removes: bool,
     pub cancel: AtomicBool,
     pub paused: AtomicBool,
     pub total: AtomicU64,
@@ -157,6 +160,7 @@ impl Job {
     pub fn blank(bytes: bool) -> Job {
         Job {
             title: String::new(),
+            removes: false,
             cancel: AtomicBool::new(false),
             paused: AtomicBool::new(false),
             total: AtomicU64::new(0),
@@ -183,8 +187,8 @@ impl Job {
 
     pub fn start(kind: Kind, wake: impl Fn() + Send + Sync + 'static) -> Arc<Job> {
         let n = |v: &[PathBuf]| match v {
-            [one] => format!("« {} »", one.file_name().unwrap_or_default().to_string_lossy()),
-            _ => format!("{} éléments", v.len()),
+            [one] => tr!("“{}”", one.file_name().unwrap_or_default().to_string_lossy()),
+            _ => tr!("{} items", v.len()),
         };
         let (title, bytes, touched) = match &kind {
             Kind::Copy { src, dest, exact, mv, .. } => {
@@ -193,27 +197,28 @@ impl Job {
                 } else {
                     src.iter().filter_map(|s| s.file_name()).map(|f| dest.join(f)).collect()
                 };
-                (format!("{} {} → {}", if *mv { "Déplacement de" } else { "Copie de" }, n(src), crate::util::tilde(dest)), true, t)
+                (if *mv { tr!("Moving {} → {}", n(src), crate::util::tilde(dest)) } else { tr!("Copying {} → {}", n(src), crate::util::tilde(dest)) }, true, t)
             }
-            Kind::Trash(v) => (format!("Mise à la corbeille de {}", n(v)), false, vec![]),
-            Kind::Delete(v) => (format!("Suppression de {}", n(v)), false, vec![]),
-            Kind::EmptyTrash(_) => ("Vidage de la corbeille".into(), false, vec![]),
-            Kind::Restore(v) => (format!("Restauration de {}", n(v)), false, vec![]),
+            Kind::Trash(v) => (tr!("Moving {} to the trash", n(v)), false, vec![]),
+            Kind::Delete(v) => (tr!("Deleting {}", n(v)), false, vec![]),
+            Kind::EmptyTrash(_) => (tr!("Emptying the trash").into(), false, vec![]),
+            Kind::Restore(v) => (tr!("Restoring {}", n(v)), false, vec![]),
             Kind::Pack { list, .. } => match &list[..] {
-                [(_, out)] => (format!("Compression vers {}", crate::util::tilde(out)), false, vec![]),
-                _ => (format!("Compression en {} archives", list.len()), false, vec![]),
+                [(_, out)] => (tr!("Compressing to {}", crate::util::tilde(out)), false, vec![]),
+                _ => (tr!("Compressing into {} archives", list.len()), false, vec![]),
             },
             Kind::UnpackAll(v) => {
                 let a: Vec<PathBuf> = v.iter().map(|x| x.0.clone()).collect();
-                (format!("Extraction de {}", n(&a)), false, v.iter().filter_map(|x| x.1.clone()).collect())
+                (tr!("Extracting {}", n(&a)), false, v.iter().filter_map(|x| x.1.clone()).collect())
             }
             Kind::Unpack { archive, dest, .. } => {
-                (format!("Extraction de {}", n(std::slice::from_ref(archive))), false, vec![dest.clone()])
+                (tr!("Extracting {}", n(std::slice::from_ref(archive))), false, vec![dest.clone()])
             }
-            Kind::Modify { archive, .. } => (format!("Mise à jour de {}", n(std::slice::from_ref(archive))), false, vec![]),
-            Kind::Undo { title, .. } => (format!("Annulation : {title}"), false, vec![]),
+            Kind::Modify { archive, .. } => (tr!("Updating {}", n(std::slice::from_ref(archive))), false, vec![]),
+            Kind::Undo { title, .. } => (tr!("Undo: {title}"), false, vec![]),
         };
-        let job = Arc::new(Job { title, touched, ..Job::blank(bytes) });
+        let removes = matches!(kind, Kind::Trash(_) | Kind::Delete(_) | Kind::EmptyTrash(_));
+        let job = Arc::new(Job { title, touched, removes, ..Job::blank(bytes) });
         let j = job.clone();
         std::thread::Builder::new()
             .name("tache".into())
@@ -355,7 +360,7 @@ impl Drop for WorkDir {
 }
 
 fn cancelled() -> io::Error {
-    io::Error::new(io::ErrorKind::Interrupted, "annulé")
+    io::Error::new(io::ErrorKind::Interrupted, tr!("cancelled"))
 }
 
 fn other(s: impl Into<String>) -> io::Error {
@@ -424,12 +429,12 @@ impl<'a> Runner<'a> {
         if moved.is_empty() {
             return;
         }
-        *self.j.current.lock().unwrap() = "écriture sur le disque…".into();
+        *self.j.current.lock().unwrap() = tr!("writing to disk…").into();
         (self.wake)();
         for (_, f) in &disks {
             if let Err(e) = rustix::fs::syncfs(f) {
                 // Même après une annulation, cela doit se savoir.
-                self.j.errors.lock().unwrap().push(format!("Le disque d'arrivée n'a pas confirmé l'écriture, les originaux sont gardés : {}", explain(&e.into())));
+                self.j.errors.lock().unwrap().push(tr!("The destination disk did not confirm the write, the originals are kept: {}", explain(&e.into())));
                 return;
             }
         }
@@ -485,8 +490,9 @@ impl<'a> Runner<'a> {
                 return Err(cancelled());
             }
             let mut c = self.j.current.lock().unwrap();
-            if !c.starts_with("en attente") {
-                *c = "en attente : une autre copie utilise ce disque".into();
+            let wait = tr!("waiting: another copy is using this disk");
+            if *c != wait {
+                *c = wait.into();
                 (self.wake)();
             }
             drop(c);
@@ -561,7 +567,7 @@ impl<'a> Runner<'a> {
                 if fs::symlink_metadata(p).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
                     let _ = crate::special::info_of(p).map(fs::remove_file);
                 } else {
-                    let e = r.as_ref().err().map_or("toujours là".into(), |e| e.to_string());
+                    let e = r.as_ref().err().map_or(tr!("still there").into(), |e| e.to_string());
                     self.fail(p, &other(e));
                 }
                 self.j.done.fetch_add(1, Relaxed);
@@ -627,7 +633,7 @@ impl<'a> Runner<'a> {
         // Plein une fois, plein pour la suite : un seul message, et on s'arrête.
         if matches!(e.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded) {
             if !self.j.cancel.swap(true, Relaxed) {
-                self.j.errors.lock().unwrap().push(format!("{} : {}. Arrêté là ; ce qui était terminé est gardé.", crate::util::tilde(p), explain(e)));
+                self.j.errors.lock().unwrap().push(tr!("{}: {}. Stopped there; what was finished is kept.", crate::util::tilde(p), explain(e)));
             }
             return;
         }
@@ -637,7 +643,7 @@ impl<'a> Runner<'a> {
         if e.kind() == io::ErrorKind::PermissionDenied {
             self.j.denied.lock().unwrap().push(p.to_path_buf());
         }
-        self.j.errors.lock().unwrap().push(format!("{} : {}", crate::util::tilde(p), explain(e)));
+        self.j.errors.lock().unwrap().push(tr!("{}: {}", crate::util::tilde(p), explain(e)));
     }
 
     fn run(&mut self, kind: Kind) {
@@ -871,7 +877,7 @@ impl<'a> Runner<'a> {
     fn pack(&self, base: &Path, names: &[OsString], out: &Path, level: u8) -> Res {
         static N: AtomicU64 = AtomicU64::new(0);
         let name = out.file_name().unwrap_or_default().to_string_lossy();
-        let f = crate::archive::format(&name).ok_or_else(|| other("extension d'archive inconnue"))?;
+        let f = crate::archive::format(&name).ok_or_else(|| other(tr!("unknown archive extension")))?;
         // Créée sous un autre nom : une archive incomplète ne remplace rien.
         let tmp = out.with_file_name(format!(".ac-{}-{}.{name}", std::process::id(), N.fetch_add(1, Relaxed)));
         let mut c = crate::archive::compression(f, &tmp, names, level);
@@ -902,7 +908,7 @@ impl<'a> Runner<'a> {
         self.extract(archive, &[], &w.0)?;
         self.check()?;
         let mut root = fs::read_dir(&w.0)?.flatten();
-        let (one, more) = (root.next().ok_or_else(|| other("archive vide"))?, root.next().is_some());
+        let (one, more) = (root.next().ok_or_else(|| other(tr!("empty archive")))?, root.next().is_some());
         // Toujours un dossier : celui de l'archive si elle n'en a qu'un à sa
         // racine, sinon un à son nom. Un simple fichier compressé (.gz) sort nu.
         let name = archive.file_name().unwrap_or_default().to_string_lossy().into_owned();
@@ -971,7 +977,7 @@ impl<'a> Runner<'a> {
             // `unzip` décode aussi les accents de l'époque, que 7z perd. Son
             // code 1 n'est qu'un avertissement, justement sur ces chemins.
             let mut c = Command::new("sh");
-            c.arg("-c").arg("unzip -qq -O cp850 -P '' -d \"$1\" -- \"$2\"; r=$?; [ $r -eq 82 ] && echo 'archive chiffrée' >&2; [ $r -le 1 ]").arg("sh").arg(to).arg(archive);
+            c.arg("-c").arg("unzip -qq -O cp850 -P '' -d \"$1\" -- \"$2\"; r=$?; [ $r -eq 82 ] && echo \"$3\" >&2; [ $r -le 1 ]").arg("sh").arg(to).arg(archive).arg(tr!("encrypted archive"));
             self.external(c, archive)?;
             return straighten(to);
         }
@@ -1004,7 +1010,7 @@ impl<'a> Runner<'a> {
         self.check()?;
         let archive = &fs::canonicalize(archive)?;
         let name = archive.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let how = crate::archive::writable(&name).ok_or_else(|| other("ce format d'archive ne peut pas être modifié"))?;
+        let how = crate::archive::writable(&name).ok_or_else(|| other(tr!("this archive format cannot be modified")))?;
         let before = fs::metadata(archive)?;
         let w = WorkDir::new(archive.parent().unwrap_or(Path::new("/")))?;
         let (stage, out) = (w.0.join("ajouts"), w.0.join("sortie"));
@@ -1034,10 +1040,10 @@ impl<'a> Runner<'a> {
                 Edit::Add { src, into, mv } => {
                     let real = crate::archive::Archive::open(archive).map_err(other)?;
                     for s in src {
-                        let n = s.file_name().unwrap_or_default().to_str().ok_or_else(|| other("nom non UTF-8"))?;
+                        let n = s.file_name().unwrap_or_default().to_str().ok_or_else(|| other(tr!("name is not UTF-8")))?;
                         let m = if into.is_empty() { n.to_string() } else { format!("{into}/{n}") };
                         if archive.starts_with(fs::canonicalize(&s)?) {
-                            return Err(other("l'archive ne peut pas se contenir elle-même"));
+                            return Err(other(tr!("the archive cannot contain itself")));
                         }
                         let p = place(&stage, &m)?;
                         self.one(&s, &p, false)?;
@@ -1064,7 +1070,7 @@ impl<'a> Runner<'a> {
             }
         }
         if !self.clean() {
-            return Err(other("rien n'a été modifié dans l'archive"));
+            return Err(other(tr!("nothing was changed in the archive")));
         }
         self.j.total.store(0, Relaxed);
         self.j.done.store(0, Relaxed);
@@ -1122,12 +1128,12 @@ impl<'a> Runner<'a> {
         // 3. Relire le résultat, puis remplacer d'un coup.
         self.check()?;
         if !cur.exists() {
-            return Err(other("7z supprime une archive devenue vide : supprimer plutôt le fichier lui-même"));
+            return Err(other(tr!("7z deletes an archive that becomes empty: delete the file itself instead")));
         }
         crate::archive::verify(&cur).map_err(other)?;
         let now = fs::metadata(archive)?;
         if (now.len(), now.mtime(), now.ino()) != (before.len(), before.mtime(), before.ino()) {
-            return Err(other("l'archive a changé entre-temps, rien n'a été remplacé"));
+            return Err(other(tr!("the archive changed in the meantime, nothing was replaced")));
         }
         fs::set_permissions(&cur, fs::Permissions::from_mode(before.mode() & 0o777))?;
         File::open(&cur)?.sync_all()?;
@@ -1173,7 +1179,7 @@ impl<'a> Runner<'a> {
         let mut child = match c.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
             Ok(c) => c,
             Err(e) => {
-                return Err(other(format!("{} introuvable ({e})", c.get_program().to_string_lossy())));
+                return Err(other(tr!("{} not found ({e})", c.get_program().to_string_lossy())));
             }
         };
         let mut err = child.stderr.take().unwrap();
@@ -1279,7 +1285,7 @@ impl<'a> Runner<'a> {
             let rs = fs::canonicalize(s)?;
             let rd = d.parent().and_then(|p| fs::canonicalize(p).ok()).unwrap_or_default();
             if rd.starts_with(&rs) {
-                return Err(other("impossible de copier un dossier dans lui-même"));
+                return Err(other(tr!("cannot copy a folder into itself")));
             }
         }
         if mv {
@@ -1301,7 +1307,7 @@ impl<'a> Runner<'a> {
         let mut replace = false;
         if let Ok(dm) = fs::symlink_metadata(&d) {
             if (dm.dev(), dm.ino()) == (sm.dev(), sm.ino()) {
-                return Err(other("la source et la cible sont le même fichier"));
+                return Err(other(tr!("source and target are the same file")));
             }
             let d_is_dir = fs::metadata(&d).is_ok_and(|m| m.is_dir());
             if sm.is_dir() && d_is_dir {
@@ -1326,7 +1332,7 @@ impl<'a> Runner<'a> {
                 }
                 _ => {
                     if sm.is_dir() || dm.is_dir() {
-                        return Err(other("un dossier ne peut pas remplacer un fichier, ni l'inverse"));
+                        return Err(other(tr!("a folder cannot replace a file, nor the other way round")));
                     }
                     if mv && fs::rename(s, &d).is_ok() {
                         self.placed(s, &d, true, true);
@@ -1471,7 +1477,7 @@ impl<'a> Runner<'a> {
     fn fill(&self, s: &Path, d: &Path, sm: &fs::Metadata) -> Res {
         if sm.file_type().is_symlink() {
             std::os::unix::fs::symlink(fs::read_link(s)?, d).map_err(|e| match e.raw_os_error() {
-                Some(libc::EIO | libc::EPERM | libc::EOPNOTSUPP | libc::ENOSYS) if crate::net::split(d).is_some() => other("lien symbolique : un partage réseau n'en accepte pas"),
+                Some(libc::EIO | libc::EPERM | libc::EOPNOTSUPP | libc::ENOSYS) if crate::net::split(d).is_some() => other(tr!("symbolic link: a network share does not accept them")),
                 _ => e,
             })?;
             crate::admin::adopt(d);
@@ -1479,7 +1485,7 @@ impl<'a> Runner<'a> {
         } else if sm.is_file() {
             self.data(s, d, sm)
         } else {
-            Err(other("fichier spécial (tube, socket, périphérique) ignoré"))
+            Err(other(tr!("special file (pipe, socket, device) skipped")))
         }
     }
 
@@ -1555,11 +1561,11 @@ impl Moved {
         // Pas l'inode : un partage réseau peut en changer d'une lecture à l'autre.
         let id = |m: &fs::Metadata| (m.len(), m.mtime(), m.mtime_nsec());
         if id(&fs::symlink_metadata(&self.from)?) != id(&self.was) {
-            return Err(other("modifié pendant le déplacement, l'original est gardé"));
+            return Err(other(tr!("modified during the move, the original is kept")));
         }
         let ok = fs::symlink_metadata(&self.to).is_ok_and(|m| m.file_type() == self.was.file_type() && (!m.is_file() || m.len() == self.was.len()));
         if !ok {
-            return Err(other("la copie est introuvable ou incomplète, l'original est gardé"));
+            return Err(other(tr!("the copy is missing or incomplete, the original is kept")));
         }
         fs::remove_file(&self.from)
     }
@@ -1613,8 +1619,8 @@ fn no_mount(p: &Path, mounts: &[PathBuf]) -> Res {
     }
     let p = fs::canonicalize(p)?;
     match mounts.iter().find(|m| m.starts_with(&p)) {
-        Some(m) if *m == p => Err(other("un disque est monté ici, l'éjecter d'abord")),
-        Some(m) => Err(other(format!("un disque est monté dedans ({}), l'éjecter d'abord", crate::util::tilde(m)))),
+        Some(m) if *m == p => Err(other(tr!("a disk is mounted here, eject it first"))),
+        Some(m) => Err(other(tr!("a disk is mounted inside ({}), eject it first", crate::util::tilde(m)))),
         None => Ok(()),
     }
 }
@@ -1775,7 +1781,7 @@ pub fn sudo_command(args: &[&OsStr]) -> Command {
 pub fn sudo(password: &str, args: &[&OsStr]) -> io::Result<()> {
     let mut c = sudo_command(args)
         .spawn()
-        .map_err(|_| other("sudo est introuvable"))?;
+        .map_err(|_| other(tr!("sudo not found")))?;
     let mut i = c.stdin.take().unwrap();
     // Sans mot de passe demandé, le tube peut déjà être fermé.
     let _ = i.write_all(password.as_bytes()).and_then(|_| i.write_all(b"\n"));
@@ -1786,13 +1792,13 @@ pub fn sudo(password: &str, args: &[&OsStr]) -> io::Result<()> {
     }
     let e = String::from_utf8_lossy(&o.stderr).into_owned();
     #[cfg(test)]
-    eprintln!("message brut : {e:?}");
+    eprintln!("{}", tr!("raw message: {e:?}"));
     Err(other(if e.contains("not in the sudoers") || e.contains("not allowed") || e.contains("I'm afraid") {
-        "ce compte n'a pas les droits administrateur".to_string()
+        tr!("this account has no administrator rights").to_string()
     } else if e.contains("password") || e.contains("try again") {
-        "mot de passe refusé".into()
+        tr!("password denied").into()
     } else {
-        e.lines().find(|l| !l.trim().is_empty()).unwrap_or("sudo a échoué").to_string()
+        e.lines().find(|l| !l.trim().is_empty()).unwrap_or(tr!("sudo failed")).to_string()
     }))
 }
 
@@ -1807,13 +1813,13 @@ fn remove(p: &Path) -> Res {
 
 pub fn explain(e: &io::Error) -> String {
     match e.kind() {
-        io::ErrorKind::PermissionDenied => "permission refusée".into(),
+        io::ErrorKind::PermissionDenied => tr!("permission denied").into(),
         io::ErrorKind::NotFound => "introuvable".into(),
-        io::ErrorKind::AlreadyExists => "existe déjà".into(),
-        io::ErrorKind::StorageFull => "disque plein".into(),
-        io::ErrorKind::QuotaExceeded => "quota de disque atteint".into(),
-        io::ErrorKind::ReadOnlyFilesystem => "système de fichiers en lecture seule".into(),
-        io::ErrorKind::NotADirectory => "n'est pas un dossier".into(),
+        io::ErrorKind::AlreadyExists => tr!("already exists").into(),
+        io::ErrorKind::StorageFull => tr!("disk full").into(),
+        io::ErrorKind::QuotaExceeded => tr!("disk quota reached").into(),
+        io::ErrorKind::ReadOnlyFilesystem => tr!("read-only file system").into(),
+        io::ErrorKind::NotADirectory => tr!("not a folder").into(),
         _ => e.to_string(),
     }
 }
@@ -1822,7 +1828,7 @@ pub fn explain(e: &io::Error) -> String {
 pub fn create(dir: &Path, rel: &str) -> Res<PathBuf> {
     let rel_t = rel.trim_end_matches('/');
     if rel_t.is_empty() {
-        return Err(other("nom vide"));
+        return Err(other(tr!("empty name")));
     }
     let p = dir.join(rel_t);
     if fs::symlink_metadata(&p).is_ok() {
@@ -1858,7 +1864,7 @@ fn straighten(dir: &Path) -> Res {
         }
         // Un lien posé par l'archive ne doit pas mener ailleurs.
         if to.ancestors().take_while(|d| *d != dir).any(|d| d.is_symlink()) {
-            return Err(other("chemin suspect dans l'archive"));
+            return Err(other(tr!("suspicious path in the archive")));
         }
         merge(&p, &to)?;
     }
@@ -1883,7 +1889,7 @@ fn merge(a: &Path, b: &Path) -> Res {
 pub fn valid_name(n: &OsStr) -> Res {
     let s = n.to_string_lossy();
     if s.is_empty() || s == "." || s == ".." || s.contains('/') {
-        return Err(other("nom invalide"));
+        return Err(other(tr!("invalid name")));
     }
     Ok(())
 }

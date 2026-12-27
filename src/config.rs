@@ -1,6 +1,7 @@
 //! Réglages (settings.json, écrit par l'éditeur intégré ou à la main) et état (state.toml, écrit
 //! par le programme : onglets, favoris, emplacements…).
 
+use i18n::{tr, tr_noop};
 use crate::listing::Sort;
 use crate::util::home;
 use serde::{Deserialize, Serialize};
@@ -14,6 +15,10 @@ fn xdg(var: &str, def: &str) -> PathBuf {
 pub fn settings_file() -> PathBuf {
     xdg("XDG_CONFIG_HOME", ".config").join("settings.json")
 }
+/// Les traductions ajoutées ou corrigées, au format gettext.
+pub fn lang_dir() -> PathBuf {
+    xdg("XDG_CONFIG_HOME", ".config").join("lang")
+}
 pub fn state_file() -> PathBuf {
     xdg("XDG_STATE_HOME", ".local/state").join("state.toml")
 }
@@ -24,6 +29,8 @@ pub fn cache_dir() -> PathBuf {
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(default)]
 pub struct Config {
+    /// Un fichier de `lang/`, ou du dossier `lang` à côté de settings.json.
+    pub langue: String,
     pub editeur: String,
     pub editeur_terminal: String,
     pub terminal: String,
@@ -44,6 +51,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Config {
+            langue: "en".into(),
             editeur: String::new(),
             editeur_terminal: String::new(),
             terminal: "xdg-terminal-exec".into(),
@@ -75,6 +83,8 @@ pub enum Kind {
     /// Fichier de police.
     Font(&'static str),
     Switch,
+    /// Une des langues de l'interface.
+    Language,
 }
 
 /// Un réglage, tel que l'éditeur le montre.
@@ -90,24 +100,25 @@ const fn key(group: &'static str, key: &'static str, label: &'static str, doc: &
     Key { key, group, label, doc, kind }
 }
 
-use Kind::{Font, Number, Switch, Text};
+use Kind::{Font, Language, Number, Switch, Text};
 /// Tous les réglages. Un test vérifie qu'il n'en manque aucun.
 pub const KEYS: &[Key] = &[
-    key("Apparence", "taille_police", "Taille du texte", "Listes, menus et boîtes.", Number(9.0, 24.0, 0.5, "pt")),
-    key("Apparence", "hauteur_ligne", "Hauteur des lignes", "Dans les listes de fichiers.", Number(18.0, 60.0, 1.0, "px")),
-    key("Apparence", "police", "Police de l'interface", "Fichier .ttf ou .otf.", Font("Inter")),
-    key("Apparence", "police_mono", "Police à chasse fixe", "Terminaux et code. Fichier .ttf ou .otf.", Font("Monolisa Nerd, sinon JetBrains Mono")),
-    key("Navigation", "defilement", "Vitesse de défilement", "Molette et trackpad. 2 : deux fois plus vite.", Number(0.25, 5.0, 0.25, "×")),
-    key("Navigation", "survol_actif", "Le panneau survolé prend la main", "Sans cliquer : la frappe va là où se trouve la souris.", Switch),
-    key("Navigation", "notifications", "Notifications du bureau", "Tâche longue finie, ratée ou en attente d'une réponse, quand la fenêtre n'est pas active.", Switch),
-    key("Terminal", "taille_terminal", "Taille du texte", "12 correspond à « size=9 » de foot.", Number(6.0, 32.0, 0.5, "pt")),
-    key("Terminal", "opacite_terminal", "Opacité du fond", "1 : opaque. En dessous, on voit au travers.", Number(0.0, 1.0, 0.05, "")),
-    key("Terminal", "historique_terminal", "Historique", "Lignes gardées. Vaut pour les terminaux ouverts ensuite.", Number(0.0, 100_000.0, 1000.0, "lignes")),
-    key("Terminal", "lecture_claude", "Claude : réponse lue après", "Temps à l'écran avant que l'icône verte redevienne orange.", Number(0.0, 30.0, 0.5, "s")),
-    key("Programmes", "editeur", "Éditeur (F4)", "%s : les fichiers choisis.", Text("celui de yazi.toml")),
-    key("Programmes", "editeur_terminal", "Éditeur en terminal (Maj+F4)", "%s : les fichiers choisis.", Text("micro de yazi.toml, sinon $EDITOR")),
-    key("Programmes", "comparer", "Comparer (=)", "%s : les deux fichiers.", Text("comparaison intégrée")),
-    key("Programmes", "terminal", "Terminal externe", "Pour ouvrir un terminal dans sa propre fenêtre.", Text("xdg-terminal-exec")),
+    key(tr_noop!("Appearance"), "langue", tr_noop!("Language"), tr_noop!("Other languages: .po files in ~/.config/archcommander/lang."), Language),
+    key(tr_noop!("Appearance"), "taille_police", tr_noop!("Text size"), tr_noop!("Lists, menus and dialogs."), Number(9.0, 24.0, 0.5, "pt")),
+    key(tr_noop!("Appearance"), "hauteur_ligne", tr_noop!("Row height"), tr_noop!("In file lists."), Number(18.0, 60.0, 1.0, "px")),
+    key(tr_noop!("Appearance"), "police", tr_noop!("Interface font"), tr_noop!(".ttf or .otf file."), Font("Inter")),
+    key(tr_noop!("Appearance"), "police_mono", tr_noop!("Monospace font"), tr_noop!("Terminals and code. .ttf or .otf file."), Font(tr_noop!("Monolisa Nerd, otherwise JetBrains Mono"))),
+    key(tr_noop!("Navigation"), "defilement", tr_noop!("Scrolling speed"), tr_noop!("Wheel and trackpad. 2: twice as fast."), Number(0.25, 5.0, 0.25, "×")),
+    key(tr_noop!("Navigation"), "survol_actif", tr_noop!("The hovered panel takes focus"), tr_noop!("No click needed: typing goes where the mouse is."), Switch),
+    key(tr_noop!("Navigation"), "notifications", tr_noop!("Desktop notifications"), tr_noop!("Long task finished, failed or waiting for an answer, when the window is not active."), Switch),
+    key(tr_noop!("Terminal"), "taille_terminal", tr_noop!("Text size"), tr_noop!("12 matches “size=9” in foot."), Number(6.0, 32.0, 0.5, "pt")),
+    key(tr_noop!("Terminal"), "opacite_terminal", tr_noop!("Background opacity"), tr_noop!("1: opaque. Below that, it is see-through."), Number(0.0, 1.0, 0.05, "")),
+    key(tr_noop!("Terminal"), "historique_terminal", tr_noop!("History"), tr_noop!("Lines kept. Applies to terminals opened afterwards."), Number(0.0, 100_000.0, 1000.0, tr_noop!("lines"))),
+    key(tr_noop!("Terminal"), "lecture_claude", tr_noop!("Claude: answer read after"), tr_noop!("Time on screen before the green icon turns orange again."), Number(0.0, 30.0, 0.5, "s")),
+    key(tr_noop!("Programs"), "editeur", tr_noop!("Editor (F4)"), tr_noop!("%s: the chosen files."), Text(tr_noop!("the one from yazi.toml"))),
+    key(tr_noop!("Programs"), "editeur_terminal", tr_noop!("Terminal editor (Shift+F4)"), tr_noop!("%s: the chosen files."), Text(tr_noop!("micro from yazi.toml, otherwise $EDITOR"))),
+    key(tr_noop!("Programs"), "comparer", tr_noop!("Compare (=)"), tr_noop!("%s: the two files."), Text(tr_noop!("built-in comparison"))),
+    key(tr_noop!("Programs"), "terminal", tr_noop!("External terminal"), tr_noop!("To open a terminal in its own window."), Text("xdg-terminal-exec")),
 ];
 
 impl Key {
@@ -120,7 +131,7 @@ impl Key {
         match self.kind {
             Number(min, max, step, _) => Some(self.number(v.as_f64()?.clamp(min, max), step)),
             Switch => v.is_boolean().then(|| v.clone()),
-            Text(_) | Font(_) => v.as_str().map(|s| s.trim().into()),
+            Text(_) | Font(_) | Language => v.as_str().map(|s| s.trim().into()),
         }
     }
 
@@ -149,7 +160,7 @@ pub fn read() -> Result<Doc, String> {
     let f = settings_file();
     match std::fs::read_to_string(&f) {
         Ok(s) if s.trim().is_empty() => Ok(Doc::new()),
-        Ok(s) => serde_json::from_str(&s).map_err(|e| format!("settings.json illisible, ligne {} : {e}", e.line())),
+        Ok(s) => serde_json::from_str(&s).map_err(|e| tr!("settings.json unreadable, line {}: {e}", e.line())),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let old = std::fs::read_to_string(f.with_file_name("config.toml")).ok().and_then(|s| toml::from_str::<Doc>(&s).ok());
             if let Some(d) = &old {
@@ -157,7 +168,7 @@ pub fn read() -> Result<Doc, String> {
             }
             Ok(old.unwrap_or_default())
         }
-        Err(e) => Err(format!("settings.json : {e}")),
+        Err(e) => Err(tr!("settings.json: {e}")),
     }
 }
 
@@ -193,7 +204,7 @@ impl Config {
                 _ => {}
             }
         }
-        let warn = (!bad.is_empty()).then(|| format!("settings.json, valeur ignorée : {}", bad.join(", ")));
+        let warn = (!bad.is_empty()).then(|| tr!("settings.json, value ignored: {}", bad.join(", ")));
         (serde_json::from_value(all).unwrap_or_default(), warn)
     }
 }

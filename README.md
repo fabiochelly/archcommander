@@ -2,340 +2,374 @@
 
 # ArchCommander
 
-**Le gestionnaire de fichiers à deux panneaux pour Linux :**
-**les gestes de Total Commander, les touches de yazi, et beaucoup de choses en plus.**
+**English** · [Français](README.fr.md) · [Español](README.es.md)
 
-![Une liste de photos à gauche, l'aperçu de l'image à droite](docs/images/apercu.webp)
+**The two-panel file manager for Linux:**
+**the moves of Total Commander, the keys of yazi, and a lot more.**
+
+![A list of photos on the left, the image preview on the right](docs/images/apercu.webp)
 
 </div>
 
-Écrit en Rust, tout au clavier ou tout à la souris, aux couleurs du thème [Omarchy](https://omarchy.org).
+Written in Rust, entirely usable from the keyboard or with the mouse, in the colors of the [Omarchy](https://omarchy.org) theme.
+In English, French and Spanish; [other languages](lang/README.md) are easy to add.
 
-## Ce qu'il sait faire
+## What it can do
 
-### Voir ce qui prend de la place
+### See what takes up space
 
-La taille de chaque dossier est toujours affichée, sans attendre. `q` la montre en anneaux : on survole, on clique, on est dans le dossier.
+The size of every folder is always shown, with no waiting. `q` shows it as rings: hover, click, and you are in the folder.
 
-![Le contenu d'un dossier en anneaux colorés, avec la liste des plus lourds](docs/images/anneaux.webp)
+![The contents of a folder as colored rings, with the list of the heaviest](docs/images/anneaux.webp)
 
-### Renommer cent fichiers d'un coup
+### Rename a hundred files at once
 
-Ctrl+M : date de prise de vue, compteur, appareil photo, titre d'un morceau, partie du nom… Chaque option montre ce qu'elle donne sur un vrai fichier.
+Ctrl+M: date taken, counter, camera, title of a track, part of the name… Each option shows what it gives on a real file.
 
-![La fenêtre de renommage multiple](docs/images/renommer.webp)
+![The multi-rename window](docs/images/renommer.webp)
 
-Ou directement dans la liste : F2, et un curseur s'ouvre dans chaque nom. `/001` y pose un compteur.
+Or right in the list: F2, and a cursor opens in every name. `/001` puts a counter there.
 
-![Dix noms modifiés en même temps, numérotés de 001 à 010](docs/images/compteur.webp)
+![Ten names edited at the same time, numbered from 001 to 010](docs/images/compteur.webp)
 
-### Tout voir sans rien ouvrir
+### See everything without opening anything
 
-Images, PDF, vidéos avec leur pellicule, musique, archives, polices, bases de données, classeurs : `q` ouvre l'aperçu dans l'autre panneau.
+Images, PDFs, videos with their filmstrip, music, archives, fonts, databases, spreadsheets: `q` opens the preview in the other panel.
 
-![La fiche d'une vidéo : image, pellicule, pistes](docs/images/video.webp)
+![The card of a video: picture, filmstrip, tracks](docs/images/video.webp)
 
-### Comparer deux fichiers ou deux dossiers
+### Compare two files or two folders
 
-`=` les met côte à côte dans la fenêtre, avec reprise d'un bloc et édition. `Alt+=` compare à la version git.
+`=` puts them side by side in the window, where you can take over a block and edit. `Alt+=` compares with the git version.
 
-![Deux fichiers comparés, les différences reliées](docs/images/comparer.webp)
+![Two files compared, with the differences linked](docs/images/comparer.webp)
 
-### Et aussi
+### And also
 
 | | |
 |---|---|
-| **Annuler** | Ctrl+Z défait copies, déplacements, renommages et mises à la corbeille |
-| **SSH** | les serveurs de `~/.ssh/config` s'ouvrent comme un dossier : copier, éditer, créer |
-| **Réseau** | disques de box, NAS et partages Windows trouvés tout seuls, en une touche |
-| **Terminaux** | dans des onglets, et ils survivent à la fermeture de la fenêtre |
-| **Claude Code** | l'icône de l'onglet dit s'il travaille, a fini ou attend une réponse |
-| **Archives** | zip, 7z, tar… s'ouvrent comme un dossier, et on y modifie les fichiers |
-| **Droits** | le mot de passe administrateur est demandé quand il le faut, puis l'action reprend |
-| **Recherche** | par nom et dans les fichiers ; filtre approché qui pardonne une faute |
-| **Photos** | rotation sans perte des JPG et PNG |
-| **Copie** | nombre de fils adapté au disque, place vérifiée avant, un seul fil vers une clé USB |
-| **Notifications** | une longue copie finie, ratée ou qui attend une réponse se signale |
-| **Mémoire** | qui occupe la RAM, et de quoi la libérer |
-| **Palette** | F1 trouve toute commande, favori ou onglet en quelques lettres |
+| **Undo** | Ctrl+Z reverts copies, moves, renames and moves to the trash |
+| **SSH** | the servers in `~/.ssh/config` open like a folder: copy, edit, create |
+| **Network** | router disks, NAS and Windows shares found on their own, one key away |
+| **Terminals** | in tabs, and they survive closing the window |
+| **Claude Code** | the tab icon tells whether it is working, has finished or is waiting for an answer |
+| **Archives** | zip, 7z, tar… open like a folder, and the files inside can be edited |
+| **Permissions** | the administrator password is asked for when needed, then the action resumes |
+| **Search** | by name and inside files; fuzzy filter that forgives a typo |
+| **Photos** | lossless rotation of JPG and PNG |
+| **Copying** | number of threads suited to the disk, space checked first, a single thread to a USB stick |
+| **Notifications** | a long copy that is finished, failed or waiting for an answer lets you know |
+| **Memory** | what is using the RAM, and the means to free it |
+| **Palette** | F1 finds any command, favorite or tab in a few letters |
 
-## Installer
+## Install
 
-Il faut Rust.
+### Ready-made binary
+
+Download the archive for your machine (`x86_64` or `aarch64`) from the [releases page](https://github.com/fabiochelly/archcommander/releases/latest), then:
+
+    tar xf archcommander-*-linux-*.tar.gz
+    cd archcommander-*-linux-*/
+    ./archcommander         # try it, with nothing to install
+    ./install.sh            # copy to ~/.local/bin, launcher and icon; --remove to undo
+
+It needs glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36, Arch…) and a Wayland or X11 session with OpenGL.
+ArchCommander opens a window: it needs a computer with a desktop.
+
+### From the sources
+
+Rust is required.
 
     git clone https://github.com/fabiochelly/archcommander
     cd archcommander
     cargo build --release --locked
-    ./install.sh            # lanceur et icône ; --retirer pour les enlever
+    ./install.sh            # launcher and icon; --remove to undo
 
-Sans installer : `./target/release/archcommander [GAUCHE] [DROITE]`
+Without installing: `./target/release/archcommander [LEFT] [RIGHT]`
 
-## Sommaire
+`./package.sh` makes the archive to download.
 
-[Touches](#touches) · [Terminaux](#terminaux) · [Archives](#archives) · [Mémoire](#mémoire-du-système) · [Réseau et SSH](#réseau) ·
-[Tailles](#tailles-des-dossiers) · [Réglages](#réglages) · [Ordinateur](#ordinateur) · [Dossiers spéciaux et droits](#dossiers-spéciaux-et-droits) ·
-[Onglets](#onglets) · [Renommage multiple](#renommage-multiple-ctrlm) · [Plusieurs curseurs](#renommer-à-plusieurs-curseurs) · [Mesurer](#mesurer)
+## Contents
 
-## Touches
+[Keys](#keys) · [Terminals](#terminals) · [Archives](#archives) · [Memory](#system-memory) · [Network and SSH](#network) ·
+[Sizes](#folder-sizes) · [Settings](#settings) · [Language](#language) · [Computer](#computer) · [Special folders and permissions](#special-folders-and-permissions) ·
+[Tabs](#tabs) · [Multi-rename](#multi-rename-ctrlm) · [Several cursors](#renaming-with-several-cursors) · [Measuring](#measuring)
 
-`?` affiche tout, avec un filtre. L'essentiel :
+## Keys
+
+`?` shows them all, with a filter. The essentials:
 
 | | |
 |---|---|
-| Tab, Entrée, Retour | changer de panneau, ouvrir, remonter |
-| Espace, `+` `-` `*` | cocher, par motif, inverser |
-| ↑ ↓ (ou `k` `j`) | maintenue, la flèche s'arrête au bout de la liste ; un nouvel appui passe à l'autre bout |
-| F3 F4 F5 F6 F7 F8 | voir, éditer, copier, déplacer, dossier, corbeille |
-| F2 / `r` | renommer ; plusieurs éléments cochés : un curseur dans chaque nom, la frappe va partout |
-| Ctrl+M | renommage multiple : date de prise de vue, compteur, partie du nom, remplacement… |
-| `T` | corbeille ; boutons Restaurer et Vider au bout du chemin |
-| `f` | filtrer la liste sur place : recherche approchée (« pdj » trouve Petit déjeuner), mots dans le désordre, une faute pardonnée, meilleurs résultats en tête |
-| `F`, Alt+F7 | rechercher par nom et dans les fichiers |
-| `/` | aller à un nom |
-| Maj+Entrée, `O` | choisir le programme, d'après les openers de yazi |
-| `y`, `m` | copier, déplacer vers l'autre panneau ; dans la fenêtre de copie, Ctrl+Y ou le bouton de gauche copie seulement en mémoire |
-| `d` `D` `a` `x` `p` | corbeille, supprimer, créer, couper, coller |
-| Ctrl+Z | annuler la dernière action, puis la précédente |
-| `w`, `W` | fermer l'onglet, tâches en cours |
-| `g`, ou double-clic sur l'onglet | dossiers favoris : y aller, ajouter ou retirer le dossier affiché |
-| `B`, Ctrl+Maj+D | ajouter le dossier affiché aux favoris |
-| `b e` | gérer les favoris : changer la lettre, retirer |
-| Icône en haut à gauche | toutes les commandes, en menus courts : un sujet chacun |
-| F1, Ctrl+P | palette : toute commande, favori, emplacement ou onglet, en recherche approchée |
-| `1`–`9` | emplacements : y aller en relâchant, maintenir pour mémoriser |
-| `o`, `M`, `R` | trier, « Ordinateur » (disques, montages, réseau), rsync |
-| `t` | nouvel onglet terminal, dans le dossier affiché |
-| `q` ou Ctrl+Q, Ctrl+T, `.` | aperçu, onglet, fichiers cachés |
-| Échap deux fois de suite | quitter (le premier annule d'abord sélection, filtre ou aperçu) |
+| Tab, Enter, Backspace | switch panel, open, go up |
+| Space, `+` `-` `*` | mark, by pattern, invert |
+| ↑ ↓ (or `k` `j`) | held down, the arrow stops at the end of the list; pressing again jumps to the other end |
+| F3 F4 F5 F6 F7 F8 | view, edit, copy, move, folder, trash |
+| F2 / `r` | rename; with several marked items: a cursor in every name, typing goes everywhere |
+| Ctrl+M | multi-rename: date taken, counter, part of the name, replacement… |
+| `T` | trash; Restore and Empty buttons at the end of the path |
+| `f` | filter the list in place: fuzzy search (“pdj” finds Petit déjeuner), words in any order, one typo forgiven, best results first |
+| `F`, Alt+F7 | search by name and inside files |
+| `/` | go to a name |
+| Shift+Enter, `O` | choose the program, from yazi's openers |
+| `y`, `m` | copy, move to the other panel; in the copy window, Ctrl+Y or the left button only copies to memory |
+| `d` `D` `a` `x` `p` | trash, delete, create, cut, paste |
+| Ctrl+Z | undo the last action, then the one before |
+| `w`, `W` | close the tab, running tasks |
+| `g`, or double-click on the tab | favorite folders: go there, add or remove the current folder |
+| `B`, Ctrl+Shift+D | add the current folder to the favorites |
+| `b e` | manage favorites: change the letter, remove |
+| Icon at the top left | all commands, in short menus: one topic each |
+| F1, Ctrl+P | palette: any command, favorite, slot or tab, by fuzzy search |
+| `1`–`9` | slots: go there on release, hold to store |
+| `o`, `M`, `R` | sort, “Computer” (disks, mounts, network), rsync |
+| `t` | new terminal tab, in the current folder |
+| `q` or Ctrl+Q, Ctrl+T, `.` | preview, tab, hidden files |
+| Esc twice in a row | quit (the first one cancels the selection, filter or preview) |
 
-Le panneau où se pose la souris prend la main, comme les fenêtres sous Hyprland : la frappe va là où l'on regarde. Le traverser
-sans s'arrêter ne change rien, et après un Tab la souris immobile laisse faire (réglage `survol_actif`).
+The panel the mouse settles on takes focus, like windows under Hyprland: typing goes where you are looking. Crossing it
+without stopping changes nothing, and after a Tab a still mouse does not interfere (setting `survol_actif`).
 
-Un clic sur un en-tête trie, un second inverse : Nom, Ext (puis nom),
-Fichiers, Taille, Modifié. Maj+clic coche l'intervalle,
-ou le décoche si ses deux bouts sont déjà cochés.
+A click on a header sorts, a second one reverses: Name, Ext (then name),
+Files, Size, Modified. Shift+click marks the range,
+or unmarks it if both its ends are already marked.
 
-`=` compare dans la fenêtre même, avec biomerge intégré (`crates/`) : les deux
-éléments cochés du panneau, ou un de chaque côté. Textes, dossiers, PDF, docx,
-JSON ; édition, reprise d'un bloc, Ctrl+S enregistre, Échap revient. `Alt+=`
-compare un fichier à sa version git, ou ouvre la fusion s'il est en conflit.
+`=` compares in the window itself, with biomerge built in (`crates/`): the two
+marked items of the panel, or one on each side. Texts, folders, PDF, docx,
+JSON; editing, taking over a block, Ctrl+S saves, Esc goes back. `Alt+=`
+compares a file with its git version, or opens the merge if it is in conflict.
 
-Sur un dossier, `q` montre ce qui y pèse, en anneaux : chaque anneau est un niveau de plus. Un clic sur une part ou sur
-une ligne de la liste y entre (ou va au fichier), un clic au centre remonte. Sur « .. », c'est le dossier du panneau.
+On a folder, `q` shows what weighs in it, as rings: each ring is one level deeper. A click on a slice or on
+a row of the list goes into it (or to the file), a click in the center goes up. On “..”, it is the panel's folder.
 
-« Carte », en haut des anneaux, ou `Q` : le dossier entier en pleine fenêtre, un rectangle par fichier, d'autant plus grand qu'il est
-lourd. La couleur dit l'âge, de l'orange (cette semaine) au bleu (plus de trois ans) : un grand rectangle bleu est un gros
-fichier oublié. `T` colore plutôt par type, et un clic dans la légende ne garde qu'une couleur.
+“Map”, above the rings, or `Q`: the whole folder in the full window, one rectangle per file, larger the heavier it
+is. The color tells the age, from orange (this week) to blue (more than three years): a large blue rectangle is a big
+forgotten file. `T` colors by type instead, and a click in the legend keeps only one color.
 
-- Un clic entre d'un niveau, sur le nom d'un dossier droit dans lui ; `←` ou le chemin remonte ; Entrée montre l'élément dans le panneau ; Échap ferme.
-- Clic droit ou Espace coche, d'un dossier à l'autre ; le total à libérer s'affiche, et Suppr met le tout à la corbeille, après confirmation.
-- Ce qui est trop petit pour se voir est regroupé (« 340 autres »). L'âge d'un dossier dessiné d'un bloc est la moyenne de ses fichiers, ou sa propre date.
+- A click goes one level in, on a folder's name straight into it; `←` or the path goes up; Enter shows the item in the panel; Esc closes.
+- Right-click or Space marks, across folders; the total to free is shown, and Del moves it all to the trash, after confirmation.
+- What is too small to be seen is grouped (“340 others”). The age of a folder drawn as one block is the average of its files, or its own date.
 
-`F3` et l'aperçu `q` montrent les pages des PDF (poppler) et les images :
-Ctrl+molette zoome sous le pointeur, on défile ou on tire dans les deux sens.
-D'une image à l'autre, la précédente reste affichée jusqu'à ce que la suivante soit prête ; les voisines dans la
-liste sont préparées d'avance (trois dans le sens de la marche, une derrière, 256 Mo environ au plus) et les photos sont
-redressées selon leur orientation EXIF. Un JPEG n'est décodé qu'à la finesse utile (libjpeg-turbo, si présente), puis
-réduit par Magic Kernel Sharp ; la pleine finesse n'est calculée qu'en zoomant.
+`F3` and the `q` preview show the pages of PDFs (poppler) and images:
+Ctrl+wheel zooms under the pointer, you scroll or drag in both directions.
+From one image to the next, the previous one stays until the next is ready; the neighbors in the
+list are prepared ahead (three in the direction of travel, one behind, about 256 MB at most) and photos are
+turned upright according to their EXIF orientation. A JPEG is only decoded as finely as useful (libjpeg-turbo, if present), then
+reduced by Magic Kernel Sharp; full detail is only computed when zooming.
 
-Clic droit sur des JPEG ou des PNG : « Faire pivoter à gauche » ou « à droite », enregistré sans perte. Un JPEG ne change
-que d'orientation notée (EXIF), sans être recompressé ; un PNG garde tous ses pixels, sa palette et ses métadonnées.
+Right-click on JPEGs or PNGs: “Rotate left” or “Rotate right”, saved without loss. Only the noted orientation (EXIF) of a JPEG
+changes, with no recompression; a PNG keeps all its pixels, its palette and its metadata.
 
-Les autres fichiers ont leur fiche : vidéo (image, pellicule de six vues à survoler, pistes et sous-titres), son
-(pochette, onde, étiquettes), archive (contenu), programme (bibliothèques), police (échantillon), base SQLite (tables),
-classeur, présentation, livre. Un binaire inconnu montre son type et ses premiers octets. ffmpeg, readelf, sqlite3,
-bsdtar et `file` servent s'ils sont là. Vidéos et morceaux voisins sont préparés d'avance, comme les images.
+Other files have their card: video (picture, filmstrip of six views to hover, tracks and subtitles), sound
+(cover, waveform, tags), archive (contents), program (libraries), font (sample), SQLite database (tables),
+spreadsheet, presentation, book. An unknown binary shows its type and its first bytes. ffmpeg, readelf, sqlite3,
+bsdtar and `file` are used if they are there. Neighboring videos and tracks are prepared ahead, like images.
 
-Dans F3 : `+` `-` `0` pour le zoom, `←` `→` pour les vues d'une vidéo, `t` pour le texte d'un PDF ou le détail d'une
-fiche (`t` encore pour revenir), `h` pour les octets.
+In F3: `+` `-` `0` for zoom, `←` `→` for the views of a video, `t` for the text of a PDF or the details of a
+card (`t` again to go back), `h` for the bytes.
 
-## Terminaux
+## Terminals
 
-`t` ouvre un terminal dans un onglet. Tout ce qu'on y tape va au programme, sauf :
+`t` opens a terminal in a tab. Everything typed there goes to the program, except:
 
-| Touche | Effet |
+| Key | Effect |
 |---|---|
-| Ctrl+Tab, Ctrl+Maj+Tab | onglet suivant, précédent |
-| Ctrl+Maj+← → | changer de panneau |
-| Ctrl+Maj+T, Ctrl+Maj+W | nouveau terminal, fermer celui-ci |
-| Ctrl+Maj+R, ou double-clic sur l'onglet | renommer (vide : titre automatique) |
-| Ctrl+C | interrompre |
-| Super+C | copier la sélection |
-| Ctrl+V, Super+V | coller ; une image est laissée au programme (Claude) |
-| Ctrl+Maj+C, Ctrl+Maj+V | copier, coller ; sélectionner à la souris copie aussi |
-| F1, Ctrl+Maj+P | palette (Ctrl+P va au programme) |
-| Maj+Page haut / bas | remonter dans l'historique |
+| Ctrl+Tab, Ctrl+Shift+Tab | next, previous tab |
+| Ctrl+Shift+← → | switch panel |
+| Ctrl+Shift+T, Ctrl+Shift+W | new terminal, close this one |
+| Ctrl+Shift+R, or double-click on the tab | rename (empty: automatic title) |
+| Ctrl+C | interrupt |
+| Super+C | copy the selection |
+| Ctrl+V, Super+V | paste; an image is left to the program (Claude) |
+| Ctrl+Shift+C, Ctrl+Shift+V | copy, paste; selecting with the mouse copies too |
+| F1, Ctrl+Shift+P | palette (Ctrl+P goes to the program) |
+| Shift+Page Up / Down | scroll through the history |
 
-Quand Claude tourne, l'icône devient la sienne, et sa couleur dit s'il faut y aller :
+When Claude is running, the icon becomes its own, and its color tells whether to go there:
 
-| Couleur | Claude | Y aller ? |
+| Color | Claude | Go there? |
 |---|---|---|
-| rouge | attend une réponse ou une permission | oui |
-| verte | a terminé, et ce n'est pas lu | oui |
-| jaune | travaille, tâches de fond comprises | non |
-| orange | c'est lu, ou rien n'est commencé | non |
+| red | is waiting for an answer or a permission | yes |
+| green | has finished, and it has not been read | yes |
+| yellow | is working, background tasks included | no |
+| orange | it has been read, or nothing has started | no |
 
-Le vert passe à l'orange après 2 s à l'écran (`lecture_claude`) ou dès qu'on
-lui écrit. Au survol de l'onglet : la permission demandée, ou ce qui tourne encore.
-Claude annonce lui-même son état (OSC 7501, Claude Code 2.1.295 ou plus) ; pour
-une version plus ancienne, il est déduit de l'écran.
+Green turns to orange after 2 s on screen (`lecture_claude`) or as soon as you
+write to it. Hovering the tab shows the permission asked for, or what is still running.
+Claude reports its own state (OSC 7501, Claude Code 2.1.295 or later); for
+an older version, it is worked out from the screen.
 
-Un caractère absent des polices habituelles est cherché une fois, par fontconfig,
-dans toutes les polices installées. Les emojis viennent de Noto Color Emoji.
-Pas de ligatures : `=>` ou `!=` restent deux signes, et ce qui est tapé ne se redessine pas.
+A character missing from the usual fonts is searched for once, through fontconfig,
+in all installed fonts. Emojis come from Noto Color Emoji.
+No ligatures: `=>` or `!=` stay two signs, and what is typed is not redrawn.
 
-Fermer la fenêtre laisse les terminaux en marche : un petit processus
-(`archcmd-guard`) les tient, et ils reviennent à la réouverture.
-Fermer un onglet arrête son terminal.
+Closing the window leaves the terminals running: a small process
+(`archcmd-guard`) holds them, and they come back when it is opened again.
+Closing a tab stops its terminal.
+If `XDG_RUNTIME_DIR` is not `/run/user/<uid>` (a separate trial), nothing remains
+after closing; `ARCHCMD_GARDER=1` keeps them anyway.
 
-L'historique est rangé sous une forme compacte dès que la sortie se calme :
-10 000 lignes pèsent 2 à 4 Mo au lieu de 20.
+The history is stored in a compact form as soon as the output calms down:
+10,000 lines take 2 to 4 MB instead of 20.
 
-Deux bibliothèques sont copiées dans `crates/` avec de petites modifications,
-signalées en français dans le code :
+Two libraries are copied into `crates/` with small changes,
+marked in French in the code:
 
-- `alacritty_terminal` 0.26.0 : lignes d'historique compactes (`grid/row.rs`,
-  `term/pack.rs`) ;
-- `eframe` 0.38.1 : seul le rectangle qui a changé est redessiné, et une image
-  identique n'est pas envoyée (`native/damage.rs`). Une touche maintenue est signalée comme telle. Une frappe ou une sortie de terminal ne repasse pas par
-  l'interface : `App::shortcut` (`src/app.rs`) ne refait que le terminal, et une
-  image complète suit au plus tard 0,5 s après. `cargo run --features verif`
-  redessine tout après chaque image partielle et signale tout pixel différent.
+- `alacritty_terminal` 0.26.0: compact history lines (`grid/row.rs`,
+  `term/pack.rs`);
+- `eframe` 0.38.1: only the rectangle that changed is redrawn, and an identical
+  frame is not sent (`native/damage.rs`). A key held down is reported as such. A keystroke or terminal output does not go through
+  the interface again: `App::shortcut` (`src/app.rs`) only redoes the terminal, and a
+  full frame follows at most 0.5 s later. `cargo run --features verif`
+  redraws everything after each partial frame and reports any differing pixel.
 
 ## Archives
 
-L'aperçu (`q`) marche aussi dans une archive : seul le fichier sous le curseur est extrait, dans un dossier temporaire effacé ensuite. Au-delà de 200 Mo, il faut le demander avec F3.
+The preview (`q`) also works inside an archive: only the file under the cursor is extracted, to a temporary folder deleted afterwards. Above 200 MB, it has to be asked for with F3.
 
-Entrée ouvre une archive comme un dossier, même imbriquée : zip, 7z, rar, tar et
-ses variantes compressées, iso, deb, rpm, cab, cpio, wim, squashfs, dmg, lzh, arj…
-Un fichier compressé seul (`journal.gz`, .zst, .xz, .bz2, .lz4, .lzma, .br, .Z)
-s'ouvre de même et montre le fichier qu'il contient.
+Enter opens an archive like a folder, even a nested one: zip, 7z, rar, tar and
+its compressed variants, iso, deb, rpm, cab, cpio, wim, squashfs, dmg, lzh, arj…
+A single compressed file (`journal.gz`, .zst, .xz, .bz2, .lz4, .lzma, .br, .Z)
+opens the same way and shows the file it contains.
 
-Dans les zip, 7z et tar (.gz, .zst, .xz, .bz2) on peut ajouter, supprimer,
-renommer, créer et éditer un fichier ; l'archive est réécrite à côté puis
-remplacée d'un coup. Les autres formats et les archives imbriquées sont en
-lecture seule. Outils : bsdtar et bsdcat (libarchive), 7z, brotli.
+In zip, 7z and tar (.gz, .zst, .xz, .bz2) files can be added, deleted,
+renamed, created and edited; the archive is rewritten alongside, then
+replaced in one go. Other formats and nested archives are
+read-only. Tools: bsdtar and bsdcat (libarchive), 7z, brotli.
 
-`C` ou Alt+F5 compresse : format par l'extension ou les boutons, niveau, une
-archive par élément (`*.7z`). `E` extrait sur place, chaque archive dans son
-dossier, sans rien écraser ; `u`, `U` ou Alt+F9 extrait vers l'autre panneau.
+`C` or Alt+F5 compresses: format from the extension or the buttons, level, one
+archive per item (`*.7z`). `E` extracts in place, each archive into its own
+folder, overwriting nothing; `u`, `U` or Alt+F9 extracts to the other panel.
 
-## Mémoire du système
+## System memory
 
-Ctrl+Maj+M, la palette ou le menu Outils. La fenêtre donne la RAM totale, utilisée,
-réellement utilisée, réservée au système et disponible, puis la partage en groupes sans
-rien compter deux fois : applications, Omarchy (dont la barre Quickshell), bureau, Docker,
-services, fichiers temporaires, swap, mémoire vidéo, noyau, cache récupérable. Entrée ou un clic
-ouvre un groupe ; le bouton au bout d'une ligne libère, toujours après confirmation :
+Ctrl+Shift+M, the palette or the Tools menu. The window gives the total, used,
+really used, system-reserved and available RAM, then splits it into groups without
+counting anything twice: applications, Omarchy (including the Quickshell bar), desktop, Docker,
+services, temporary files, swap, video memory, kernel, reclaimable cache. Enter or a click
+opens a group; the button at the end of a row frees memory, always after confirmation:
 
-- applications : les fenêtres se ferment comme à la main ; « Forcer » si l'une résiste ;
-- barre d'Omarchy, services personnels et quelques services système : relancés ;
-- Docker : un conteneur, ou tout le moteur ;
-- `/tmp` : ce qui est à toi, que rien n'utilise et que rien n'a touché depuis un jour ;
-- swap et cache disque : vidés.
+- applications: windows close as they would by hand; “Force” if one resists;
+- Omarchy bar, personal services and a few system services: restarted;
+- Docker: one container, or the whole engine;
+- `/tmp`: what is yours, that nothing uses and nothing has touched for a day;
+- swap and disk cache: emptied.
 
-Ce qui touche au système demande le mot de passe (`sudo`, non conservé). Fermée, la fenêtre
-ne coûte rien : aucun processus ni aucune mesure en fond ; à l'arrière-plan, elle s'arrête de mesurer.
+Whatever touches the system asks for the password (`sudo`, not kept). Closed, the window
+costs nothing: no process and no measurement in the background; behind other windows, it stops measuring.
 
-## Réseau
+## Network
 
-Ctrl+Maj+N, la palette ou le menu Outils. En tête, les disques et partages (Freebox, NAS, PC Windows
-ou Samba) ; dessous, les autres appareils : nom, genre, marque, adresse, page web s'il y en a une.
-Entrée ouvre un partage ; le nom et le mot de passe ne sont demandés que s'il en faut, et vont au
-trousseau du bureau si « Se souvenir » est coché. Un clic sur un appareil copie son adresse.
+Ctrl+Shift+N, the palette or the Tools menu. At the top, disks and shares (routers such as the Freebox, NAS, Windows
+or Samba PCs); below, the other devices: name, kind, brand, address, web page if there is one.
+Enter opens a share; the name and password are only asked for if needed, and go to the
+desktop keyring if “Remember” is ticked. A click on a device copies its address.
 
-- Un partage ouvert est un dossier ordinaire : favoris, onglets, copie, aperçu. Un favori ou un onglet
-  sur un partage fermé s'y reconnecte seul. « Déconnecter » est au bout de la barre du chemin et ramène à la liste.
-- `smb://serveur/partage/dossier` (ou `\\serveur\partage`) s'écrit aussi dans Ctrl+L.
-- Les serveurs de `~/.ssh/config` (et de `known_hosts`, s'il n'est pas brouillé) sont dans cette fenêtre et ceux de la configuration dans
-  « Ordinateur », sous « Serveurs SSH ». Entrée ouvre le dossier personnel du serveur, puis tout s'y fait comme ailleurs. `ssh` fait la connexion : clés, agent, ports et
-  rebonds de la configuration s'appliquent. Une empreinte inconnue est montrée avant d'être acceptée ; une empreinte qui a changé est refusée.
-  `sftp://nom@serveur:port/dossier` s'écrit aussi dans Ctrl+L. gvfs n'y crée pas de liens symboliques.
-- Dans « Serveurs SSH », F7 crée une connexion, F4 modifie celle du curseur (nom, adresse, port, utilisateur, clé, mot de passe) et Suppr
-  la retire, après avoir montré les lignes qui partent. Tout va dans `~/.ssh/config`, donc `ssh` en profite aussi ; le reste du fichier n'est pas touché, et `ssh` le relit avant qu'il soit remplacé.
-- Pas besoin de clé : un mot de passe convient, s'il est accepté par le serveur. Il va au trousseau du bureau, jamais dans `~/.ssh/config`, que
-  `ssh` interdit d'ailleurs pour cela : dans un terminal, `ssh` le demandera donc encore.
-- Un `RemoteCommand` empêche d'ouvrir les dossiers d'un serveur. À la première connexion, trois lignes ajoutées en tête de `~/.ssh/config` le lèvent
-  pour eux seuls (OpenSSH 10 ou plus), et un message le dit : `ssh` dans un terminal garde sa commande.
-  S'il commence par « cd /dossier », c'est là qu'on arrive ; sinon, dans le dossier personnel.
-- Pas de corbeille sur un partage : la suppression y est définitive, et la fenêtre le dit.
-- La recherche se fait à l'ouverture de la fenêtre, sur le réseau local seulement : annonces mDNS, un
-  paquet vide par adresse (510 au plus), puis les ports 80, 443 et 445 de ceux qui répondent.
+- An open share is an ordinary folder: favorites, tabs, copying, preview. A favorite or a tab
+  on a closed share reconnects on its own. “Disconnect” is at the end of the path bar and leads back to the list.
+- `smb://server/share/folder` (or `\\server\share`) can also be typed in Ctrl+L.
+- The servers in `~/.ssh/config` (and in `known_hosts`, if it is not hashed) are in this window, and those of the configuration in
+  “Computer”, under “SSH servers”. Enter opens the server's home folder, then everything works as elsewhere. `ssh` makes the connection: the keys, agent, ports and
+  jumps of the configuration apply. An unknown fingerprint is shown before it is accepted; a fingerprint that has changed is refused.
+  `sftp://name@server:port/folder` can also be typed in Ctrl+L. gvfs does not create symbolic links there.
+- In “SSH servers”, F7 creates a connection, F4 changes the one under the cursor (name, address, port, user, key, password) and Del
+  removes it, after showing the lines that will go. Everything goes to `~/.ssh/config`, so `ssh` benefits too; the rest of the file is not touched, and `ssh` checks it before it is replaced.
+- No key needed: a password will do, if the server accepts it. It goes to the desktop keyring, never to `~/.ssh/config`, where
+  `ssh` does not allow it anyway: in a terminal, `ssh` will therefore still ask for it.
+- A `RemoteCommand` prevents a server's folders from being opened. On the first connection, three lines added at the top of `~/.ssh/config` lift it
+  for them only (OpenSSH 10 or later), and a message says so: `ssh` in a terminal keeps its command.
+  If it starts with “cd /folder”, that is where you arrive; otherwise, in the home folder.
+- No trash on a share: deleting is permanent there, and the window says so.
+- The search happens when the window opens, on the local network only: mDNS announcements, one
+  empty packet per address (510 at most), then ports 80, 443 and 445 of those that answer.
 
-Outils : gvfs et gvfs-smb (montage, sans droit administrateur), smbclient, avahi, secret-tool, et hwdata pour les marques.
+Tools: gvfs and gvfs-smb (mounting, without administrator rights), smbclient, avahi, secret-tool, and hwdata for brands.
 
-## Tailles des dossiers
+## Folder sizes
 
-Pas de résident. Un cache (`~/.cache/archcommander`), lu à la demande sans être
-chargé en mémoire, donne les tailles
-immédiatement ; elles sont revérifiées en arrière-plan quand la fenêtre est
-active, d'autant moins souvent que le dossier est long à parcourir. Un fichier
-à plusieurs liens physiques compte à chaque lien.
+No resident process. A cache (`~/.cache/archcommander`), read on demand without being
+loaded into memory, gives sizes
+immediately; they are checked again in the background when the window is
+active, less often the longer the folder takes to scan. A file
+with several hard links counts at each link.
 
-`archcommander --images` signale toute image de plus de 8,3 ms (120 Hz).
+`archcommander --frames` reports any frame over 8.3 ms (120 Hz).
 
-## Réglages
+## Settings
 
-`Ctrl+,` (ou icône en haut à gauche, Outils) ouvre l'éditeur : tous les paramètres, avec
-recherche, explication et retour à la valeur par défaut. Chaque changement s'applique aussitôt et
-s'écrit dans `~/.config/archcommander/settings.json`, qui ne contient que ce qui a été modifié. Le
-fichier peut aussi s'éditer à la main : il est relu dès qu'il est enregistré. Un ancien
-`config.toml` est repris au premier lancement. Les couleurs suivent le
-thème Omarchy ; les ouvreurs viennent de `yazi.toml`. Outils utilisés s'ils sont
-là : 7z, bsdtar, wl-copy, zoxide, rsync, udisksctl.
+`Ctrl+,` (or the icon at the top left, Tools) opens the editor: every setting, with
+search, explanation and return to the default value. Each change applies at once and is
+written to `~/.config/archcommander/settings.json`, which only contains what has been changed. The
+file can also be edited by hand: it is read again as soon as it is saved. An old
+`config.toml` is taken over on first launch. Colors follow the
+Omarchy theme; openers come from `yazi.toml`. Tools used if they are
+there: 7z, bsdtar, wl-copy, zoxide, rsync, udisksctl.
 
-## Ordinateur
+## Language
 
-Le niveau au-dessus de `/` : remonter encore (`←`, Retour arrière, `..`), l'icône en tête du chemin, ou Alt+F1, Alt+F2, `M`. Le panneau montre
-le système, le dossier personnel, les disques montés ou non avec leur place libre, les partages réseau (ouverts, ou
-connus par un favori), les serveurs SSH, rangés ensemble sous une seule ligne, le réseau et la corbeille. Entrée ouvre, et monte ou se connecte s'il le faut ; les boutons du
-haut suivent la ligne : « Monter », « Éjecter », « Connecter », « Déconnecter », « Vider la corbeille ». Un disque
-branché ou débranché apparaît ou disparaît seul. Aucune commande de fichier n'agit ici.
+English by default. French and Spanish are the first setting in `Ctrl+,` (`"langue": "fr"` or `"es"` in `settings.json`);
+`archcommander --lang fr` changes it for one run. Numbers, sizes and dates follow the language.
 
-## Dossiers spéciaux et droits
+The translations are standard gettext `.po` files, in [`lang/`](lang/). A file placed in `~/.config/archcommander/lang/` corrects a
+translation or adds a language, without compiling anything: [how to](lang/README.md).
 
-- Au bout de la barre du chemin : « Restaurer » et « Vider » dans la corbeille, « Éjecter » sous `/run/media`, `/media` et `/mnt`, « Extraire tout » dans une archive.
-- « Extraire ici » (`E`, ou Maj+Entrée sur une archive) crée toujours un dossier à côté de l'archive ; les zip Windows aux chemins en `\` sont remis en dossiers, accents compris.
-- Ce qui réclame les droits administrateur les demande (`sudo`) puis reprend où il en était : ouvrir un dossier comme `/boot`, voir, éditer, copier, déplacer, renommer, créer, extraire, changer les droits, supprimer.
-- Le mot de passe n'est pas gardé : il lance un second processus, sans fenêtre, qui agit pour la première. « Administrateur », au bout de la barre du chemin, le rappelle ; un clic rend les droits, comme 5 minutes sans servir ou la fermeture de la fenêtre. Une suppression redemande toujours confirmation.
-- Un fichier protégé s'édite sur une copie ; une fois modifiée, la fenêtre propose de l'enregistrer à sa place, avec ses droits et son propriétaire. Ce qu'on sort d'un dossier protégé appartient à qui possède le dossier d'arrivée.
+## Computer
 
-- Un dossier où un disque est monté (même plus bas) n'est ni supprimé, ni mis à la corbeille, ni déplacé vers un autre disque : son contenu partirait avec. Le message dit lequel éjecter.
-- Un déplacement vers un autre disque garde les originaux jusqu'à ce que celui d'arrivée ait tout écrit. Un original modifié entre-temps, ou dont la copie est incomplète, reste en place.
-- La place est vérifiée avant de copier : s'il en manque, une question le dit. Un disque qui se remplit arrête la copie au premier refus, en gardant ce qui est terminé.
-- Deux copies vers la même clé USB, le même disque dur ou le même partage passent l'une après l'autre ; mettre la première en pause laisse passer la suivante.
-- Coller suit toujours le presse-papiers du système : un « couper » oublié ne déplace rien si autre chose a été copié depuis.
-- Ctrl+Z défait les déplacements, copies, créations, renommages, compressions, extractions et mises à la corbeille, du plus récent au plus ancien, jusqu'à la fermeture. Rien n'est détruit : ce qui avait été créé va à la corbeille, et une place reprise entre-temps n'est pas écrasée. Sur un partage, sans corbeille, une copie n'est supprimée que si elle est encore identique à son original. Une suppression définitive, un fichier remplacé, une archive modifiée ou un geste fait en administrateur ne s'annulent pas (sauf un renommage), et le message le dit.
-- Une notification du bureau signale une tâche longue finie (5 s ou plus), ratée, ou qui attend une réponse, quand la fenêtre n'est pas active (`notify-send` ; réglage `notifications`).
-- Un fichier ouvert depuis une archive et modifié après avoir quitté est retrouvé au lancement suivant, qui propose de mettre l'archive à jour.
+The level above `/`: go up once more (`←`, Backspace, `..`), the icon at the start of the path, or Alt+F1, Alt+F2, `M`. The panel shows
+the system, the home folder, the disks, mounted or not, with their free space, the network shares (open, or
+known from a favorite), the SSH servers, grouped under a single row, the network and the trash. Enter opens, and mounts or connects if needed; the buttons at the
+top follow the row: “Mount”, “Eject”, “Connect”, “Disconnect”, “Empty the trash”. A disk
+plugged in or removed appears or disappears on its own. No file command acts here.
 
-## Mesurer
+## Special folders and permissions
 
-- `--probe` : temps de démarrage. `--images` : images de plus de 8,3 ms et pertes de focus. `--inutiles` : images redessinées à l'identique, et par qui.
-- `--retards` : note dans `~/.local/state/archcommander/retards.txt` l'étape où une frappe dans un terminal perd du temps (attente d'une image, programme, affichage). Des durées seulement, jamais ce qui est tapé.
-- `AC_SOURCE=dossier AC_CIBLE=dossier cargo test mesure_disque -- --ignored --nocapture` : copie et suppression.
-- `AC_SOURCE=dossier AC_CIBLE=dossier1:dossier2 cargo test --release mesure_fils -- --ignored --nocapture` : copie et suppression de 1 à 16 fils. Retenu : 4 vers btrfs, 8 ailleurs, un seul vers une clé USB, une carte SD, un disque à plateaux ou un partage réseau.
-- `AC_PHOTO=image.jpg cargo test mesure_photo -- --ignored --nocapture` : décodage et réduction d'une photo.
-- `./clean.sh` : supprime les compilations de test et d'essai en gardant de quoi relancer `./run.sh` tout de suite (`-n` : montre sans rien supprimer).
+- At the end of the path bar: “Restore” and “Empty” in the trash, “Eject” under `/run/media`, `/media` and `/mnt`, “Extract all” in an archive.
+- “Extract here” (`E`, or Shift+Enter on an archive) always creates a folder next to the archive; Windows zips with `\` in their paths are put back into folders, accents included.
+- Whatever needs administrator rights asks for them (`sudo`), then resumes where it was: opening a folder such as `/boot`, viewing, editing, copying, moving, renaming, creating, extracting, changing permissions, deleting.
+- The password is not kept: it starts a second process, without a window, that acts for the first. “Administrator”, at the end of the path bar, is a reminder; a click gives the rights back, as do 5 minutes without use or closing the window. Deleting always asks for confirmation again.
+- A protected file is edited on a copy; once changed, the window offers to save it in place, with its permissions and its owner. What is taken out of a protected folder belongs to whoever owns the destination folder.
 
-## Onglets
+- A folder where a disk is mounted (even further down) is neither deleted, nor moved to the trash, nor moved to another disk: its contents would go with it. The message says which one to eject.
+- A move to another disk keeps the originals until the destination disk has written everything. An original changed in the meantime, or whose copy is incomplete, stays in place.
+- Space is checked before copying: if there is not enough, a question says so. A disk that fills up stops the copy at the first refusal, keeping what is finished.
+- Two copies to the same USB stick, the same hard disk or the same share run one after the other; pausing the first lets the next one through.
+- Pasting always follows the system clipboard: a forgotten “cut” moves nothing if something else has been copied since.
+- Ctrl+Z reverts moves, copies, creations, renames, compressions, extractions and moves to the trash, from the most recent to the oldest, until closing. Nothing is destroyed: what had been created goes to the trash, and a place taken again in the meantime is not overwritten. On a share, with no trash, a copy is only deleted if it is still identical to its original. A permanent deletion, a replaced file, a changed archive or something done as administrator cannot be undone (except a rename), and the message says so.
+- A desktop notification reports a long task that has finished (5 s or more), failed, or is waiting for an answer, when the window is not active (`notify-send`; setting `notifications`).
+- A file opened from an archive and changed after quitting is found again at the next launch, which offers to update the archive.
 
-Tous les onglets ont la même largeur, réduite seulement quand la place manque ; la croix paraît au survol. Double-clic : dossiers favoris, ou renommer pour un terminal. Quand ils ne tiennent plus, ils défilent : flèches `‹` `›` à droite (rester appuyé continue) ou molette sur la barre. L'onglet actif revient toujours à l'écran.
+## Measuring
 
-Tirer un onglet le déplace, dans sa rangée ou vers l'autre panneau : les autres s'écartent et un contour en pointillés montre où il tombera. Lâché sur la liste de l'autre panneau, il se met au bout. Échap, ou le lâcher sur son propre panneau, le repose. Un terminal continue de tourner. Le seul onglet d'un panneau y laisse son dossier.
+- `--probe`: startup time. `--frames`: frames over 8.3 ms and focus losses. `--waste`: frames redrawn identically, and by whom.
+- `--delays`: notes in `~/.local/state/archcommander/retards.txt` the step where a keystroke in a terminal loses time (waiting for a frame, program, display). Durations only, never what is typed.
+- `AC_SOURCE=folder AC_CIBLE=folder cargo test mesure_disque -- --ignored --nocapture`: copying and deleting.
+- `AC_SOURCE=folder AC_CIBLE=folder1:folder2 cargo test --release mesure_fils -- --ignored --nocapture`: copying and deleting with 1 to 16 threads. Chosen: 4 to btrfs, 8 elsewhere, a single one to a USB stick, an SD card, a spinning disk or a network share.
+- `AC_PHOTO=image.jpg cargo test mesure_photo -- --ignored --nocapture`: decoding and reducing a photo.
+- `./clean.sh`: deletes test and trial builds while keeping what is needed to run `./run.sh` again right away (`-n`: shows without deleting anything).
 
-## Renommage multiple (Ctrl+M)
+## Tabs
 
-On écrit le nouveau nom et on y pose des morceaux d'un clic ; un second clic les retire. Chaque onglet montre ce que ça donne sur un des fichiers :
-modèles tout prêts et derniers utilisés, partie du nom (glisser sur les lettres), compteur, date (prise de vue, fichier ou jour même), appareil et
-dimensions pour les photos, piste, titre, artiste et album pour la musique. Dessous : chercher et remplacer, casse, extension, accents, espaces.
+All tabs have the same width, reduced only when space runs out; the cross appears on hover. Double-click: favorite folders, or rename for a terminal. When they no longer fit, they scroll: `‹` `›` arrows on the right (hold to continue) or the wheel over the bar. The active tab always comes back into view.
 
-Les photos sont lues directement (EXIF, y compris HEIC et RAW courants), les vidéos et la musique par `ffprobe`. Sans date de prise de vue, celle du
-fichier est prise et la ligne passe en jaune. Deux noms semblables sont numérotés. Ctrl+Z défait le tout.
+Dragging a tab moves it, within its row or to the other panel: the others make way and a dotted outline shows where it will land. Dropped on the list of the other panel, it goes to the end. Esc, or dropping it on its own panel, puts it back. A terminal keeps running. The only tab of a panel leaves its folder there.
 
-Jetons, pour les écrire à la main : `[N]` `[N2:5]` `[N-4:]` `[E]` `[e]` `[P]` `[C:début:pas:chiffres]` `[prise:Y-M-D_h-m-s]` `[fichier:…]` `[jour:…]`
-`[appareil]` `[objectif]` `[W]` `[H]` `[piste]` `[titre]` `[artiste]` `[album]`.
+## Multi-rename (Ctrl+M)
 
-## Renommer à plusieurs curseurs
+You write the new name and place pieces in it with a click; a second click removes them. Each tab shows the result on one of the files:
+ready-made and recently used templates, part of the name (drag over the letters), counter, date (taken, file or today), camera and
+dimensions for photos, track, title, artist and album for music. Below: find and replace, case, extension, accents, spaces.
 
-Curseurs posés à la fin des noms, avant l'extension. Flèches, Ctrl+flèches, Début, Fin, Maj pour sélectionner, Ctrl+A, Ctrl+Z / Ctrl+Y ; F2 sélectionne le nom, puis tout. Un clic place tous les curseurs au même endroit. Un compteur s'écrit avec « / », le seul signe interdit dans un nom : `/1` (1, 2, 3…), `/001`, `/100`, `/a` ou `/A` ; le résultat s'affiche à droite pendant la frappe. Si un chiffre doit suivre, un second « / » ferme le compteur : `/1/2024`. Coller autant de lignes que de noms en donne une à chacun. Entrée ou un clic ailleurs valide, Échap annule ; rien n'est renommé tant qu'un nom est en rouge.
+Photos are read directly (EXIF, including HEIC and common RAW), videos and music through `ffprobe`. Without a date taken, the
+file's date is used and the row turns yellow. Two identical names are numbered. Ctrl+Z undoes it all.
+
+Tokens, to write them by hand (the same in every language): `[N]` `[N2:5]` `[N-4:]` `[E]` `[e]` `[P]` `[C:start:step:digits]` `[prise:Y-M-D_h-m-s]` (date taken) `[fichier:…]` (file date) `[jour:…]` (today)
+`[appareil]` (camera) `[objectif]` (lens) `[W]` `[H]` `[piste]` (track) `[titre]` (title) `[artiste]` (artist) `[album]`.
+
+## Renaming with several cursors
+
+Cursors are placed at the end of the names, before the extension. Arrows, Ctrl+arrows, Home, End, Shift to select, Ctrl+A, Ctrl+Z / Ctrl+Y; F2 selects the name, then everything. A click puts all the cursors at the same place. A counter is written with “/”, the only sign not allowed in a name: `/1` (1, 2, 3…), `/001`, `/100`, `/a` or `/A`; the result is shown on the right while typing. If a digit must follow, a second “/” closes the counter: `/1/2024`. Pasting as many lines as there are names gives one to each. Enter or a click elsewhere confirms, Esc cancels; nothing is renamed as long as a name is in red.
+
+## License
+
+[MIT](LICENSE): free to use, copy, change and share, including at work. The icons and libraries from other projects keep [their own licenses](assets/icons/LICENCES.md),
+all compatible; the downloaded archive lists them in `THIRD-PARTY.txt`.

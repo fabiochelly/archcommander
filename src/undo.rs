@@ -4,6 +4,7 @@
 //! déplacé revient si sa place est libre. Sur un partage, sans corbeille, seule
 //! une copie encore identique à son original est supprimée.
 
+use i18n::tr;
 use super::*;
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
@@ -35,8 +36,8 @@ pub enum What {
 impl Deed {
     pub fn names(v: Vec<(PathBuf, PathBuf)>) -> Deed {
         let title = match &v[..] {
-            [(a, _)] => format!("Renommage de « {} »", crate::panel::name_of(a)),
-            _ => format!("Renommage de {} éléments", v.len()),
+            [(a, _)] => tr!("Rename of “{}”", crate::panel::name_of(a)),
+            _ => tr!("Rename of {} items", v.len()),
         };
         Deed { title, what: What::Names(v), fixed: false }
     }
@@ -44,8 +45,8 @@ impl Deed {
     /// `rel` a été créé dans `dir` : le premier niveau neuf emporte le reste.
     pub fn made(v: Vec<PathBuf>) -> Deed {
         let title = match &v[..] {
-            [a] => format!("Création de « {} »", crate::panel::name_of(a)),
-            _ => format!("Création de {} éléments", v.len()),
+            [a] => tr!("Creation of “{}”", crate::panel::name_of(a)),
+            _ => tr!("Creation of {} items", v.len()),
         };
         Deed { title, what: What::Traces(v.into_iter().map(|at| Trace::Made { at, of: None }).collect()), fixed: false }
     }
@@ -95,7 +96,7 @@ fn same_file(a: &Path, b: &Path) -> Res<bool> {
 /// Là où il n'y a pas de corbeille : ne supprime que ce qui existe encore,
 /// identique, ailleurs ; ou ce qui est resté vide.
 fn unmake_far(at: &Path, of: Option<&Path>) -> Res {
-    let kept = || other("modifié depuis, et pas de corbeille ici : gardé");
+    let kept = || other(tr!("modified since, and no trash here: kept"));
     let m = fs::symlink_metadata(at)?;
     if m.is_dir() {
         for e in fs::read_dir(at)?.collect::<Res<Vec<_>>>()? {
@@ -181,7 +182,7 @@ impl Runner<'_> {
                 self.run(Kind::Copy { src: vec![to.clone()], dest: from.clone(), exact: true, mv: true, clobber: false });
                 self.sticky = None;
                 if fs::symlink_metadata(to).is_ok() && self.j.errors.lock().unwrap().len() == bad {
-                    return Err(other(format!("laissé là, car {} existe de nouveau", crate::util::tilde(from))));
+                    return Err(other(tr!("left there, because {} exists again", crate::util::tilde(from))));
                 }
                 Ok(())
             }
@@ -198,11 +199,11 @@ impl Runner<'_> {
                 trash::delete(at).map_err(|e| other(e.to_string()))
             }
             Trace::Trashed { at, ino } => {
-                let p = in_trash(at, *ino).ok_or_else(|| other("n'est plus dans la corbeille"))?;
+                let p = in_trash(at, *ino).ok_or_else(|| other(tr!("no longer in the trash")))?;
                 self.run(Kind::Restore(vec![p]));
                 Ok(())
             }
-            Trace::Replaced(_) => Err(other("l'ancienne version, remplacée, ne peut pas revenir")),
+            Trace::Replaced(_) => Err(other(tr!("the old version, replaced, cannot come back"))),
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Recherche de fichiers (nom et contenu), avec le moteur de ripgrep.
 
+use i18n::tr;
 use crate::listing::Mask;
 use grep_regex::RegexMatcherBuilder;
 use grep_searcher::{sinks::Lossy, BinaryDetection, SearcherBuilder};
@@ -42,7 +43,7 @@ impl Search {
     pub fn start(q: &Query, wake: impl Fn() + Send + Sync + 'static) -> Result<Arc<Search>, String> {
         let root = crate::util::expand_tilde(q.root.trim());
         if !root.is_dir() {
-            return Err("dossier de départ introuvable".into());
+            return Err(tr!("starting folder not found").into());
         }
         let mask = Arc::new(Mask::new(&q.name));
         let matcher = if q.text.is_empty() {
@@ -54,7 +55,7 @@ impl Search {
                 .word(q.word)
                 .line_terminator(Some(b'\n'))
                 .build(&q.text)
-                .map_err(|_| "expression régulière invalide".to_string())?;
+                .map_err(|_| tr!("invalid regular expression").to_string())?;
             Some(m)
         };
         let n = crate::util::cores();

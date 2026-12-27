@@ -1,5 +1,6 @@
 //! Application shell: hamburger menu, tabs, status bar, palette, dialogs and settings.
 
+use i18n::{tr, trn, tr_noop};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 
@@ -53,37 +54,32 @@ const DEFAULT_CONTEXT_LINES: u32 = 3;
 const NOTICE_SECONDS: f64 = 2.5;
 /// A pause in typing a folder filter long enough to start the new comparison.
 const FOLDER_FILTER_DELAY: f64 = 0.5;
-const FOLDER_FILTER_HELP: &str = "Motifs séparés par des espaces :\n\
-    *.rs *.toml  garde ces fichiers\n\
-    -target/  écarte ce dossier (/ final : dossiers seulement)\n\
-    -*.lock ou !*.lock  écarte ces fichiers\n\
-    docs/*.md  un motif avec / part de la racine comparée\n\
-    \"mon dossier/\"  guillemets pour les espaces";
+const FOLDER_FILTER_HELP: &str = tr_noop!("Patterns separated by spaces:\n*.rs *.toml  keeps these files\n-target/  leaves out this folder (final /: folders only)\n-*.lock or !*.lock  leaves out these files\ndocs/*.md  a pattern with / starts from the compared root\n\"my folder/\"  quotes for spaces");
 /// The amounts of context offered in the menu and the palette.
 const JSON_KEY_ORDERS: [(KeyOrder, &str); 3] = [
-    (KeyOrder::FollowReference, "Clés dans l'ordre de la référence"),
-    (KeyOrder::Alphabetical, "Clés par ordre alphabétique"),
-    (KeyOrder::AsWritten, "Clés dans l'ordre des fichiers"),
+    (KeyOrder::FollowReference, tr_noop!("Keys in the reference's order")),
+    (KeyOrder::Alphabetical, tr_noop!("Keys in alphabetical order")),
+    (KeyOrder::AsWritten, tr_noop!("Keys in the files' order")),
 ];
 const DOC_NOTES: [(NotePlacement, &str); 3] = [
-    (NotePlacement::Inline, "Notes dans le texte"),
-    (NotePlacement::End, "Notes à la fin"),
-    (NotePlacement::Omit, "Notes ignorées"),
+    (NotePlacement::Inline, tr_noop!("Notes in the text")),
+    (NotePlacement::End, tr_noop!("Notes at the end")),
+    (NotePlacement::Omit, tr_noop!("Notes ignored")),
 ];
 const PDF_PARAGRAPHS: [(PdfParagraphs, &str); 3] = [
-    (PdfParagraphs::Auto, "Recoller les paragraphes : automatique"),
-    (PdfParagraphs::Never, "Recoller les paragraphes : jamais"),
-    (PdfParagraphs::Always, "Recoller les paragraphes : toujours"),
+    (PdfParagraphs::Auto, tr_noop!("Rejoin paragraphs: automatic")),
+    (PdfParagraphs::Never, tr_noop!("Rejoin paragraphs: never")),
+    (PdfParagraphs::Always, tr_noop!("Rejoin paragraphs: always")),
 ];
 const DOC_TYPOGRAPHY: [(Typography, &str); 3] = [
-    (Typography::Default, "Typographie : espaces invisibles ignorés"),
-    (Typography::Aggressive, "Typographie : guillemets et tirets ignorés aussi"),
-    (Typography::None, "Typographie : texte exact"),
+    (Typography::Default, tr_noop!("Typography: invisible spaces ignored")),
+    (Typography::Aggressive, tr_noop!("Typography: quotes and dashes ignored too")),
+    (Typography::None, tr_noop!("Typography: exact text")),
 ];
 const CONTEXT_CHOICES: [(u32, &str); 3] = [
-    (0, "Contexte : aucune ligne"),
-    (3, "Contexte : 3 lignes"),
-    (10, "Contexte : 10 lignes"),
+    (0, tr_noop!("Context: no lines")),
+    (3, tr_noop!("Context: 3 lines")),
+    (10, tr_noop!("Context: 10 lines")),
 ];
 
 enum Tab {
@@ -390,7 +386,7 @@ impl App {
     /// Ends the view, unless a copy is running or edits are not saved (then it asks).
     fn leave(&mut self, how: Leave) {
         if self.tabs.iter().any(|tab| matches!(tab, Tab::Folder(tab) if tab.is_operating())) {
-            self.message = Some("Une copie est en cours : attendre sa fin ou l'arrêter".to_owned());
+            self.message = Some(tr!("A copy is in progress: wait for it to finish or stop it").to_owned());
         } else if !self.close_allowed && self.is_dirty() {
             self.closing_window = how == Leave::Window;
             self.confirm = Some(AfterConfirm::Quit);
@@ -605,12 +601,12 @@ impl App {
             (false, false) => {
                 for path in &paths {
                     if !path.is_file() {
-                        return Err(format!("{} introuvable", path.display()));
+                        return Err(tr!("{} not found", path.display()));
                     }
                 }
                 self.file_tab(ctx, paths, labels, false)
             }
-            _ => return Err("Choisis deux fichiers ou deux dossiers".to_owned()),
+            _ => return Err(tr!("Choose two files or two folders").to_owned()),
         };
         self.push_tab(tab, None);
         Ok(())
@@ -1053,7 +1049,7 @@ impl App {
             Command::OpenIgnoreRules => self.rules_editor = true,
             Command::CompareWithHead => match self.head_candidate() {
                 Some(path) => self.compare_with_head(ctx, path, None),
-                None => self.message = Some("Aucun fichier à comparer avec HEAD dans cet onglet".to_owned()),
+                None => self.message = Some(tr!("No file to compare with HEAD in this tab").to_owned()),
             },
             Command::ScrollLines(lines) => match self.tabs.get_mut(self.active) {
                 Some(Tab::Text(tab)) => tab.scroll_lines(lines),
@@ -1396,7 +1392,7 @@ impl App {
             _ => None,
         };
         let can_operate = folder.is_some_and(FolderTab::can_operate);
-        let delete_keys = |side: Side| if folder.is_some_and(|f| f.delete_side() == side) { "Suppr" } else { "" };
+        let delete_keys = |side: Side| if folder.is_some_and(|f| f.delete_side() == side) { tr!("Del") } else { "" };
 
         let go = |ui: &mut Ui, item: Item<'_>, command: Command, commands: &mut Vec<Command>| {
             if item.show(ui, chrome).clicked() {
@@ -1405,86 +1401,87 @@ impl App {
             }
         };
 
-        go(ui, Item::new("Palette de commandes…").icon(Icon::Command).keys("Ctrl+P"), Command::OpenPalette, commands);
+        go(ui, Item::new(tr!("Command palette…")).icon(Icon::Command).keys("Ctrl+P"), Command::OpenPalette, commands);
         separator(ui, chrome);
-        go(ui, Item::new("Nouvelle comparaison…").icon(Icon::Open).keys("Ctrl+O"), Command::OpenDialog, commands);
-        go(ui, Item::new("Nouvelle fusion à 3 voies…").icon(Icon::GitMerge), Command::NewMerge, commands);
+        go(ui, Item::new(tr!("New comparison…")).icon(Icon::Open).keys("Ctrl+O"), Command::OpenDialog, commands);
+        go(ui, Item::new(tr!("New 3-way merge…")).icon(Icon::GitMerge), Command::NewMerge, commands);
         if text.is_some_and(|tab| tab.conflicted_path().is_some()) {
-            go(ui, Item::new("Résoudre les conflits en fusion à 3 voies").icon(Icon::GitMerge), Command::ResolveConflicts, commands);
+            go(ui, Item::new(tr!("Resolve conflicts in a 3-way merge")).icon(Icon::GitMerge), Command::ResolveConflicts, commands);
         }
-        go(ui, Item::new("Comparer avec HEAD").icon(Icon::GitBranch).enabled(self.head_candidate().is_some()), Command::CompareWithHead, commands);
-        go(ui, Item::new("Enregistrer").icon(Icon::Save).keys("Ctrl+S").enabled(dirty), Command::Save, commands);
-        go(ui, Item::new("Recharger").icon(Icon::Reload).keys("F5").enabled(tab.is_some()), Command::Reload, commands);
+        go(ui, Item::new(tr!("Compare with HEAD")).icon(Icon::GitBranch).enabled(self.head_candidate().is_some()), Command::CompareWithHead, commands);
+        go(ui, Item::new(tr!("Save")).icon(Icon::Save).keys("Ctrl+S").enabled(dirty), Command::Save, commands);
+        go(ui, Item::new(tr!("Reload")).icon(Icon::Reload).keys("F5").enabled(tab.is_some()), Command::Reload, commands);
         separator(ui, chrome);
-        go(ui, Item::new("Annuler").icon(Icon::Undo).keys("Ctrl+Z").enabled(can_undo), Command::Undo, commands);
-        go(ui, Item::new("Rétablir").icon(Icon::Redo).keys("Ctrl+Y").enabled(can_redo), Command::Redo, commands);
+        go(ui, Item::new(tr!("Cancel")).icon(Icon::Undo).keys("Ctrl+Z").enabled(can_undo), Command::Undo, commands);
+        go(ui, Item::new(tr!("Redo")).icon(Icon::Redo).keys("Ctrl+Y").enabled(can_redo), Command::Redo, commands);
         separator(ui, chrome);
-        go(ui, Item::new("Rechercher…").icon(Icon::Magnifier).keys("Ctrl+F").enabled(searchable), Command::Find, commands);
-        go(ui, Item::new("Aller à la ligne…").icon(Icon::Goto).keys("Ctrl+G").enabled(lines_ready), Command::GoToLine, commands);
+        go(ui, Item::new(tr!("Search…")).icon(Icon::Magnifier).keys("Ctrl+F").enabled(searchable), Command::Find, commands);
+        go(ui, Item::new(tr!("Go to line…")).icon(Icon::Goto).keys("Ctrl+G").enabled(lines_ready), Command::GoToLine, commands);
         separator(ui, chrome);
-        go(ui, Item::new("Différence suivante").icon(Icon::ArrowDown).keys("Ctrl+↓").enabled(has_blocks), Command::NextBlock, commands);
-        go(ui, Item::new("Différence précédente").icon(Icon::ArrowUp).keys("Ctrl+↑").enabled(has_blocks), Command::PreviousBlock, commands);
+        go(ui, Item::new(tr!("Next difference")).icon(Icon::ArrowDown).keys("Ctrl+↓").enabled(has_blocks), Command::NextBlock, commands);
+        go(ui, Item::new(tr!("Previous difference")).icon(Icon::ArrowUp).keys("Ctrl+↑").enabled(has_blocks), Command::PreviousBlock, commands);
         if merge.is_none() {
-            go(ui, Item::new("Envoyer le bloc à droite").icon(Icon::PushRight).keys("Ctrl+→").enabled(has_blocks), Command::PushRight, commands);
-            go(ui, Item::new("Envoyer le bloc à gauche").icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(has_blocks), Command::PushLeft, commands);
+            go(ui, Item::new(tr!("Send the block to the right")).icon(Icon::PushRight).keys("Ctrl+→").enabled(has_blocks), Command::PushRight, commands);
+            go(ui, Item::new(tr!("Send the block to the left")).icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(has_blocks), Command::PushLeft, commands);
         }
         separator(ui, chrome);
 
-        let response = Item::new("Fusion").icon(Icon::GitMerge).submenu().show(ui, chrome);
+        let response = Item::new(tr!("Merging")).icon(Icon::GitMerge).submenu().show(ui, chrome);
         egui::containers::menu::SubMenu::new().config(submenu_config(chrome)).show(ui, &response, |ui| {
             menu_width(ui, SUBMENU_WIDTH + 60.0);
             let ready = merge.is_some_and(MergeTab::is_ready);
             let current = merge.is_some_and(|m| m.current_chunk_index().is_some());
             let conflict = merge.is_some_and(MergeTab::current_is_conflict);
-            go(ui, Item::new("Nouvelle fusion à 3 voies…").icon(Icon::GitMerge), Command::NewMerge, commands);
+            go(ui, Item::new(tr!("New 3-way merge…")).icon(Icon::GitMerge), Command::NewMerge, commands);
             separator(ui, chrome);
-            go(ui, Item::new("Conflit non résolu suivant").icon(Icon::ArrowDown).keys("F8").enabled(ready), Command::NextConflict, commands);
-            go(ui, Item::new("Conflit non résolu précédent").icon(Icon::ArrowUp).keys("F7").enabled(ready), Command::PreviousConflict, commands);
+            go(ui, Item::new(tr!("Next unresolved conflict")).icon(Icon::ArrowDown).keys("F8").enabled(ready), Command::NextConflict, commands);
+            go(ui, Item::new(tr!("Previous unresolved conflict")).icon(Icon::ArrowUp).keys("F7").enabled(ready), Command::PreviousConflict, commands);
             separator(ui, chrome);
-            go(ui, Item::new("Prendre la gauche").icon(Icon::ArrowRight).keys("Ctrl+→").enabled(current), Command::Resolve(Resolution::Left), commands);
-            go(ui, Item::new("Prendre la droite").icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(current), Command::Resolve(Resolution::Right), commands);
-            go(ui, Item::new("Prendre gauche puis droite").icon(Icon::Align).enabled(current), Command::Resolve(Resolution::LeftThenRight), commands);
-            go(ui, Item::new("Prendre droite puis gauche").icon(Icon::Align).enabled(current), Command::Resolve(Resolution::RightThenLeft), commands);
+            go(ui, Item::new(tr!("Take the left")).icon(Icon::ArrowRight).keys("Ctrl+→").enabled(current), Command::Resolve(Resolution::Left), commands);
+            go(ui, Item::new(tr!("Take the right")).icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(current), Command::Resolve(Resolution::Right), commands);
+            go(ui, Item::new(tr!("Take left then right")).icon(Icon::Align).enabled(current), Command::Resolve(Resolution::LeftThenRight), commands);
+            go(ui, Item::new(tr!("Take right then left")).icon(Icon::Align).enabled(current), Command::Resolve(Resolution::RightThenLeft), commands);
             if merge.is_none_or(MergeTab::base_known) {
-                go(ui, Item::new("Prendre la base").icon(Icon::History).enabled(current), Command::Resolve(Resolution::Base), commands);
+                go(ui, Item::new(tr!("Take the base")).icon(Icon::History).enabled(current), Command::Resolve(Resolution::Base), commands);
             }
-            go(ui, Item::new("Combiner").icon(Icon::Combine).enabled(merge.is_some_and(MergeTab::current_combinable)), Command::Resolve(Resolution::Merged), commands);
-            go(ui, Item::new("Éditer avec marqueurs").icon(Icon::FileText).enabled(conflict), Command::EditWithMarkers, commands);
-            go(ui, Item::new("Revenir à non résolu").icon(Icon::Undo).enabled(conflict), Command::Resolve(Resolution::Unresolved), commands);
+            go(ui, Item::new(tr!("Combine")).icon(Icon::Combine).enabled(merge.is_some_and(MergeTab::current_combinable)), Command::Resolve(Resolution::Merged), commands);
+            go(ui, Item::new(tr!("Edit with markers")).icon(Icon::FileText).enabled(conflict), Command::EditWithMarkers, commands);
+            go(ui, Item::new(tr!("Back to unresolved")).icon(Icon::Undo).enabled(conflict), Command::Resolve(Resolution::Unresolved), commands);
             separator(ui, chrome);
             let base = merge.is_some_and(MergeTab::shows_base);
-            go(ui, Item::new("Afficher l'ancêtre commun").icon(Icon::History).keys(if base { "" } else { "Alt+B" }).checked(base).enabled(ready), Command::ToggleBase, commands);
+            go(ui, Item::new(tr!("Show the common ancestor")).icon(Icon::History).keys(if base { "" } else { "Alt+B" }).checked(base).enabled(ready), Command::ToggleBase, commands);
         });
 
-        let response = Item::new("Comparaison").icon(Icon::Compare).submenu().show(ui, chrome);
+        let response = Item::new(tr!("Comparison")).icon(Icon::Compare).submenu().show(ui, chrome);
         egui::containers::menu::SubMenu::new().config(submenu_config(chrome)).show(ui, &response, |ui| {
             menu_width(ui, SUBMENU_WIDTH);
             let whitespace = self.diff_options.whitespace;
-            go(ui, Item::new("Espaces stricts").checked(whitespace == Whitespace::Exact), Command::SetWhitespace(Whitespace::Exact), commands);
-            go(ui, Item::new("Ignorer les espaces de fin").checked(whitespace == Whitespace::IgnoreTrailing), Command::SetWhitespace(Whitespace::IgnoreTrailing), commands);
-            go(ui, Item::new("Ignorer tous les espaces").checked(whitespace == Whitespace::IgnoreAll), Command::SetWhitespace(Whitespace::IgnoreAll), commands);
+            go(ui, Item::new(tr!("Strict spaces")).checked(whitespace == Whitespace::Exact), Command::SetWhitespace(Whitespace::Exact), commands);
+            go(ui, Item::new(tr!("Ignore trailing spaces")).checked(whitespace == Whitespace::IgnoreTrailing), Command::SetWhitespace(Whitespace::IgnoreTrailing), commands);
+            go(ui, Item::new(tr!("Ignore all spaces")).checked(whitespace == Whitespace::IgnoreAll), Command::SetWhitespace(Whitespace::IgnoreAll), commands);
             separator(ui, chrome);
-            go(ui, Item::new("Ignorer la casse").checked(self.diff_options.ignore_case), Command::ToggleCase, commands);
+            go(ui, Item::new(tr!("Ignore case")).checked(self.diff_options.ignore_case), Command::ToggleCase, commands);
             separator(ui, chrome);
-            go(ui, Item::new("Règles d'ignorance…").icon(Icon::Ignore), Command::OpenIgnoreRules, commands);
+            go(ui, Item::new(tr!("Ignore rules…")).icon(Icon::Ignore), Command::OpenIgnoreRules, commands);
         });
-        let response = Item::new("Dossiers").icon(Icon::Folder).submenu().show(ui, chrome);
+        let response = Item::new(tr!("Folders")).icon(Icon::Folder).submenu().show(ui, chrome);
         egui::containers::menu::SubMenu::new().config(submenu_config(chrome)).show(ui, &response, |ui| {
             menu_width(ui, SUBMENU_WIDTH + 60.0);
-            go(ui, Item::new("Différences seulement").checked(self.differences_only), Command::ToggleDifferencesOnly, commands);
-            go(ui, Item::new("Respecter .gitignore").checked(self.scan_options.respect_gitignore), Command::ToggleGitignore, commands);
+            go(ui, Item::new(tr!("Differences only")).checked(self.differences_only), Command::ToggleDifferencesOnly, commands);
+            go(ui, Item::new(tr!("Respect .gitignore")).checked(self.scan_options.respect_gitignore), Command::ToggleGitignore, commands);
             separator(ui, chrome);
-            go(ui, Item::new("Tout déplier").enabled(is_folder), Command::SetAllExpanded(true), commands);
-            go(ui, Item::new("Tout replier").enabled(is_folder), Command::SetAllExpanded(false), commands);
-            go(ui, Item::new("Filtrer les noms…").icon(Icon::Funnel).keys("Ctrl+Maj+F").enabled(is_folder), Command::FocusFolderFilter, commands);
+            go(ui, Item::new(tr!("Expand all")).enabled(is_folder), Command::SetAllExpanded(true), commands);
+            go(ui, Item::new(tr!("Collapse all")).enabled(is_folder), Command::SetAllExpanded(false), commands);
+            go(ui, Item::new(tr!("Filter names…")).icon(Icon::Funnel).keys(tr!("Ctrl+Shift+F")).enabled(is_folder), Command::FocusFolderFilter, commands);
             separator(ui, chrome);
-            go(ui, Item::new("Copier vers la droite").icon(Icon::CopyRight).keys("Ctrl+→").enabled(can_operate), Command::FolderCopy(Side::Left), commands);
-            go(ui, Item::new("Copier vers la gauche").icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(can_operate), Command::FolderCopy(Side::Right), commands);
-            go(ui, Item::new("Supprimer à gauche (corbeille)").icon(Icon::Trash).keys(delete_keys(Side::Left)).danger().enabled(can_operate), Command::FolderDeleteOn(Side::Left), commands);
-            go(ui, Item::new("Supprimer à droite (corbeille)").icon(Icon::Trash).keys(delete_keys(Side::Right)).danger().enabled(can_operate), Command::FolderDeleteOn(Side::Right), commands);
+            go(ui, Item::new(tr!("Copy to the right")).icon(Icon::CopyRight).keys("Ctrl+→").enabled(can_operate), Command::FolderCopy(Side::Left), commands);
+            go(ui, Item::new(tr!("Copy to the left")).icon(Icon::ArrowLeft).keys("Ctrl+←").enabled(can_operate), Command::FolderCopy(Side::Right), commands);
+            go(ui, Item::new(tr!("Delete on the left (trash)")).icon(Icon::Trash).keys(delete_keys(Side::Left)).danger().enabled(can_operate), Command::FolderDeleteOn(Side::Left), commands);
+            go(ui, Item::new(tr!("Delete on the right (trash)")).icon(Icon::Trash).keys(delete_keys(Side::Right)).danger().enabled(can_operate), Command::FolderDeleteOn(Side::Right), commands);
             separator(ui, chrome);
             let can_sync = folder.is_some_and(FolderTab::can_sync);
             for (operation, name, icon) in SYNC_CHOICES {
+                let name = i18n::tr(name);
                 go(ui, Item::new(name).icon(icon).enabled(can_sync), Command::FolderSync(operation), commands);
             }
         });
@@ -1495,50 +1492,54 @@ impl App {
         let response = Item::new("JSON").icon(Icon::Braces).submenu().show(ui, chrome);
         egui::containers::menu::SubMenu::new().config(submenu_config(chrome)).show(ui, &response, |ui| {
             menu_width(ui, SUBMENU_WIDTH + 40.0);
-            go(ui, Item::new("Comparaison structurelle").checked(structural), Command::ToggleJsonStructural, commands);
-            go(ui, Item::new("Changements JSON…").icon(Icon::List).enabled(json_ready), Command::JsonSummary, commands);
-            go(ui, Item::new("Réaligner").icon(Icon::Align).enabled(json_ready), Command::Realign, commands);
+            go(ui, Item::new(tr!("Structural comparison")).checked(structural), Command::ToggleJsonStructural, commands);
+            go(ui, Item::new(tr!("JSON changes…")).icon(Icon::List).enabled(json_ready), Command::JsonSummary, commands);
+            go(ui, Item::new(tr!("Realign")).icon(Icon::Align).enabled(json_ready), Command::Realign, commands);
             separator(ui, chrome);
             for (order, name) in JSON_KEY_ORDERS {
+                let name = i18n::tr(name);
                 go(ui, Item::new(name).checked(json.key_order == order), Command::SetJsonKeyOrder(order), commands);
             }
             separator(ui, chrome);
-            go(ui, Item::new("Tableaux sans ordre").checked(json.array_order == ArrayOrder::Unordered), Command::ToggleJsonUnorderedArrays, commands);
-            go(ui, Item::new("Nombres comparés par valeur").checked(json.numbers_by_value), Command::ToggleJsonNumbersByValue, commands);
-            go(ui, Item::new("Chaînes comparées par valeur").checked(json.strings_by_value), Command::ToggleJsonStringsByValue, commands);
+            go(ui, Item::new(tr!("Unordered arrays")).checked(json.array_order == ArrayOrder::Unordered), Command::ToggleJsonUnorderedArrays, commands);
+            go(ui, Item::new(tr!("Numbers compared by value")).checked(json.numbers_by_value), Command::ToggleJsonNumbersByValue, commands);
+            go(ui, Item::new(tr!("Strings compared by value")).checked(json.strings_by_value), Command::ToggleJsonStringsByValue, commands);
             separator(ui, chrome);
-            go(ui, Item::new("Référence : gauche").checked(json.reference == Side::Left), Command::SetJsonReference(Side::Left), commands);
-            go(ui, Item::new("Référence : droite").checked(json.reference == Side::Right), Command::SetJsonReference(Side::Right), commands);
+            go(ui, Item::new(tr!("Reference: left")).checked(json.reference == Side::Left), Command::SetJsonReference(Side::Left), commands);
+            go(ui, Item::new(tr!("Reference: right")).checked(json.reference == Side::Right), Command::SetJsonReference(Side::Right), commands);
         });
         let documents = self.extract_options;
         let typography = Typography::of(&documents.normalization);
-        let response = Item::new("Documents").icon(Icon::FileText).submenu().show(ui, chrome);
+        let response = Item::new(tr!("Documents")).icon(Icon::FileText).submenu().show(ui, chrome);
         egui::containers::menu::SubMenu::new().config(submenu_config(chrome)).show(ui, &response, |ui| {
             menu_width(ui, SUBMENU_WIDTH + 40.0);
-            go(ui, Item::new("Modifications suivies : texte final").checked(documents.revision == Revision::Final), Command::SetDocRevision(Revision::Final), commands);
-            go(ui, Item::new("Modifications suivies : texte d'origine").checked(documents.revision == Revision::Original), Command::SetDocRevision(Revision::Original), commands);
+            go(ui, Item::new(tr!("Tracked changes: final text")).checked(documents.revision == Revision::Final), Command::SetDocRevision(Revision::Final), commands);
+            go(ui, Item::new(tr!("Tracked changes: original text")).checked(documents.revision == Revision::Original), Command::SetDocRevision(Revision::Original), commands);
             separator(ui, chrome);
             for (notes, name) in DOC_NOTES {
+                let name = i18n::tr(name);
                 go(ui, Item::new(name).checked(documents.notes == notes), Command::SetDocNotes(notes), commands);
             }
             separator(ui, chrome);
-            go(ui, Item::new("Adresses des liens").checked(documents.link_targets), Command::ToggleDocLinks, commands);
-            go(ui, Item::new("Repères d'images").checked(documents.images), Command::ToggleDocImages, commands);
-            go(ui, Item::new("Commentaires").checked(documents.comments), Command::ToggleDocComments, commands);
-            go(ui, Item::new("En-têtes et pieds de page").checked(documents.headers_footers), Command::ToggleDocHeadersFooters, commands);
+            go(ui, Item::new(tr!("Link addresses")).checked(documents.link_targets), Command::ToggleDocLinks, commands);
+            go(ui, Item::new(tr!("Image placeholders")).checked(documents.images), Command::ToggleDocImages, commands);
+            go(ui, Item::new(tr!("Comments")).checked(documents.comments), Command::ToggleDocComments, commands);
+            go(ui, Item::new(tr!("Headers and footers")).checked(documents.headers_footers), Command::ToggleDocHeadersFooters, commands);
             separator(ui, chrome);
             for (level, name) in DOC_TYPOGRAPHY {
+                let name = i18n::tr(name);
                 go(ui, Item::new(name).checked(typography == level), Command::SetDocTypography(level), commands);
             }
             separator(ui, chrome);
             widgets::menu_heading(ui, chrome, "PDF");
             for (mode, name) in PDF_PARAGRAPHS {
+                let name = i18n::tr(name);
                 go(ui, Item::new(name).checked(documents.pdf_paragraphs == mode), Command::SetPdfParagraphs(mode), commands);
             }
-            let running = Item::new("En-têtes, pieds et numéros de page").checked(documents.pdf_headers_footers);
+            let running = Item::new(tr!("Headers, footers and page numbers")).checked(documents.pdf_headers_footers);
             go(ui, running, Command::TogglePdfHeadersFooters, commands);
         });
-        let response = Item::new("Apparence").icon(Icon::ColorScale).submenu().show(ui, chrome);
+        let response = Item::new(tr!("Appearance")).icon(Icon::ColorScale).submenu().show(ui, chrome);
         egui::containers::menu::SubMenu::new().config(submenu_config(chrome)).show(ui, &response, |ui| {
             menu_width(ui, SUBMENU_WIDTH);
             for kind in ThemeKind::ALL {
@@ -1554,22 +1555,23 @@ impl App {
             }
             let verre = self.theme == ThemeKind::Verre;
             if self.host_fonts.is_none() {
-                go(ui, Item::new("Fenêtre transparente").checked(verre && self.transparent).enabled(verre), Command::ToggleTransparency, commands);
+                go(ui, Item::new(tr!("Transparent window")).checked(verre && self.transparent).enabled(verre), Command::ToggleTransparency, commands);
             }
             separator(ui, chrome);
-            go(ui, Item::new("Police du texte…"), Command::OpenFontDialog, commands);
+            go(ui, Item::new(tr!("Text font…")), Command::OpenFontDialog, commands);
             let wrap = self.shown_wrap();
-            go(ui, Item::new("Retour à la ligne").keys(if wrap { "" } else { "Alt+Z" }).checked(wrap), Command::ToggleWrap, commands);
-            go(ui, Item::new("Aligner les lignes").keys(if self.aligned_lines { "" } else { "Alt+L" }).checked(self.aligned_lines), Command::ToggleAligned, commands);
+            go(ui, Item::new(tr!("Word wrap")).keys(if wrap { "" } else { "Alt+Z" }).checked(wrap), Command::ToggleWrap, commands);
+            go(ui, Item::new(tr!("Align lines")).keys(if self.aligned_lines { "" } else { "Alt+L" }).checked(self.aligned_lines), Command::ToggleAligned, commands);
             separator(ui, chrome);
-            go(ui, Item::new("Différences seules").keys(if self.context_only { "" } else { "Alt+D" }).checked(self.context_only), Command::ToggleContext, commands);
+            go(ui, Item::new(tr!("Only differences")).keys(if self.context_only { "" } else { "Alt+D" }).checked(self.context_only), Command::ToggleContext, commands);
             for (lines, name) in CONTEXT_CHOICES {
+                let name = i18n::tr(name);
                 go(ui, Item::new(name).checked(self.context_lines == lines), Command::SetContextLines(lines), commands);
             }
         });
         separator(ui, chrome);
-        go(ui, Item::new("À propos de BioMerge").icon(Icon::Info), Command::About, commands);
-        go(ui, Item::new(if self.host_fonts.is_some() { "Revenir aux panneaux" } else { "Quitter" }).icon(Icon::Quit).keys("Ctrl+Q"), Command::Quit, commands);
+        go(ui, Item::new(tr!("About BioMerge")).icon(Icon::Info), Command::About, commands);
+        go(ui, Item::new(if self.host_fonts.is_some() { tr!("Back to the panels") } else { tr!("Quit") }).icon(Icon::Quit).keys("Ctrl+Q"), Command::Quit, commands);
     }
 
     fn palette_entries(&self) -> Vec<Entry<Command>> {
@@ -1594,119 +1596,125 @@ impl App {
             }
         };
         let whitespace = self.diff_options.whitespace;
-        add(true, "Nouvelle comparaison…", "Fichier", "Ctrl+O", Some(Icon::Open), false, Command::OpenDialog);
-        add(true, "Nouvelle fusion à 3 voies…", "Fichier", "", Some(Icon::GitMerge), false, Command::NewMerge);
+        add(true, tr!("New comparison…"), tr!("File"), "Ctrl+O", Some(Icon::Open), false, Command::OpenDialog);
+        add(true, tr!("New 3-way merge…"), tr!("File"), "", Some(Icon::GitMerge), false, Command::NewMerge);
         let conflicted = text.is_some_and(|tab| tab.conflicted_path().is_some());
-        add(conflicted, "Résoudre les conflits en fusion à 3 voies", "Fusion", "", Some(Icon::GitMerge), false, Command::ResolveConflicts);
+        add(conflicted, tr!("Resolve conflicts in a 3-way merge"), tr!("Merging"), "", Some(Icon::GitMerge), false, Command::ResolveConflicts);
         if let Some(merge) = merge.filter(|merge| merge.is_ready()) {
             let current = merge.current_chunk_index().is_some();
             let conflict = merge.current_is_conflict();
-            add(true, "Conflit non résolu suivant", "Fusion", "F8", Some(Icon::ArrowDown), false, Command::NextConflict);
-            add(true, "Conflit non résolu précédent", "Fusion", "F7", Some(Icon::ArrowUp), false, Command::PreviousConflict);
-            add(current, "Prendre la gauche", "Fusion", "Ctrl+→", Some(Icon::ArrowRight), false, Command::Resolve(Resolution::Left));
-            add(current, "Prendre la droite", "Fusion", "Ctrl+←", Some(Icon::ArrowLeft), false, Command::Resolve(Resolution::Right));
-            add(current, "Prendre gauche puis droite", "Fusion", "", Some(Icon::GitMerge), false, Command::Resolve(Resolution::LeftThenRight));
-            add(current, "Prendre droite puis gauche", "Fusion", "", Some(Icon::GitMerge), false, Command::Resolve(Resolution::RightThenLeft));
-            add(current && merge.base_known(), "Prendre la base", "Fusion", "", Some(Icon::History), false, Command::Resolve(Resolution::Base));
-            add(merge.current_combinable(), "Combiner les deux côtés", "Fusion", "", Some(Icon::Combine), false, Command::Resolve(Resolution::Merged));
-            add(conflict, "Éditer avec marqueurs", "Fusion", "", Some(Icon::GitMerge), false, Command::EditWithMarkers);
-            add(conflict, "Revenir à non résolu", "Fusion", "", Some(Icon::Undo), false, Command::Resolve(Resolution::Unresolved));
-            add(true, "Afficher l'ancêtre commun", "Fusion", "Alt+B", Some(Icon::History), merge.shows_base(), Command::ToggleBase);
+            add(true, tr!("Next unresolved conflict"), tr!("Merging"), "F8", Some(Icon::ArrowDown), false, Command::NextConflict);
+            add(true, tr!("Previous unresolved conflict"), tr!("Merging"), "F7", Some(Icon::ArrowUp), false, Command::PreviousConflict);
+            add(current, tr!("Take the left"), tr!("Merging"), "Ctrl+→", Some(Icon::ArrowRight), false, Command::Resolve(Resolution::Left));
+            add(current, tr!("Take the right"), tr!("Merging"), "Ctrl+←", Some(Icon::ArrowLeft), false, Command::Resolve(Resolution::Right));
+            add(current, tr!("Take left then right"), tr!("Merging"), "", Some(Icon::GitMerge), false, Command::Resolve(Resolution::LeftThenRight));
+            add(current, tr!("Take right then left"), tr!("Merging"), "", Some(Icon::GitMerge), false, Command::Resolve(Resolution::RightThenLeft));
+            add(current && merge.base_known(), tr!("Take the base"), tr!("Merging"), "", Some(Icon::History), false, Command::Resolve(Resolution::Base));
+            add(merge.current_combinable(), tr!("Combine both sides"), tr!("Merging"), "", Some(Icon::Combine), false, Command::Resolve(Resolution::Merged));
+            add(conflict, tr!("Edit with markers"), tr!("Merging"), "", Some(Icon::GitMerge), false, Command::EditWithMarkers);
+            add(conflict, tr!("Back to unresolved"), tr!("Merging"), "", Some(Icon::Undo), false, Command::Resolve(Resolution::Unresolved));
+            add(true, tr!("Show the common ancestor"), tr!("Merging"), "Alt+B", Some(Icon::History), merge.shows_base(), Command::ToggleBase);
         }
-        add(has_head, "Comparer avec HEAD", "Fichier", "", Some(Icon::GitBranch), false, Command::CompareWithHead);
-        add(true, "Règles d'ignorance…", "Comparaison", "", Some(Icon::Ignore), !self.compiled_rules.is_empty(), Command::OpenIgnoreRules);
-        add(is_folder, "Filtrer les noms…", "Dossiers", "Ctrl+Maj+F", Some(Icon::Funnel), false, Command::FocusFolderFilter);
-        add(can_operate, "Copier vers la droite", "Dossiers", "Ctrl+→", Some(Icon::CopyRight), false, Command::FolderCopy(Side::Left));
-        add(can_operate, "Copier vers la gauche", "Dossiers", "Ctrl+←", Some(Icon::ArrowLeft), false, Command::FolderCopy(Side::Right));
-        add(can_operate, "Supprimer à gauche (corbeille)", "Dossiers", "", Some(Icon::Trash), false, Command::FolderDeleteOn(Side::Left));
-        add(can_operate, "Supprimer à droite (corbeille)", "Dossiers", "", Some(Icon::Trash), false, Command::FolderDeleteOn(Side::Right));
+        add(has_head, tr!("Compare with HEAD"), tr!("File"), "", Some(Icon::GitBranch), false, Command::CompareWithHead);
+        add(true, tr!("Ignore rules…"), tr!("Comparison"), "", Some(Icon::Ignore), !self.compiled_rules.is_empty(), Command::OpenIgnoreRules);
+        add(is_folder, tr!("Filter names…"), tr!("Folders"), tr!("Ctrl+Shift+F"), Some(Icon::Funnel), false, Command::FocusFolderFilter);
+        add(can_operate, tr!("Copy to the right"), tr!("Folders"), "Ctrl+→", Some(Icon::CopyRight), false, Command::FolderCopy(Side::Left));
+        add(can_operate, tr!("Copy to the left"), tr!("Folders"), "Ctrl+←", Some(Icon::ArrowLeft), false, Command::FolderCopy(Side::Right));
+        add(can_operate, tr!("Delete on the left (trash)"), tr!("Folders"), "", Some(Icon::Trash), false, Command::FolderDeleteOn(Side::Left));
+        add(can_operate, tr!("Delete on the right (trash)"), tr!("Folders"), "", Some(Icon::Trash), false, Command::FolderDeleteOn(Side::Right));
         let can_sync = matches!(tab, Some(Tab::Folder(f)) if f.can_sync());
         for (operation, name, icon) in SYNC_CHOICES {
-            add(can_sync, name, "Dossiers", "", Some(icon), false, Command::FolderSync(operation));
+            let name = i18n::tr(name);
+            add(can_sync, name, tr!("Folders"), "", Some(icon), false, Command::FolderSync(operation));
         }
-        add(searchable, "Rechercher dans le texte…", "Aller", "Ctrl+F", Some(Icon::Magnifier), false, Command::Find);
-        add(searchable, "Occurrence suivante", "Aller", "F3", Some(Icon::ArrowDown), false, Command::FindNext);
-        add(searchable, "Occurrence précédente", "Aller", "Maj+F3", Some(Icon::ArrowUp), false, Command::FindPrevious);
-        add(text.is_some(), "Filtrer les blocs…", "Aller", "Ctrl+Maj+F", Some(Icon::Funnel), false, Command::FocusFilter);
-        add(text.is_some_and(TextTab::is_ready) || merge.is_some_and(MergeTab::is_ready), "Aller à la ligne…", "Aller", "Ctrl+G", Some(Icon::Goto), false, Command::GoToLine);
-        add(tab.is_some_and(Tab::can_save), "Enregistrer", "Fichier", "Ctrl+S", Some(Icon::Save), false, Command::Save);
-        add(tab.is_some(), "Recharger", "Fichier", "F5", Some(Icon::Reload), false, Command::Reload);
-        add(tab.is_some(), "Fermer l'onglet", "Fichier", "Ctrl+W", Some(Icon::Cross), false, Command::CloseTab);
-        add(has_blocks, "Différence suivante", "Aller", "Ctrl+↓", Some(Icon::ArrowDown), false, Command::NextBlock);
-        add(has_blocks, "Différence précédente", "Aller", "Ctrl+↑", Some(Icon::ArrowUp), false, Command::PreviousBlock);
-        add(has_blocks && merge.is_none(), "Envoyer le bloc à droite", "Édition", "Ctrl+→", Some(Icon::PushRight), false, Command::PushRight);
-        add(has_blocks && merge.is_none(), "Envoyer le bloc à gauche", "Édition", "Ctrl+←", Some(Icon::ArrowLeft), false, Command::PushLeft);
-        add(text.is_some_and(TextTab::can_undo) || merge.is_some_and(MergeTab::can_undo), "Annuler", "Édition", "Ctrl+Z", Some(Icon::Undo), false, Command::Undo);
-        add(text.is_some_and(TextTab::can_redo) || merge.is_some_and(MergeTab::can_redo), "Rétablir", "Édition", "Ctrl+Y", Some(Icon::Redo), false, Command::Redo);
-        add(true, "Espaces stricts", "Comparaison", "", Some(Icon::Whitespace), whitespace == Whitespace::Exact, Command::SetWhitespace(Whitespace::Exact));
-        add(true, "Ignorer les espaces de fin", "Comparaison", "", Some(Icon::Whitespace), whitespace == Whitespace::IgnoreTrailing, Command::SetWhitespace(Whitespace::IgnoreTrailing));
-        add(true, "Ignorer tous les espaces", "Comparaison", "", Some(Icon::Whitespace), whitespace == Whitespace::IgnoreAll, Command::SetWhitespace(Whitespace::IgnoreAll));
-        add(true, "Ignorer la casse", "Comparaison", "", Some(Icon::Case), self.diff_options.ignore_case, Command::ToggleCase);
-        add(true, "Différences seulement", "Dossiers", "", Some(Icon::Folder), self.differences_only, Command::ToggleDifferencesOnly);
-        add(true, "Respecter .gitignore", "Dossiers", "", Some(Icon::Folder), self.scan_options.respect_gitignore, Command::ToggleGitignore);
-        add(is_folder, "Tout déplier", "Dossiers", "", Some(Icon::Folder), false, Command::SetAllExpanded(true));
-        add(is_folder, "Tout replier", "Dossiers", "", Some(Icon::Folder), false, Command::SetAllExpanded(false));
+        add(searchable, tr!("Search in the text…"), tr!("Go"), "Ctrl+F", Some(Icon::Magnifier), false, Command::Find);
+        add(searchable, tr!("Next match"), tr!("Go"), "F3", Some(Icon::ArrowDown), false, Command::FindNext);
+        add(searchable, tr!("Previous match"), tr!("Go"), tr!("Shift+F3"), Some(Icon::ArrowUp), false, Command::FindPrevious);
+        add(text.is_some(), tr!("Filter blocks…"), tr!("Go"), tr!("Ctrl+Shift+F"), Some(Icon::Funnel), false, Command::FocusFilter);
+        add(text.is_some_and(TextTab::is_ready) || merge.is_some_and(MergeTab::is_ready), tr!("Go to line…"), tr!("Go"), "Ctrl+G", Some(Icon::Goto), false, Command::GoToLine);
+        add(tab.is_some_and(Tab::can_save), tr!("Save"), tr!("File"), "Ctrl+S", Some(Icon::Save), false, Command::Save);
+        add(tab.is_some(), tr!("Reload"), tr!("File"), "F5", Some(Icon::Reload), false, Command::Reload);
+        add(tab.is_some(), tr!("Close tab"), tr!("File"), "Ctrl+W", Some(Icon::Cross), false, Command::CloseTab);
+        add(has_blocks, tr!("Next difference"), tr!("Go"), "Ctrl+↓", Some(Icon::ArrowDown), false, Command::NextBlock);
+        add(has_blocks, tr!("Previous difference"), tr!("Go"), "Ctrl+↑", Some(Icon::ArrowUp), false, Command::PreviousBlock);
+        add(has_blocks && merge.is_none(), tr!("Send the block to the right"), tr!("Editing"), "Ctrl+→", Some(Icon::PushRight), false, Command::PushRight);
+        add(has_blocks && merge.is_none(), tr!("Send the block to the left"), tr!("Editing"), "Ctrl+←", Some(Icon::ArrowLeft), false, Command::PushLeft);
+        add(text.is_some_and(TextTab::can_undo) || merge.is_some_and(MergeTab::can_undo), tr!("Cancel"), tr!("Editing"), "Ctrl+Z", Some(Icon::Undo), false, Command::Undo);
+        add(text.is_some_and(TextTab::can_redo) || merge.is_some_and(MergeTab::can_redo), tr!("Redo"), tr!("Editing"), "Ctrl+Y", Some(Icon::Redo), false, Command::Redo);
+        add(true, tr!("Strict spaces"), tr!("Comparison"), "", Some(Icon::Whitespace), whitespace == Whitespace::Exact, Command::SetWhitespace(Whitespace::Exact));
+        add(true, tr!("Ignore trailing spaces"), tr!("Comparison"), "", Some(Icon::Whitespace), whitespace == Whitespace::IgnoreTrailing, Command::SetWhitespace(Whitespace::IgnoreTrailing));
+        add(true, tr!("Ignore all spaces"), tr!("Comparison"), "", Some(Icon::Whitespace), whitespace == Whitespace::IgnoreAll, Command::SetWhitespace(Whitespace::IgnoreAll));
+        add(true, tr!("Ignore case"), tr!("Comparison"), "", Some(Icon::Case), self.diff_options.ignore_case, Command::ToggleCase);
+        add(true, tr!("Differences only"), tr!("Folders"), "", Some(Icon::Folder), self.differences_only, Command::ToggleDifferencesOnly);
+        add(true, tr!("Respect .gitignore"), tr!("Folders"), "", Some(Icon::Folder), self.scan_options.respect_gitignore, Command::ToggleGitignore);
+        add(is_folder, tr!("Expand all"), tr!("Folders"), "", Some(Icon::Folder), false, Command::SetAllExpanded(true));
+        add(is_folder, tr!("Collapse all"), tr!("Folders"), "", Some(Icon::Folder), false, Command::SetAllExpanded(false));
         for kind in ThemeKind::ALL {
-            let name = format!("Thème : {}", kind.name());
-            add(true, &name, "Apparence", "", Some(Icon::ColorScale), self.theme == kind, Command::SetTheme(kind));
+            let name = tr!("Theme: {}", kind.name());
+            add(true, &name, tr!("Appearance"), "", Some(Icon::ColorScale), self.theme == kind, Command::SetTheme(kind));
         }
         for tone in CodeTone::ALL {
             let icon = if tone == CodeTone::Dark { Icon::Moon } else { Icon::Sun };
-            add(true, tone.name(), "Apparence", "", Some(icon), self.code_tone == tone, Command::SetCodeTone(tone));
+            add(true, tone.name(), tr!("Appearance"), "", Some(icon), self.code_tone == tone, Command::SetCodeTone(tone));
         }
         for links in [LinkStyle::Lines, LinkStyle::Ribbons] {
-            add(true, links.name(), "Apparence", "", Some(Icon::Ribbon), self.links == links, Command::SetLinks(links));
+            add(true, links.name(), tr!("Appearance"), "", Some(Icon::Ribbon), self.links == links, Command::SetLinks(links));
         }
         let verre = self.theme == ThemeKind::Verre;
-        add(verre && self.host_fonts.is_none(), "Fenêtre transparente", "Apparence", "", Some(Icon::ColorScale), self.transparent, Command::ToggleTransparency);
-        add(true, "Police du texte…", "Apparence", "", Some(Icon::Font), false, Command::OpenFontDialog);
-        add(true, "Agrandir le texte", "Apparence", "Ctrl++", Some(Icon::Font), false, Command::ChangeCodeSize(1.0));
-        add(true, "Réduire le texte", "Apparence", "Ctrl+-", Some(Icon::Font), false, Command::ChangeCodeSize(-1.0));
-        add(true, "Taille de texte par défaut", "Apparence", "Ctrl+0", Some(Icon::Font), false, Command::ResetCodeSize);
-        add(true, "Retour à la ligne", "Apparence", "Alt+Z", Some(Icon::Wrap), self.shown_wrap(), Command::ToggleWrap);
-        add(true, "Aligner les lignes", "Apparence", "Alt+L", Some(Icon::Align), self.aligned_lines, Command::ToggleAligned);
-        add(true, "Différences seules", "Apparence", "Alt+D", Some(Icon::Fold), self.context_only, Command::ToggleContext);
+        add(verre && self.host_fonts.is_none(), tr!("Transparent window"), tr!("Appearance"), "", Some(Icon::ColorScale), self.transparent, Command::ToggleTransparency);
+        add(true, tr!("Text font…"), tr!("Appearance"), "", Some(Icon::Font), false, Command::OpenFontDialog);
+        add(true, tr!("Larger text"), tr!("Appearance"), "Ctrl++", Some(Icon::Font), false, Command::ChangeCodeSize(1.0));
+        add(true, tr!("Smaller text"), tr!("Appearance"), "Ctrl+-", Some(Icon::Font), false, Command::ChangeCodeSize(-1.0));
+        add(true, tr!("Default text size"), tr!("Appearance"), "Ctrl+0", Some(Icon::Font), false, Command::ResetCodeSize);
+        add(true, tr!("Word wrap"), tr!("Appearance"), "Alt+Z", Some(Icon::Wrap), self.shown_wrap(), Command::ToggleWrap);
+        add(true, tr!("Align lines"), tr!("Appearance"), "Alt+L", Some(Icon::Align), self.aligned_lines, Command::ToggleAligned);
+        add(true, tr!("Only differences"), tr!("Appearance"), "Alt+D", Some(Icon::Fold), self.context_only, Command::ToggleContext);
         for (lines, name) in CONTEXT_CHOICES {
-            add(true, name, "Apparence", "", Some(Icon::Fold), self.context_lines == lines, Command::SetContextLines(lines));
+            let name = i18n::tr(name);
+            add(true, name, tr!("Appearance"), "", Some(Icon::Fold), self.context_lines == lines, Command::SetContextLines(lines));
         }
         let is_json = text.is_some_and(TextTab::is_json);
         let json_ready = is_json && text.is_some_and(TextTab::is_ready);
         let json = self.current_json_options();
         let structural = text.filter(|tab| tab.is_json()).map_or(self.json_structural, TextTab::is_structural);
-        add(true, "Comparaison structurelle JSON", "JSON", "", Some(Icon::Braces), structural, Command::ToggleJsonStructural);
-        add(json_ready, "Changements JSON…", "JSON", "", Some(Icon::List), false, Command::JsonSummary);
-        add(json_ready, "Réaligner le JSON", "JSON", "", Some(Icon::Align), false, Command::Realign);
+        add(true, tr!("Structural JSON comparison"), "JSON", "", Some(Icon::Braces), structural, Command::ToggleJsonStructural);
+        add(json_ready, tr!("JSON changes…"), "JSON", "", Some(Icon::List), false, Command::JsonSummary);
+        add(json_ready, tr!("Realign the JSON"), "JSON", "", Some(Icon::Align), false, Command::Realign);
         for (order, name) in JSON_KEY_ORDERS {
+            let name = i18n::tr(name);
             add(true, name, "JSON", "", Some(Icon::Braces), json.key_order == order, Command::SetJsonKeyOrder(order));
         }
-        add(true, "Tableaux sans ordre", "JSON", "", Some(Icon::Braces), json.array_order == ArrayOrder::Unordered, Command::ToggleJsonUnorderedArrays);
-        add(true, "Nombres comparés par valeur", "JSON", "", Some(Icon::Braces), json.numbers_by_value, Command::ToggleJsonNumbersByValue);
-        add(true, "Chaînes comparées par valeur", "JSON", "", Some(Icon::Braces), json.strings_by_value, Command::ToggleJsonStringsByValue);
-        add(true, "Référence JSON : gauche", "JSON", "", Some(Icon::Braces), json.reference == Side::Left, Command::SetJsonReference(Side::Left));
-        add(true, "Référence JSON : droite", "JSON", "", Some(Icon::Braces), json.reference == Side::Right, Command::SetJsonReference(Side::Right));
+        add(true, tr!("Unordered arrays"), "JSON", "", Some(Icon::Braces), json.array_order == ArrayOrder::Unordered, Command::ToggleJsonUnorderedArrays);
+        add(true, tr!("Numbers compared by value"), "JSON", "", Some(Icon::Braces), json.numbers_by_value, Command::ToggleJsonNumbersByValue);
+        add(true, tr!("Strings compared by value"), "JSON", "", Some(Icon::Braces), json.strings_by_value, Command::ToggleJsonStringsByValue);
+        add(true, tr!("JSON reference: left"), "JSON", "", Some(Icon::Braces), json.reference == Side::Left, Command::SetJsonReference(Side::Left));
+        add(true, tr!("JSON reference: right"), "JSON", "", Some(Icon::Braces), json.reference == Side::Right, Command::SetJsonReference(Side::Right));
         let documents = self.extract_options;
         let typography = Typography::of(&documents.normalization);
-        add(true, "Modifications suivies : texte final", "Documents", "", Some(Icon::FileText), documents.revision == Revision::Final, Command::SetDocRevision(Revision::Final));
-        add(true, "Modifications suivies : texte d'origine", "Documents", "", Some(Icon::FileText), documents.revision == Revision::Original, Command::SetDocRevision(Revision::Original));
+        add(true, tr!("Tracked changes: final text"), tr!("Documents"), "", Some(Icon::FileText), documents.revision == Revision::Final, Command::SetDocRevision(Revision::Final));
+        add(true, tr!("Tracked changes: original text"), tr!("Documents"), "", Some(Icon::FileText), documents.revision == Revision::Original, Command::SetDocRevision(Revision::Original));
         for (notes, name) in DOC_NOTES {
-            add(true, name, "Documents", "", Some(Icon::FileText), documents.notes == notes, Command::SetDocNotes(notes));
+            let name = i18n::tr(name);
+            add(true, name, tr!("Documents"), "", Some(Icon::FileText), documents.notes == notes, Command::SetDocNotes(notes));
         }
-        add(true, "Adresses des liens", "Documents", "", Some(Icon::FileText), documents.link_targets, Command::ToggleDocLinks);
-        add(true, "Repères d'images", "Documents", "", Some(Icon::FileText), documents.images, Command::ToggleDocImages);
-        add(true, "Commentaires des documents", "Documents", "", Some(Icon::FileText), documents.comments, Command::ToggleDocComments);
-        add(true, "En-têtes et pieds de page", "Documents", "", Some(Icon::FileText), documents.headers_footers, Command::ToggleDocHeadersFooters);
+        add(true, tr!("Link addresses"), tr!("Documents"), "", Some(Icon::FileText), documents.link_targets, Command::ToggleDocLinks);
+        add(true, tr!("Image placeholders"), tr!("Documents"), "", Some(Icon::FileText), documents.images, Command::ToggleDocImages);
+        add(true, tr!("Document comments"), tr!("Documents"), "", Some(Icon::FileText), documents.comments, Command::ToggleDocComments);
+        add(true, tr!("Headers and footers"), tr!("Documents"), "", Some(Icon::FileText), documents.headers_footers, Command::ToggleDocHeadersFooters);
         for (level, name) in DOC_TYPOGRAPHY {
-            add(true, name, "Documents", "", Some(Icon::FileText), typography == level, Command::SetDocTypography(level));
+            let name = i18n::tr(name);
+            add(true, name, tr!("Documents"), "", Some(Icon::FileText), typography == level, Command::SetDocTypography(level));
         }
         for (mode, name) in PDF_PARAGRAPHS {
-            add(true, &format!("PDF, {}", name.to_lowercase()), "Documents", "", Some(Icon::FileText), documents.pdf_paragraphs == mode, Command::SetPdfParagraphs(mode));
+            let name = i18n::tr(name);
+            add(true, &format!("PDF, {}", name.to_lowercase()), tr!("Documents"), "", Some(Icon::FileText), documents.pdf_paragraphs == mode, Command::SetPdfParagraphs(mode));
         }
-        add(true, "PDF, en-têtes, pieds et numéros de page", "Documents", "", Some(Icon::FileText), documents.pdf_headers_footers, Command::TogglePdfHeadersFooters);
-        add(true, "À propos de BioMerge", "Aide", "", Some(Icon::Info), false, Command::About);
-        add(true, if self.host_fonts.is_some() { "Revenir aux panneaux" } else { "Quitter" }, "Fichier", "Ctrl+Q", Some(Icon::Quit), false, Command::Quit);
+        add(true, tr!("PDF, headers, footers and page numbers"), tr!("Documents"), "", Some(Icon::FileText), documents.pdf_headers_footers, Command::TogglePdfHeadersFooters);
+        add(true, tr!("About BioMerge"), tr!("Help"), "", Some(Icon::Info), false, Command::About);
+        add(true, if self.host_fonts.is_some() { tr!("Back to the panels") } else { tr!("Quit") }, tr!("File"), "Ctrl+Q", Some(Icon::Quit), false, Command::Quit);
         for (index, tab) in self.tabs.iter().enumerate() {
-            let name = format!("Onglet : {}", tab.title());
-            add(index != self.active, &name, "Onglets", "", Some(Icon::File), false, Command::ActivateTab(index));
+            let name = tr!("Tab: {}", tab.title());
+            add(index != self.active, &name, tr!("Tabs"), "", Some(Icon::File), false, Command::ActivateTab(index));
         }
         entries
     }
@@ -1739,7 +1747,7 @@ impl App {
         };
         let button = Rect::from_min_size(pos2(bar.left(), center_y - size / 2.0), vec2(size, size));
         let response = ui.interact(button, ui.scope_id().with("menu-button"), Sense::click());
-        response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Menu"));
+        response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, tr!("Menu")));
         let open = Popup::is_id_open(ui.ctx(), Popup::default_response_id(&response));
         let active = response.hovered() || open;
         let painter = ui.painter();
@@ -1819,13 +1827,13 @@ impl App {
         icons::paint(ui.painter(), Icon::Funnel, funnel, if active { chrome.accent } else { chrome.text_dim });
         let _ = ui
             .interact(funnel.expand(4.0), ui.scope_id().with("folder-filter-help"), Sense::hover())
-            .on_hover_text(FOLDER_FILTER_HELP);
+            .on_hover_text(i18n::tr(FOLDER_FILTER_HELP));
         let mut text_right = group.right() - 8.0;
         let mut apply_now = false;
         if !self.folder_filter.is_empty() {
             let clear = icons::square(pos2(text_right - 9.0, center_y), 20.0);
             let clear_id = ui.scope_id().with("folder-filter-clear");
-            if widgets::icon_button(ui, chrome, clear, clear_id, Icon::Cross, "Effacer le filtre des noms", chrome.text_dim).clicked() {
+            if widgets::icon_button(ui, chrome, clear, clear_id, Icon::Cross, tr!("Clear the name filter"), chrome.text_dim).clicked() {
                 self.folder_filter.clear();
                 apply_now = true;
             }
@@ -1839,12 +1847,12 @@ impl App {
             egui::TextEdit::singleline(&mut self.folder_filter)
                 .id(id)
                 .font(FontId::proportional(13.0))
-                .hint_text("Filtrer les noms : *.rs -target/")
+                .hint_text(tr!("Filter names: *.rs -target/"))
                 .frame(Frame::NONE)
                 .margin(Margin::ZERO)
                 .desired_width(inner.width()),
         );
-        ui.ctx().accesskit_node_builder(response.id, |builder| builder.set_label("Filtrer les noms"));
+        ui.ctx().accesskit_node_builder(response.id, |builder| builder.set_label(tr!("Filter names")));
         if focus {
             response.request_focus();
         }
@@ -1896,7 +1904,7 @@ impl App {
         if !tab.query().is_empty() {
             let clear = icons::square(pos2(text_right - 9.0, center_y), 20.0);
             let clear_id = ui.scope_id().with("filter-clear");
-            let tip = if filtering { "Effacer le filtre" } else { "Effacer la recherche" };
+            let tip = if filtering { tr!("Clear the filter") } else { tr!("Clear the search") };
             if widgets::icon_button(ui, chrome, clear, clear_id, Icon::Cross, tip, chrome.text_dim).clicked() {
                 tab.query().clear();
                 tab.apply_search();
@@ -1932,13 +1940,13 @@ impl App {
             egui::TextEdit::singleline(tab.query())
                 .id(id)
                 .font(FontId::proportional(13.0))
-                .hint_text(if filtering { "Filtrer les blocs…" } else { "Rechercher…" })
+                .hint_text(if filtering { tr!("Filter blocks…") } else { tr!("Search…") })
                 .frame(Frame::NONE)
                 .margin(Margin::ZERO)
                 .desired_width(inner.width()),
         );
         ui.ctx().accesskit_node_builder(response.id, |builder| {
-            builder.set_label(if filtering { "Filtrer les blocs" } else { "Rechercher dans le texte" });
+            builder.set_label(if filtering { tr!("Filter blocks") } else { tr!("Search in the text") });
         });
         if focus {
             // What is already there is selected, ready to be typed over.
@@ -1974,10 +1982,10 @@ impl App {
 
         let options = *tab.options();
         let toggles = [
-            (Icon::Funnel, filtering, "Filtrer les blocs (Ctrl+Maj+F)"),
-            (Icon::AccentE, options.match_case, "Respecter les accents et la casse"),
-            (Icon::Regex, options.regex, "Expression régulière"),
-            (Icon::WholeWord, options.whole_words, "Mots entiers"),
+            (Icon::Funnel, filtering, tr!("Filter blocks (Ctrl+Shift+F)")),
+            (Icon::AccentE, options.match_case, tr!("Match accents and case")),
+            (Icon::Regex, options.regex, tr!("Regular expression")),
+            (Icon::WholeWord, options.whole_words, tr!("Whole words")),
         ];
         let skipped = if can_filter { 0 } else { 1 };
         for (index, (icon, on, tip)) in toggles.into_iter().enumerate().skip(skipped) {
@@ -2137,7 +2145,7 @@ impl App {
                 painter.circle_filled(dot, if style == Chrome::Verre { 3.5 } else { 3.0 }, warning);
             }
             let close_response = ui.interact(close_rect, ui.scope_id().with(("tab-close", index)), Sense::click());
-            close_response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Fermer l'onglet"));
+            close_response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, tr!("Close tab")));
             if close_response.hovered() {
                 painter.rect_filled(close_rect, 4.0, chrome.hover);
             }
@@ -2186,7 +2194,7 @@ impl App {
         } else if conflicted {
             // A file git left in conflict is better resolved than compared.
             let link = ui
-                .add(egui::Label::new(RichText::new("Ce fichier contient des conflits : résoudre en fusion à 3 voies").color(chrome.accent).size(12.0)).sense(Sense::click()))
+                .add(egui::Label::new(RichText::new(tr!("This file contains conflicts: resolve in a 3-way merge")).color(chrome.accent).size(12.0)).sense(Sense::click()))
                 .on_hover_cursor(egui::CursorIcon::PointingHand);
             if link.clicked() {
                 commands.push(Command::ResolveConflicts);
@@ -2289,7 +2297,7 @@ impl App {
                                     egui::Label::new(RichText::new(elide_path(path)).font(FontId::monospace(11.5)).color(chrome.accent))
                                         .sense(Sense::click()),
                                 )
-                                .on_hover_text(format!("{path}\nCliquer pour copier le chemin JSON"))
+                                .on_hover_text(tr!("{path}\nClick to copy the JSON path"))
                                 .on_hover_cursor(egui::CursorIcon::PointingHand);
                             if response.clicked() {
                                 ui.ctx().copy_text(path.clone());
@@ -2307,9 +2315,9 @@ impl App {
                 }
                 if chrome.chrome == Chrome::Graphite {
                     let hints: &[(&str, &str)] = match self.tabs.get(self.active) {
-                        Some(Tab::Merge(_)) => &[("F8", "conflit suivant"), ("Ctrl →", "prendre la gauche")],
-                        Some(Tab::Folder(_)) => &[("Ctrl →", "copier à droite")],
-                        Some(Tab::Text(_)) => &[("Ctrl ↓", "bloc suivant"), ("Ctrl →", "envoyer")],
+                        Some(Tab::Merge(_)) => &[("F8", tr!("next conflict")), ("Ctrl →", tr!("take the left"))],
+                        Some(Tab::Folder(_)) => &[("Ctrl →", tr!("copy to the right"))],
+                        Some(Tab::Text(_)) => &[("Ctrl ↓", tr!("next block")), ("Ctrl →", tr!("send"))],
                         None => &[],
                     };
                     ui.label(RichText::new("|").color(Color32::from_rgb(0x3a, 0x3a, 0x3d)).size(12.0));
@@ -2325,7 +2333,7 @@ impl App {
             });
         });
         if let Some(path) = copied {
-            self.notice = Some((format!("Copié : {path}"), ui.input(|i| i.time)));
+            self.notice = Some((tr!("Copied: {path}"), ui.input(|i| i.time)));
         }
     }
 
@@ -2337,7 +2345,7 @@ impl App {
         let items = self.active_status_items();
         let toggles = self.toggle_list();
         const BUTTON: f32 = 36.0;
-        let rank = self.block_rank().map(|(current, total)| format!("{current} sur {total}"));
+        let rank = self.block_rank().map(|(current, total)| tr!("{current} of {total}"));
         let rank_width = rank.as_ref().map_or(0.0, |rank| text_width(ui, rank, widgets::semibold(12.5)).max(48.0) + 16.0);
         let counts_values = items.iter().find_map(|item| match item {
             StatusItem::Counts { deletions, insertions, changes } => Some([*changes, *insertions, *deletions]),
@@ -2385,21 +2393,21 @@ impl App {
             response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
         };
         if has_blocks {
-            if round_button(ui, &mut x, "previous", Some(Icon::ChevronUp), None, false, "Différence précédente (Ctrl+↑)") {
+            if round_button(ui, &mut x, "previous", Some(Icon::ChevronUp), None, false, tr!("Previous difference (Ctrl+↑)")) {
                 commands.push(Command::PreviousBlock);
             }
             if let Some(rank) = &rank {
                 ui.painter().text(pos2(x + rank_width / 2.0 - 1.0, y), Align2::CENTER_CENTER, rank, widgets::semibold(12.5), chrome.text);
             }
             x += rank_width;
-            if round_button(ui, &mut x, "next", Some(Icon::ChevronDown), None, false, "Différence suivante (Ctrl+↓)") {
+            if round_button(ui, &mut x, "next", Some(Icon::ChevronDown), None, false, tr!("Next difference (Ctrl+↓)")) {
                 commands.push(Command::NextBlock);
             }
             rule(ui.painter(), &mut x);
         }
         if let Some(values) = counts_values {
             let colors = [look.gap.change.mark, look.gap.insert.mark, look.gap.delete.mark];
-            let words = ["modifications", "ajouts", "retraits"];
+            let words = [tr!("changes"), tr!("additions"), tr!("removals")];
             for index in 0..3 {
                 let text = values[index].to_string();
                 let start = x + 6.0;
@@ -2418,18 +2426,18 @@ impl App {
             }
         }
         rule(ui.painter(), &mut x);
-        if round_button(ui, &mut x, "smaller", None, Some(("A−", 12.0)), false, "Réduire le texte") {
+        if round_button(ui, &mut x, "smaller", None, Some(("A−", 12.0)), false, tr!("Smaller text")) {
             commands.push(Command::ChangeCodeSize(-1.0));
         }
         let size_rect = Rect::from_min_size(pos2(x - 2.0, y - 12.0), vec2(28.0, 24.0));
         ui.painter().text(size_rect.center(), Align2::CENTER_CENTER, &size_text, widgets::semibold(12.5), chrome.text);
         let size_response = ui.interact(size_rect, ui.scope_id().with("dock-size"), Sense::click());
-        size_response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Taille du code"));
-        if size_response.on_hover_text("Taille du code : un clic revient à la taille par défaut").clicked() {
+        size_response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, tr!("Code size")));
+        if size_response.on_hover_text(tr!("Code size: one click restores the default size")).clicked() {
             commands.push(Command::ResetCodeSize);
         }
         x += 28.0;
-        if round_button(ui, &mut x, "larger", None, Some(("A+", 15.0)), false, "Agrandir le texte") {
+        if round_button(ui, &mut x, "larger", None, Some(("A+", 15.0)), false, tr!("Larger text")) {
             commands.push(Command::ChangeCodeSize(1.0));
         }
         // The corners: the message of the moment on the left, the facts of the file on the right.
@@ -2465,26 +2473,26 @@ impl App {
     fn toggle_list(&self) -> Vec<Toggle> {
         let whitespace = self.diff_options.whitespace;
         let (next, tip) = match whitespace {
-            Whitespace::Exact => (Whitespace::IgnoreTrailing, "Espaces : tous comparés"),
-            Whitespace::IgnoreTrailing => (Whitespace::IgnoreAll, "Espaces : fins de ligne ignorées"),
-            Whitespace::IgnoreAll => (Whitespace::Exact, "Espaces : tous ignorés"),
+            Whitespace::Exact => (Whitespace::IgnoreTrailing, tr!("Spaces: all compared")),
+            Whitespace::IgnoreTrailing => (Whitespace::IgnoreAll, tr!("Spaces: line ends ignored")),
+            Whitespace::IgnoreAll => (Whitespace::Exact, tr!("Spaces: all ignored")),
         };
         let mut toggles = vec![
-            Toggle { icon: Icon::Whitespace, short: "Espaces", lit: whitespace != Whitespace::Exact, tip, command: Command::SetWhitespace(next) },
-            Toggle { icon: Icon::Case, short: "Casse", lit: self.diff_options.ignore_case, tip: "Ignorer la casse", command: Command::ToggleCase },
-            Toggle { icon: Icon::Ignore, short: "Règles", lit: !self.compiled_rules.is_empty(), tip: "Règles d'ignorance…", command: Command::OpenIgnoreRules },
-            Toggle { icon: Icon::Wrap, short: "Retour ligne", lit: self.shown_wrap(), tip: "Retour à la ligne (Alt+Z)", command: Command::ToggleWrap },
-            Toggle { icon: Icon::Align, short: "Aligner", lit: self.aligned_lines, tip: "Aligner les lignes (Alt+L)", command: Command::ToggleAligned },
-            Toggle { icon: Icon::Fold, short: "Différences seules", lit: self.context_only, tip: "Différences seules (Alt+D)", command: Command::ToggleContext },
-            Toggle { icon: Icon::Funnel, short: "Dossiers : différences", lit: self.differences_only, tip: "Dossiers : différences seulement", command: Command::ToggleDifferencesOnly },
-            Toggle { icon: Icon::EyeOff, short: ".gitignore", lit: self.scan_options.respect_gitignore, tip: "Dossiers : respecter .gitignore", command: Command::ToggleGitignore },
+            Toggle { icon: Icon::Whitespace, short: tr!("Spaces"), lit: whitespace != Whitespace::Exact, tip, command: Command::SetWhitespace(next) },
+            Toggle { icon: Icon::Case, short: tr!("Case"), lit: self.diff_options.ignore_case, tip: tr!("Ignore case"), command: Command::ToggleCase },
+            Toggle { icon: Icon::Ignore, short: tr!("Rules"), lit: !self.compiled_rules.is_empty(), tip: tr!("Ignore rules…"), command: Command::OpenIgnoreRules },
+            Toggle { icon: Icon::Wrap, short: tr!("Wrap"), lit: self.shown_wrap(), tip: tr!("Word wrap (Alt+Z)"), command: Command::ToggleWrap },
+            Toggle { icon: Icon::Align, short: tr!("Align"), lit: self.aligned_lines, tip: tr!("Align lines (Alt+L)"), command: Command::ToggleAligned },
+            Toggle { icon: Icon::Fold, short: tr!("Only differences"), lit: self.context_only, tip: tr!("Differences only (Alt+D)"), command: Command::ToggleContext },
+            Toggle { icon: Icon::Funnel, short: tr!("Folders: differences"), lit: self.differences_only, tip: tr!("Folders: differences only"), command: Command::ToggleDifferencesOnly },
+            Toggle { icon: Icon::EyeOff, short: ".gitignore", lit: self.scan_options.respect_gitignore, tip: tr!("Folders: respect .gitignore"), command: Command::ToggleGitignore },
         ];
         // Only where it means something: a JSON tab, a merge.
         if let Some(Tab::Text(tab)) = self.tabs.get(self.active).filter(|tab| matches!(tab, Tab::Text(t) if t.is_json())) {
-            toggles.push(Toggle { icon: Icon::Braces, short: "JSON", lit: tab.is_structural(), tip: "Comparaison structurelle JSON", command: Command::ToggleJsonStructural });
+            toggles.push(Toggle { icon: Icon::Braces, short: "JSON", lit: tab.is_structural(), tip: tr!("Structural JSON comparison"), command: Command::ToggleJsonStructural });
         }
         if let Some(Tab::Merge(tab)) = self.tabs.get(self.active) {
-            toggles.push(Toggle { icon: Icon::History, short: "Ancêtre", lit: tab.shows_base(), tip: "Afficher l'ancêtre commun (Alt+B)", command: Command::ToggleBase });
+            toggles.push(Toggle { icon: Icon::History, short: tr!("Ancestor"), lit: tab.shows_base(), tip: tr!("Show the common ancestor (Alt+B)"), command: Command::ToggleBase });
         }
         toggles
     }
@@ -2522,9 +2530,9 @@ impl App {
                 ui.add_space(rect.height() * 0.34);
                 ui.label(RichText::new("BioMerge").font(widgets::semibold(26.0)).color(chrome.text));
                 ui.add_space(4.0);
-                ui.label(RichText::new("Compare des fichiers et des dossiers").color(chrome.text_dim));
+                ui.label(RichText::new(tr!("Compares files and folders")).color(chrome.text_dim));
                 ui.add_space(20.0);
-                if ui.add_sized([210.0, 34.0], primary_button(chrome, "Nouvelle comparaison")).clicked() {
+                if ui.add_sized([210.0, 34.0], primary_button(chrome, tr!("New comparison"))).clicked() {
                     commands.push(Command::OpenDialog);
                 }
             });
@@ -2578,9 +2586,9 @@ impl App {
             let modal = egui::Modal::new(egui::Id::unique("about")).frame(dialog_frame(chrome)).show(ctx, |ui| {
                 ui.set_width(340.0);
                 ui.label(RichText::new("BioMerge").font(widgets::semibold(18.0)));
-                ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(chrome.text_dim));
+                ui.label(RichText::new(tr!("Version {}", env!("CARGO_PKG_VERSION"))).color(chrome.text_dim));
                 ui.add_space(10.0);
-                ui.label("Comparaison de fichiers et de dossiers, écrite en Rust.");
+                ui.label(tr!("File and folder comparison, written in Rust."));
             });
             if modal.should_close() {
                 self.about = false;
@@ -2612,14 +2620,14 @@ impl App {
     /// A line number to type, in the place and the look of the palette.
     fn show_go_to_line(&mut self, ctx: &egui::Context, chrome: &UiPalette) {
         // The panes of the tab: their buttons, their letters, their line counts and the one in use.
-        type Panes = (&'static [(&'static str, &'static str)], &'static [char], Vec<usize>, usize);
+        type Panes = (Vec<(&'static str, &'static str)>, &'static [char], Vec<usize>, usize);
         let panes: Option<Panes> = match self.tabs.get(self.active) {
             Some(Tab::Text(tab)) => tab.line_counts().map(|counts| {
-                let buttons: &[(&str, &str)] = &[("Gauche", "Côté gauche"), ("Droite", "Côté droit")];
+                let buttons = vec![(tr!("Left"), tr!("Left side")), (tr!("Right"), tr!("Right side"))];
                 (buttons, &['g', 'd'][..], counts.to_vec(), tab.caret_side().unwrap_or(Side::Left).index())
             }),
             Some(Tab::Merge(tab)) => tab.line_counts().map(|counts| {
-                let buttons: &[(&str, &str)] = &[("Gauche", "Version locale"), ("Résultat", "Résultat"), ("Droite", "Version distante")];
+                let buttons = vec![(tr!("Left"), tr!("Local version")), (tr!("Result"), tr!("Result")), (tr!("Right"), tr!("Remote version"))];
                 (buttons, &['g', 'r', 'd'][..], counts.to_vec(), tab.caret_pane().unwrap_or(1))
             }),
             _ => None,
@@ -2680,13 +2688,13 @@ impl App {
                 egui::TextEdit::singleline(&mut prompt.text)
                     .id(ui.scope_id().with("go-to-line-number"))
                     .font(FontId::proportional(14.0))
-                    .hint_text("Aller à la ligne…")
+                    .hint_text(tr!("Go to line…"))
                     .frame(Frame::NONE)
                     .margin(Margin::ZERO)
                     .desired_width(inner.width()),
             );
             ui.ctx().accesskit_node_builder(response.id, |builder| {
-                builder.set_label("Numéro de ligne");
+                builder.set_label(tr!("Line number"));
             });
             if !prompt.focus_done || !response.has_focus() {
                 prompt.focus_done = true;
@@ -2699,12 +2707,12 @@ impl App {
 
             let (hint, _) = ui.allocate_exact_size(vec2(width, 34.0), Sense::hover());
             let (text, color) = if prompt.invalid {
-                ("Tape un numéro de ligne".to_owned(), chrome.error)
+                (tr!("Type a line number").to_owned(), chrome.error)
             } else {
-                (format!("De 1 à {}", counts[side.min(counts.len() - 1)]), chrome.text_dim)
+                (tr!("From 1 to {}", counts[side.min(counts.len() - 1)]), chrome.text_dim)
             };
             ui.painter().text(pos2(hint.min.x + 16.0, hint.center().y), Align2::LEFT_CENTER, text, FontId::proportional(12.0), color);
-            let letters_hint = if buttons.len() == 3 { "g:12, r:12 ou d:12 choisit le volet" } else { "g:12 ou d:12 choisit le côté" };
+            let letters_hint = if buttons.len() == 3 { tr!("g:12, r:12 or d:12 picks the pane (left, result, right)") } else { tr!("g:12 or d:12 picks the side (left, right)") };
             ui.painter().text(
                 pos2(hint.max.x - 16.0, hint.center().y),
                 Align2::RIGHT_CENTER,
@@ -2745,9 +2753,9 @@ impl App {
         let modal = egui::Modal::new(egui::Id::unique("open-comparison")).frame(dialog_frame(chrome)).show(ctx, |ui| {
             ui.set_width(600.0);
             ui.spacing_mut().item_spacing.y = 8.0;
-            ui.label(RichText::new("Nouvelle comparaison").font(widgets::semibold(16.0)));
+            ui.label(RichText::new(tr!("New comparison")).font(widgets::semibold(16.0)));
             ui.add_space(6.0);
-            for (side, label) in ["Gauche", "Droite"].into_iter().enumerate() {
+            for (side, label) in [tr!("Left"), tr!("Right")].into_iter().enumerate() {
                 ui.label(RichText::new(label).color(chrome.text_dim).size(12.0));
                 ui.horizontal(|ui| {
                     let (rect, _) = ui.allocate_exact_size(vec2(414.0, FIELD_HEIGHT), Sense::hover());
@@ -2757,14 +2765,14 @@ impl App {
                         ui.scope_id().with(("open", side)),
                         rect,
                         &mut dialog.paths[side],
-                        "Chemin d'un fichier ou d'un dossier",
+                        tr!("Path of a file or folder"),
                         chrome.text,
                         label,
                     );
                     if side == 1 && std::mem::take(&mut dialog.focus_right) {
                         field.request_focus();
                     }
-                    for (text, folder) in [("Fichier…", false), ("Dossier…", true)] {
+                    for (text, folder) in [(tr!("File…"), false), (tr!("Folder…"), true)] {
                         if ui.add_sized([84.0, FIELD_HEIGHT], Button::new(text)).clicked() {
                             let picker = picker.clone();
                             widgets::pick_path(ctx, folder, move |path| {
@@ -2791,9 +2799,9 @@ impl App {
                             ui.set_min_height(32.0);
                             let (icon, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                             icons::paint(ui.painter(), Icon::GitMerge, icons::square(icon.center(), 16.0), chrome.accent);
-                            ui.label(RichText::new("Ce fichier contient des conflits : résoudre en fusion à 3 voies").color(chrome.text));
+                            ui.label(RichText::new(tr!("This file contains conflicts: resolve in a 3-way merge")).color(chrome.text));
                             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.add(primary_button(chrome, "Résoudre")).clicked() {
+                                if ui.add(primary_button(chrome, tr!("Resolve"))).clicked() {
                                     resolve = true;
                                 }
                             });
@@ -2802,15 +2810,15 @@ impl App {
             }
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(primary_button(chrome, "Comparer")).clicked() {
+                if ui.add(primary_button(chrome, tr!("Compare"))).clicked() {
                     submit = true;
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(tr!("Cancel")).clicked() {
                     cancel = true;
                 }
                 ui.add_space((ui.available_width() - 160.0).max(0.0));
-                let response = ui.add(Button::new("Comparer avec HEAD").min_size(vec2(0.0, 32.0)));
-                if response.on_hover_text("Le premier fichier indiqué, contre sa version du dernier commit Git").clicked() {
+                let response = ui.add(Button::new(tr!("Compare with HEAD")).min_size(vec2(0.0, 32.0)));
+                if response.on_hover_text(tr!("The first file given, against its version in the last Git commit")).clicked() {
                     head = true;
                 }
             });
@@ -2826,7 +2834,7 @@ impl App {
                     dialog.conflicted = Some(given[0].clone());
                     dialog.error = None;
                 }
-                _ => dialog.error = Some("Indique un second fichier à comparer".to_owned()),
+                _ => dialog.error = Some(tr!("Give a second file to compare").to_owned()),
             }
         }
         if cancel {
@@ -2841,7 +2849,7 @@ impl App {
                     let waiter = self.close_open_dialog();
                     self.compare_with_head(ctx, path, waiter);
                 }
-                None => dialog.error = Some("Indique un fichier pour le comparer avec HEAD".to_owned()),
+                None => dialog.error = Some(tr!("Give a file to compare it with HEAD").to_owned()),
             }
         } else if submit {
             let paths = dialog.paths.clone().map(|p| PathBuf::from(p.trim()));
@@ -2874,22 +2882,22 @@ impl App {
             return;
         };
         let fields = [
-            ("Ancêtre commun (base)", "Version d'où partent les deux autres ; vide s'il n'y en a pas"),
-            ("Locale (gauche)", "Ta version"),
-            ("Distante (droite)", "La version à fusionner"),
-            ("Résultat", "Fichier où écrire la fusion"),
+            (tr!("Common ancestor (base)"), tr!("The version the other two started from; empty if there is none")),
+            (tr!("Local (left)"), tr!("Your version")),
+            (tr!("Remote (right)"), tr!("The version to merge")),
+            (tr!("Result"), tr!("File to write the merge to")),
         ];
         let modal = egui::Modal::new(egui::Id::unique("new-merge")).frame(dialog_frame(chrome)).show(ctx, |ui| {
             ui.set_width(600.0);
             ui.spacing_mut().item_spacing.y = 8.0;
-            ui.label(RichText::new("Nouvelle fusion à 3 voies").font(widgets::semibold(16.0)));
+            ui.label(RichText::new(tr!("New 3-way merge")).font(widgets::semibold(16.0)));
             ui.add_space(6.0);
             for (slot, (label, hint)) in fields.into_iter().enumerate() {
                 ui.label(RichText::new(label).color(chrome.text_dim).size(12.0));
                 ui.horizontal(|ui| {
                     let (rect, _) = ui.allocate_exact_size(vec2(506.0, FIELD_HEIGHT), Sense::hover());
                     widgets::text_field(ui, chrome, ui.scope_id().with(("merge", slot)), rect, &mut dialog.paths[slot], hint, chrome.text, label);
-                    if ui.add_sized([84.0, FIELD_HEIGHT], Button::new("Fichier…")).clicked() {
+                    if ui.add_sized([84.0, FIELD_HEIGHT], Button::new(tr!("File…"))).clicked() {
                         let picker = picker.clone();
                         widgets::pick_path(ctx, false, move |path| {
                             let _ = picker.send((slot, path));
@@ -2903,10 +2911,10 @@ impl App {
             }
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(primary_button(chrome, "Fusionner")).clicked() {
+                if ui.add(primary_button(chrome, tr!("Merge"))).clicked() {
                     submit = true;
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(tr!("Cancel")).clicked() {
                     cancel = true;
                 }
             });
@@ -2921,11 +2929,11 @@ impl App {
         }
         let [base, local, remote, merged] = dialog.paths.clone().map(|p| PathBuf::from(p.trim()));
         let error = if local.as_os_str().is_empty() || remote.as_os_str().is_empty() || merged.as_os_str().is_empty() {
-            Some("Indique au moins la version locale, la distante et le résultat".to_owned())
+            Some(tr!("Give at least the local version, the remote one and the result").to_owned())
         } else if !local.is_file() && !remote.is_file() {
-            Some("Ni la version locale ni la distante n'existent".to_owned())
+            Some(tr!("Neither the local version nor the remote one exists").to_owned())
         } else if merged.is_dir() {
-            Some(format!("{} est un dossier", merged.display()))
+            Some(tr!("{} is a folder", merged.display()))
         } else {
             None
         };
@@ -2954,8 +2962,8 @@ impl App {
         let modal = egui::Modal::new(egui::Id::unique("code-font")).frame(dialog_frame(chrome)).show(ctx, |ui| {
             ui.set_width(480.0);
             ui.spacing_mut().item_spacing.y = 8.0;
-            ui.label(RichText::new("Police du texte").font(widgets::semibold(16.0)));
-            ui.label(RichText::new("Seules les polices à chasse fixe sont proposées.").color(chrome.text_dim).size(12.0));
+            ui.label(RichText::new(tr!("Text font")).font(widgets::semibold(16.0)));
+            ui.label(RichText::new(tr!("Only monospace fonts are offered.")).color(chrome.text_dim).size(12.0));
             ui.add_space(4.0);
             Frame::new()
                 .fill(chrome.input)
@@ -2970,7 +2978,7 @@ impl App {
                 });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Taille").color(chrome.text_dim));
+                ui.label(RichText::new(tr!("Size")).color(chrome.text_dim));
                 ui.spacing_mut().slider_width = 300.0;
                 ui.add(egui::Slider::new(&mut size, MIN_CODE_SIZE..=MAX_CODE_SIZE).step_by(0.5).suffix(" px"));
             });
@@ -2982,21 +2990,21 @@ impl App {
                 ui.scope_id().with("font-query"),
                 rect,
                 &mut dialog.query,
-                "Rechercher une police…",
+                tr!("Search for a font…"),
                 chrome.text,
-                "Rechercher une police",
+                tr!("Search for a font"),
             );
             let query = dialog.query.trim().to_lowercase();
             egui::ScrollArea::vertical().max_height(280.0).auto_shrink([false, false]).show(ui, |ui| {
                 menu_width(ui, 462.0);
                 if query.is_empty()
-                    && Item::new("Par défaut").checked(current.is_none()).show(ui, chrome).clicked()
+                    && Item::new(tr!("Default")).checked(current.is_none()).show(ui, chrome).clicked()
                 {
                     pick = Some(None);
                 }
                 match &dialog.families {
                     None => {
-                        ui.label(RichText::new("Recherche des polices installées…").color(chrome.text_dim));
+                        ui.label(RichText::new(tr!("Looking for installed fonts…")).color(chrome.text_dim));
                     }
                     Some(families) => {
                         for family in families.iter().filter(|f| f.to_lowercase().contains(&query)) {
@@ -3010,7 +3018,7 @@ impl App {
             });
             ui.add_space(8.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(primary_button(chrome, "Fermer")).clicked() {
+                if ui.add(primary_button(chrome, tr!("Close"))).clicked() {
                     close = true;
                 }
             });
@@ -3035,18 +3043,18 @@ impl App {
         let mut answer = None;
         egui::Modal::new(egui::Id::unique("confirm")).frame(dialog_frame(chrome)).show(ctx, |ui| {
             ui.set_width(400.0);
-            ui.label(RichText::new("Modifications non enregistrées").font(widgets::semibold(15.0)));
+            ui.label(RichText::new(tr!("Unsaved changes")).font(widgets::semibold(15.0)));
             ui.add_space(4.0);
-            ui.label("Les enregistrer avant de continuer ?");
+            ui.label(tr!("Save them before continuing?"));
             ui.add_space(14.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(primary_button(chrome, "Enregistrer")).clicked() {
+                if ui.add(primary_button(chrome, tr!("Save"))).clicked() {
                     answer = Some(Answer::Save);
                 }
-                if ui.button("Ne pas enregistrer").clicked() {
+                if ui.button(tr!("Don't save")).clicked() {
                     answer = Some(Answer::Discard);
                 }
-                if ui.button("Annuler").clicked() {
+                if ui.button(tr!("Cancel")).clicked() {
                     answer = Some(Answer::Cancel);
                 }
             });
@@ -3337,23 +3345,23 @@ fn size_control(ui: &mut Ui, look: &Look, size: f32, commands: &mut Vec<Command>
             response.on_hover_text(tip).on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
         };
         let (smaller, larger) = if style == Chrome::Graphite { ("−", "+") } else { ("A−", "A+") };
-        if step(ui, smaller, 12.0, "Réduire le texte (Ctrl+-)") {
+        if step(ui, smaller, 12.0, tr!("Smaller text (Ctrl+-)")) {
             commands.push(Command::ChangeCodeSize(-1.0));
         }
         let font = if style == Chrome::Graphite { FontId::monospace(12.0) } else { widgets::semibold(12.5) };
         let width = text_width(ui, &number, font.clone()).max(if style == Chrome::Verre { 44.0 } else { 26.0 }) + 8.0;
         let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::click());
-        response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Taille du code"));
+        response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, tr!("Code size")));
         if style == Chrome::Ardoise {
             for x in [rect.left(), rect.right()] {
                 ui.painter().vline(ui.painter().round_to_pixel_center(x), rect.y_range(), Stroke::new(1.0, chrome.border));
             }
         }
         ui.painter().text(rect.center(), Align2::CENTER_CENTER, &number, font, chrome.text);
-        if response.on_hover_text("Taille du code : un clic revient à la taille par défaut (Ctrl+0)").clicked() {
+        if response.on_hover_text(tr!("Code size: one click restores the default size (Ctrl+0)")).clicked() {
             commands.push(Command::ResetCodeSize);
         }
-        if step(ui, larger, 15.0, "Agrandir le texte (Ctrl++)") {
+        if step(ui, larger, 15.0, tr!("Larger text (Ctrl++)")) {
             commands.push(Command::ChangeCodeSize(1.0));
         }
     };
@@ -3368,19 +3376,19 @@ fn size_control(ui: &mut Ui, look: &Look, size: f32, commands: &mut Vec<Command>
 fn code_tone_button(ui: &mut Ui, look: &Look, commands: &mut Vec<Command>) {
     let chrome = &look.ui;
     let (icon, text, other) = if look.doc.dark {
-        (Icon::Moon, "Code sombre", CodeTone::Light)
+        (Icon::Moon, tr!("Dark code"), CodeTone::Light)
     } else {
-        (Icon::Sun, "Code clair", CodeTone::Dark)
+        (Icon::Sun, tr!("Light code"), CodeTone::Dark)
     };
     let font = widgets::semibold(12.0);
     let width = text_width(ui, text, font.clone()) + 41.0;
     let (rect, response) = ui.allocate_exact_size(vec2(width, 28.0), Sense::click());
-    response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, "Code sombre ou clair"));
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, tr!("Dark or light code")));
     let fill = if response.hovered() { chrome.hover } else { Color32::TRANSPARENT };
     ui.painter().rect(rect, 8.0, fill, Stroke::new(1.0, chrome.border), egui::StrokeKind::Inside);
     icons::paint(ui.painter(), icon, icons::square(pos2(rect.left() + 17.0, rect.center().y), 14.0), chrome.text_dim);
     ui.painter().text(pos2(rect.left() + 31.0, rect.center().y), Align2::LEFT_CENTER, text, font, mix(chrome.text_dim, chrome.text, 0.5));
-    if response.on_hover_text("Code sombre ou clair").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+    if response.on_hover_text(tr!("Dark or light code")).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
         commands.push(Command::SetCodeTone(other));
     }
 }
@@ -3446,9 +3454,8 @@ fn pill(ui: &mut Ui, look: &Look, text: &str) {
 
 fn conflicts_text(unresolved: usize) -> String {
     match unresolved {
-        0 => "Aucun conflit non résolu".to_owned(),
-        1 => "1 conflit non résolu".to_owned(),
-        n => format!("{n} conflits non résolus"),
+        0 => tr!("No unresolved conflicts").to_owned(),
+        n => trn!(n, "{n} unresolved conflict", "{n} unresolved conflicts"),
     }
 }
 
@@ -3468,8 +3475,8 @@ fn conflicts_pill(ui: &mut Ui, look: &Look, unresolved: usize, total: usize) {
     ui.painter().rect(rect, PILL_HEIGHT / 2.0, fill, Stroke::new(1.0, border), egui::StrokeKind::Inside);
     ui.painter().galley(rect.center() - galley.size() / 2.0, galley, color);
     let tip = match total {
-        0 => "Aucun conflit : tout s'est fusionné de lui-même".to_owned(),
-        _ => format!("{} conflit{} en tout ; F8 mène au prochain non résolu", total, if total > 1 { "s" } else { "" }),
+        0 => tr!("No conflicts: everything merged on its own").to_owned(),
+        _ => trn!(total, "{total} conflict in total; F8 goes to the next unresolved one", "{total} conflicts in total; F8 goes to the next unresolved one"),
     };
     response.on_hover_text(tip);
 }
@@ -3483,16 +3490,15 @@ fn counts(ui: &mut Ui, look: &Look, values: [usize; 3]) {
     // way round.
     let shown = [values[2], values[1], values[0]];
     let colors = [look.gap.change.mark, look.gap.insert.mark, look.gap.delete.mark];
-    let words = ["modifications", "ajouts", "retraits"];
+    let words = [tr!("changes"), tr!("additions"), tr!("removals")];
     let label = |index: usize, value: usize| -> String {
         if style != Chrome::Verre {
             return value.to_string();
         }
-        let plural = if value > 1 { "s" } else { "" };
         match index {
-            0 => format!("{value} modifié{plural}"),
-            1 => format!("{value} ajout{plural}"),
-            _ => format!("{value} retrait{plural}"),
+            0 => trn!(value, "{value} modified", "{value} modified"),
+            1 => trn!(value, "{value} added", "{value} added"),
+            _ => trn!(value, "{value} removed", "{value} removed"),
         }
     };
     let font = if style == Chrome::Verre { widgets::semibold(12.5) } else { widgets::medium(12.0) };

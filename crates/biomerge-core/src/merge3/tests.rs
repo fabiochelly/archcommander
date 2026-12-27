@@ -281,7 +281,7 @@ fn lines_equal_under_the_options_keep_the_text_of_the_side_that_changed_them() {
 
 #[test]
 fn text_ignore_rules_hide_noise_from_the_merge() {
-    let date = IGNORE_PRESETS.iter().find(|preset| preset.name == "Date ISO").unwrap().rule();
+    let date = IGNORE_PRESETS.iter().find(|preset| i18n::tr(preset.name) == "Date ISO").unwrap().rule();
     let options = MergeOptions { rules: IgnoreRules::new(&[date]).unwrap(), ..MergeOptions::default() };
     let (base, left, right) = ("built 2024-01-01\nx\n", "built 2024-02-02\nx\n", "built 2024-03-03\nx\nnew\n");
     assert_eq!(merge(base, left, right).counts().conflicts, 1);

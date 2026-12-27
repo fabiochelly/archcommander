@@ -13,6 +13,7 @@
 //! here rather than borrowed: `serde_json` drops duplicate keys, forgets how values were spelled
 //! and only keeps long numbers with a feature that changes its behaviour for the whole build.
 
+use i18n::tr;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
@@ -137,7 +138,7 @@ impl Default for Layout {
 
 /// Why a text is not JSON, and where. Line and column are 1-based, the column in characters.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
-#[error("ligne {line}, colonne {column} : {kind}")]
+#[error("{}", tr!("line {line}, column {column}: {kind}", line = .line, column = .column, kind = .kind))]
 pub struct JsonError {
     pub line: u32,
     pub column: u32,
@@ -146,27 +147,27 @@ pub struct JsonError {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum JsonErrorKind {
-    #[error("document vide")]
+    #[error("{}", tr!("empty document"))]
     Empty,
-    #[error("fin de fichier inattendue")]
+    #[error("{}", tr!("unexpected end of file"))]
     UnexpectedEnd,
-    #[error("caractère inattendu « {0} »")]
+    #[error("{}", tr!("unexpected character “{}”", .0))]
     UnexpectedChar(char),
-    #[error("les commentaires ne font pas partie de JSON (fichier JSONC ou JSON5)")]
+    #[error("{}", tr!("comments are not part of JSON (JSONC or JSON5 file)"))]
     Comment,
-    #[error("virgule finale interdite en JSON (fichier JSONC ou JSON5)")]
+    #[error("{}", tr!("trailing comma not allowed in JSON (JSONC or JSON5 file)"))]
     TrailingComma,
-    #[error("nombre invalide")]
+    #[error("{}", tr!("invalid number"))]
     InvalidNumber,
-    #[error("séquence d'échappement invalide")]
+    #[error("{}", tr!("invalid escape sequence"))]
     InvalidEscape,
-    #[error("caractère de contrôle dans une chaîne")]
+    #[error("{}", tr!("control character in a string"))]
     ControlInString,
-    #[error("chaîne non terminée")]
+    #[error("{}", tr!("unterminated string"))]
     UnterminatedString,
-    #[error("contenu après la fin du document")]
+    #[error("{}", tr!("content after the end of the document"))]
     TrailingData,
-    #[error("imbrication trop profonde (plus de {MAX_DEPTH} niveaux)")]
+    #[error("{}", tr!("nested too deeply (more than {MAX_DEPTH} levels)"))]
     TooDeep,
 }
 

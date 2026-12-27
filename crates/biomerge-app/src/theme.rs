@@ -2,6 +2,7 @@
 //! a dark interface can show light code. One setting picks the theme; two more pick the code's
 //! tone and how blocks are linked between panes.
 
+use i18n::tr;
 use biomerge_core::highlight::SyntaxTheme;
 use egui::epaint::FontColorTransferFunction;
 use egui::{Color32, CornerRadius, Stroke, TextStyle};
@@ -146,13 +147,13 @@ impl ThemeKind {
 
     pub fn name(self) -> &'static str {
         match self {
-            ThemeKind::Host => "Comme ArchCommander",
-            ThemeKind::Verre => "Verre",
-            ThemeKind::Ardoise => "Ardoise et papier",
-            ThemeKind::Porcelaine => "Porcelaine",
-            ThemeKind::Graphite => "Graphite",
+            ThemeKind::Host => tr!("Like ArchCommander"),
+            ThemeKind::Verre => tr!("Glass"),
+            ThemeKind::Ardoise => tr!("Slate and paper"),
+            ThemeKind::Porcelaine => tr!("Porcelain"),
+            ThemeKind::Graphite => tr!("Graphite"),
             ThemeKind::TokyoNight => "Tokyo Night",
-            ThemeKind::Clair => "Clair",
+            ThemeKind::Clair => tr!("Light"),
         }
     }
 
@@ -213,9 +214,9 @@ impl CodeTone {
 
     pub fn name(self) -> &'static str {
         match self {
-            CodeTone::Theme => "Code : comme le thème",
-            CodeTone::Light => "Code : clair",
-            CodeTone::Dark => "Code : sombre",
+            CodeTone::Theme => tr!("Code: same as the theme"),
+            CodeTone::Light => tr!("Code: light"),
+            CodeTone::Dark => tr!("Code: dark"),
         }
     }
 }
@@ -247,8 +248,8 @@ impl LinkStyle {
 
     pub fn name(self) -> &'static str {
         match self {
-            LinkStyle::Lines => "Liaisons : lignes fines",
-            LinkStyle::Ribbons => "Liaisons : rubans",
+            LinkStyle::Lines => tr!("Links: thin lines"),
+            LinkStyle::Ribbons => tr!("Links: ribbons"),
         }
     }
 }

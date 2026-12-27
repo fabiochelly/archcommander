@@ -1,5 +1,6 @@
 //! Demande du mot de passe administrateur, puis reprise du geste refusé.
 
+use i18n::{tr, trn};
 use crate::admin::{self, Step};
 use crate::app::{App, Msg, Nav, NavKind, Then};
 use crate::dialogs::{modal, password, wipe, Dialog};
@@ -21,15 +22,15 @@ pub enum Want {
 impl Want {
     fn about(&self) -> (&'static str, &Path) {
         match self {
-            Want::Nav(_, n) => ("Ce dossier est réservé à l'administrateur", &n.dir),
-            Want::Fetch(p, _) => ("Ce fichier est réservé à l'administrateur", p),
+            Want::Nav(_, n) => (tr!("This folder is reserved for the administrator"), &n.dir),
+            Want::Fetch(p, _) => (tr!("This file is reserved for the administrator"), p),
             Want::Step { step, .. } => match step {
-                Step::Create { dir, .. } | Step::Link { dir, .. } => ("Créer un élément ici les demande", dir),
-                Step::Rename(v) => ("Renommer ici les demande", v.first().map_or(Path::new("/"), |x| &x.0)),
-                Step::Chmod(p, _) => ("Changer les droits de cet élément les demande", p),
-                Step::Put { to, .. } => ("Modifier ce fichier les demande", to),
-                Step::Fetch { from, .. } => ("Ce fichier est réservé à l'administrateur", from),
-                Step::Erase(v) => ("Supprimer ceci les demande", v.first().map_or(Path::new("/"), |p| p)),
+                Step::Create { dir, .. } | Step::Link { dir, .. } => (tr!("Creating an item here requires them"), dir),
+                Step::Rename(v) => (tr!("Renaming here requires them"), v.first().map_or(Path::new("/"), |x| &x.0)),
+                Step::Chmod(p, _) => (tr!("Changing this item's permissions requires them"), p),
+                Step::Put { to, .. } => (tr!("Editing this file requires them"), to),
+                Step::Fetch { from, .. } => (tr!("This file is reserved for the administrator"), from),
+                Step::Erase(v) => (tr!("Deleting this requires them"), v.first().map_or(Path::new("/"), |p| p)),
             },
         }
     }
@@ -66,7 +67,7 @@ impl App {
 
     fn admin_ask(&mut self, want: Want, refused: Option<String>) {
         if self.dialog.is_some() {
-            return self.warn(format!("{} : permission refusée", tilde(want.about().1)));
+            return self.warn(tr!("{}: permission denied", tilde(want.about().1)));
         }
         self.dialog = Some(Dialog::Admin(Box::new(Ask { want: Some(want), refused, secret: String::new() })));
         self.ctx.request_repaint();
@@ -102,7 +103,7 @@ impl App {
                 match res {
                     Ok(()) if !say.is_empty() => self.say(say),
                     Ok(()) => {}
-                    Err(e) => return self.warn(format!("{} : {}", tilde(Want::Step { step, say, focus }.about().1), crate::ops::explain(&e))),
+                    Err(e) => return self.warn(tr!("{}: {}", tilde(Want::Step { step, say, focus }.about().1), crate::ops::explain(&e))),
                 }
                 if let Step::Rename(v) = step {
                     self.did_rename(v);
@@ -116,7 +117,7 @@ impl App {
             }
             Did::Fetch { from, tmp, res: Err(e), .. } => {
                 let _ = std::fs::remove_dir_all(tmp);
-                self.warn(format!("{} : {}", tilde(&from), crate::ops::explain(&e)));
+                self.warn(tr!("{}: {}", tilde(&from), crate::ops::explain(&e)));
             }
             Did::Fetch { tmp, file, then: Then::View, .. } => {
                 let mut v = crate::viewer::Viewer::open(&file, "", &self.ctx);
@@ -157,7 +158,7 @@ impl App {
     #[allow(clippy::type_complexity)]
     pub fn rename_plan(&mut self, plan: Vec<(PathBuf, PathBuf)>) -> Option<(Vec<(PathBuf, PathBuf)>, Option<String>)> {
         if plan.iter().any(|(a, b)| [a, b].iter().any(|p| p.parent().is_some_and(admin::locked))) {
-            let say = format!("{} renommé(s)", plan.len());
+            let say = trn!(plan.len(), "{} renamed", "{} renamed", plan.len());
             self.admin(Want::Step { step: Step::Rename(plan), say, focus: None });
             return None;
         }
@@ -181,15 +182,15 @@ impl App {
         let close = modal(ctx, th, 500.0, "#administrateur", |ui| {
             let Some(w) = &a.want else { return };
             let (why, p) = w.about();
-            flair::hero(ui, th, Icon::Lock, th.yellow, "Droits administrateur nécessaires", why);
+            flair::hero(ui, th, Icon::Lock, th.yellow, tr!("Administrator rights required"), why);
             ui.add(egui::Label::new(RichText::new(tilde(p)).color(th.text)).truncate());
             ui.add_space(4.0);
             password(ui, th, FIELD, &mut a.secret, a.refused.as_deref(), "");
             ui.add_space(8.0);
             let ready = !a.secret.is_empty();
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-                ok = flair::primary(ui, th, "Continuer", th.accent, ready).clicked() || (ready && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: false, .. }))));
-                no = flair::quiet(ui, th, "Annuler").clicked();
+                ok = flair::primary(ui, th, tr!("Continue"), th.accent, ready).clicked() || (ready && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: false, .. }))));
+                no = flair::quiet(ui, th, tr!("Cancel")).clicked();
             });
         });
         if !(ok || no || close) {
@@ -198,7 +199,7 @@ impl App {
         ctx.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(egui::Id::unique(FIELD)));
         if ok && let Some(w) = a.want.take() {
             let mut s = std::mem::take(&mut a.secret);
-            self.say("Vérification du mot de passe…");
+            self.say(tr!("Checking the password…"));
             let (tx, ctx) = (self.tx.clone(), ctx.clone());
             std::thread::spawn(move || {
                 let r = admin::open(&s).map(drop).map_err(|e| e.to_string());
@@ -217,5 +218,5 @@ impl App {
 }
 
 fn run(s: &Step) -> std::io::Result<()> {
-    admin::live().ok_or_else(|| std::io::Error::other("les droits administrateur ont expiré, recommencer"))?.run(s)
+    admin::live().ok_or_else(|| std::io::Error::other(tr!("administrator rights have expired, try again")))?.run(s)
 }

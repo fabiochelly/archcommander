@@ -9,6 +9,7 @@ name = "biomerge"
 path = "src/lib.rs"
 
 [dependencies]
+i18n = { path = "../i18n" }
 biomerge-core = { path = "../biomerge-core" }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 # Same renderer as csvfab: glow is lighter than wgpu to build and to run.

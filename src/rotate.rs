@@ -5,6 +5,7 @@
 //! que soit sa taille. PNG : les pixels sont tournés puis recompressés, ce qui
 //! n'en change aucun ; profondeur, palette et métadonnées restent.
 
+use i18n::tr;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::os::unix::fs::{fchown, MetadataExt, OpenOptionsExt, PermissionsExt};
@@ -30,7 +31,7 @@ pub fn file(p: &Path, right: bool) -> Res<()> {
     let i = File::open(p).map_err(say)?;
     let m = i.metadata().map_err(say)?;
     if !m.is_file() {
-        return Err("n'est pas un fichier".into());
+        return Err(tr!("not a file").into());
     }
     let b = fs::read(p).map_err(say)?;
     let new = turned(&b, right)?;
@@ -49,7 +50,7 @@ pub fn file(p: &Path, right: bool) -> Res<()> {
         o.sync_all()?;
         let now = fs::metadata(p)?;
         if (now.len(), now.mtime(), now.mtime_nsec()) != (m.len(), m.mtime(), m.mtime_nsec()) {
-            return Err(io::Error::other("modifié entre-temps, rien n'a été enregistré"));
+            return Err(io::Error::other(tr!("modified in the meantime, nothing was saved")));
         }
         fs::rename(&tmp, p)
     })();
@@ -61,11 +62,11 @@ pub fn file(p: &Path, right: bool) -> Res<()> {
 
 fn turned(b: &[u8], right: bool) -> Res<Vec<u8>> {
     if b.starts_with(&[0xff, 0xd8, 0xff]) {
-        jpeg(b, right).ok_or("fichier JPEG abîmé, laissé tel quel".into())
+        jpeg(b, right).ok_or(tr!("damaged JPEG file, left as is").into())
     } else if b.starts_with(SIGN) {
         png(b, right)
     } else {
-        Err("ni un JPEG ni un PNG, malgré son nom".into())
+        Err(tr!("neither a JPEG nor a PNG, despite its name").into())
     }
 }
 
@@ -200,10 +201,10 @@ fn crc(b: &[u8]) -> u32 {
 }
 
 fn png(b: &[u8], right: bool) -> Res<Vec<u8>> {
-    let bad = |e: String| format!("PNG illisible, laissé tel quel ({e})");
-    let old = chunks(b).ok_or_else(|| bad("tronqué".into()))?;
+    let bad = |e: String| tr!("unreadable PNG, left as is ({e})");
+    let old = chunks(b).ok_or_else(|| bad(tr!("truncated").into()))?;
     if old.iter().any(|c| c.0 == b"acTL") {
-        return Err("PNG animé : non pris en charge".into());
+        return Err(tr!("animated PNG: not supported").into());
     }
     // Une orientation notée en plus s'applique après les pixels ; en miroir,
     // elle retourne aussi le sens de rotation.
@@ -214,9 +215,9 @@ fn png(b: &[u8], right: bool) -> Res<Vec<u8>> {
     let right = right != matches!(noted, Some(2 | 4 | 5 | 7));
 
     let mut r = png::Decoder::new_with_limits(io::Cursor::new(b), png::Limits { bytes: usize::MAX }).read_info().map_err(|e| bad(e.to_string()))?;
-    let size = r.output_buffer_size().ok_or_else(|| bad("trop grand".into()))?;
+    let size = r.output_buffer_size().ok_or_else(|| bad(tr!("too large").into()))?;
     let mut px = Vec::new();
-    px.try_reserve_exact(size).map_err(|_| "pas assez de mémoire".to_string())?;
+    px.try_reserve_exact(size).map_err(|_| tr!("not enough memory").to_string())?;
     px.resize(size, 0);
     let f = r.next_frame(&mut px).map_err(|e| bad(e.to_string()))?;
     let bits = f.color_type.samples() * f.bit_depth as usize;
@@ -235,7 +236,7 @@ fn png(b: &[u8], right: bool) -> Res<Vec<u8>> {
         w.write_image_data(&new).map_err(|e| e.to_string())?;
         w.finish().map_err(|e| e.to_string())?;
     }
-    let fresh = chunks(&out).ok_or("échec de l'écriture")?;
+    let fresh = chunks(&out).ok_or(tr!("write failed"))?;
     let mut v = SIGN.to_vec();
     let mut data = false;
     for (name, body, all) in old {

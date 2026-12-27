@@ -1,5 +1,6 @@
 //! The command palette: every action, found by typing a few letters.
 
+use i18n::tr;
 use egui::{Align2, FontId, Key, Modifiers, Rect, Sense, Stroke, Ui, pos2, vec2};
 
 use crate::icons::{self, Icon};
@@ -128,13 +129,13 @@ impl Palette {
             egui::TextEdit::singleline(&mut self.query)
                 .id(id)
                 .font(FontId::proportional(14.0))
-                .hint_text("Rechercher une commande…")
+                .hint_text(tr!("Search for a command…"))
                 .frame(egui::Frame::NONE)
                 .margin(egui::Margin::ZERO)
                 .desired_width(inner.width()),
         );
         ui.ctx().accesskit_node_builder(response.id, |builder| {
-            builder.set_label("Commande");
+            builder.set_label(tr!("Command"));
         });
         if !self.focus_done || !response.has_focus() {
             self.focus_done = true;
@@ -155,7 +156,7 @@ impl Palette {
                     ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
                     if shown.is_empty() {
                         let (rect, _) = ui.allocate_exact_size(vec2(WIDTH - 12.0, 72.0), Sense::hover());
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, "Aucune commande", FontId::proportional(13.0), chrome.text_dim);
+                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, tr!("No commands"), FontId::proportional(13.0), chrome.text_dim);
                     }
                     for (rank, &(index, _)) in shown.iter().enumerate() {
                         let entry = &entries[index];

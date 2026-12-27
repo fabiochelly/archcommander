@@ -12,6 +12,7 @@
 //!
 //! [`Normalization`]: super::Normalization
 
+use i18n::{tr, tr_noop};
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -113,7 +114,7 @@ pub(super) fn extract_pdf(
 /// Reads on a thread of its own: a panic is caught there, and a page that never ends leaves its
 /// thread behind rather than the caller waiting forever.
 fn read_guarded(bytes: Vec<u8>, password: Option<&str>, budget: Budget) -> Result<RawPdf, Failure> {
-    const INTERNAL: &str = "erreur interne du lecteur PDF";
+    const INTERNAL: &str = tr_noop!("internal error of the PDF reader");
     let (sender, receiver) = mpsc::channel();
     let password = password.map(str::to_owned);
     let spawned = std::thread::Builder::new()
@@ -176,13 +177,13 @@ fn is_scanned(doc: &PdfDocument, index: usize) -> bool {
 fn broken(error: &PdfError) -> Failure {
     Failure::Broken(match error {
         PdfError::EncryptedPdf => return Failure::PasswordRequired,
-        PdfError::InvalidHeader(_) => "en-tête %PDF- invalide",
-        PdfError::UnsupportedVersion(_) => "version non prise en charge",
-        PdfError::InvalidXref => "table des objets endommagée",
-        PdfError::UnexpectedEof => "fichier tronqué",
-        PdfError::Unsupported(_) | PdfError::UnsupportedFilter(_) => "fonction non prise en charge",
-        PdfError::Io(_) => "lecture impossible",
-        _ => "structure endommagée",
+        PdfError::InvalidHeader(_) => tr!("invalid %PDF- header"),
+        PdfError::UnsupportedVersion(_) => tr!("unsupported version"),
+        PdfError::InvalidXref => tr!("damaged object table"),
+        PdfError::UnexpectedEof => tr!("truncated file"),
+        PdfError::Unsupported(_) | PdfError::UnsupportedFilter(_) => tr!("unsupported feature"),
+        PdfError::Io(_) => tr!("cannot be read"),
+        _ => tr!("damaged structure"),
     })
 }
 
@@ -247,8 +248,8 @@ pub(super) fn assemble(raw: &RawPdf, options: &ExtractOptions) -> Extracted {
             // compares equal, other garbage still differs, so "same text" never lies.
             RawPage::Text(text) if is_illegible(text) => {
                 facts.illegible_pages += 1;
-                vec![Line::placeholder(format!(
-                    "[page illisible : texte non comparé, empreinte {:08x}]",
+                vec![Line::placeholder(tr!(
+                    "[unreadable page: text not compared, hash {:08x}]",
                     hash_text(text) as u32
                 ))]
             }

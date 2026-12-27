@@ -1,5 +1,6 @@
 //! Ouverture des fichiers : réutilise les règles `[opener]` / `[open]` de yazi.
 
+use i18n::tr;
 use crate::util::{home, quote, quote_all};
 use globset::{GlobBuilder, GlobMatcher};
 use std::collections::HashMap;
@@ -25,7 +26,7 @@ pub struct Opener {
 pub const EXTRACT: &str = "@extraire";
 
 fn extract() -> Opener {
-    Opener { run: EXTRACT.into(), desc: "Extraire ici, dans un dossier".into(), block: false }
+    Opener { run: EXTRACT.into(), desc: tr!("Extract here, into a folder").into(), block: false }
 }
 
 struct Rule {
@@ -95,7 +96,7 @@ impl Openers {
         let is_dir = p.is_dir();
         let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         let mime = if is_dir { "inode/directory".into() } else { mime(p) };
-        let xdg = Opener { run: "xdg-open %s1".into(), desc: "Application par défaut".into(), block: false };
+        let xdg = Opener { run: "xdg-open %s1".into(), desc: tr!("Default application").into(), block: false };
         let mut out: Vec<Opener> = vec![];
         let rule = self.rules.iter().find(|r| {
             (!r.dir_only || is_dir)
@@ -176,7 +177,7 @@ fn detach(mut c: Command) -> Result<(), String> {
             Ok(())
         });
     }
-    let mut ch = c.spawn().map_err(|e| format!("{} : {}", c.get_program().to_string_lossy(), crate::ops::explain(&e)))?;
+    let mut ch = c.spawn().map_err(|e| tr!("{}: {}", c.get_program().to_string_lossy(), crate::ops::explain(&e)))?;
     std::thread::spawn(move || ch.wait());
     Ok(())
 }

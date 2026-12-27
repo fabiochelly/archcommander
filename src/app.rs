@@ -1,5 +1,6 @@
 //! L'application : navigation, clavier, tâches, et assemblage de l'écran.
 
+use i18n::{tr, trn};
 use crate::archive::{is_archive, stem, Archive};
 use crate::cmd::{Cmd, MENUS, SPLITS};
 use crate::config::{Bookmark, Config, Doc, SideState, State, TabState};
@@ -772,7 +773,7 @@ impl App {
                         self.go(slot, up.into(), None);
                     }
                 }
-                self.warn(format!("{} : {}", tilde(&nav.dir), explain(&e)));
+                self.warn(tr!("{}: {}", tilde(&nav.dir), explain(&e)));
                 return;
             }
         };
@@ -1033,7 +1034,7 @@ impl App {
             }
             Msg::Paste { src, slot, dir, clobber } => {
                 if self.focus != slot || self.tab().dir != dir {
-                    self.warn("Collage abandonné : le dossier a changé entre-temps");
+                    self.warn(tr!("Paste abandoned: the folder changed in the meantime"));
                 } else {
                     let ours = self.clip.clone();
                     let (src, mv) = openers::to_paste(src, ours.clone());
@@ -1079,10 +1080,10 @@ impl App {
             Msg::Rotated(v, bad) => {
                 self.reel.outdated(self.quick_view.as_mut(), &v);
                 match &bad[..] {
-                    [] if v.len() > 1 => self.say(format!("{} images pivotées", v.len())),
+                    [] if v.len() > 1 => self.say(tr!("{} images rotated", v.len())),
                     [] => {}
                     [one] => self.warn(one),
-                    [one, ..] => self.warn(format!("{} images non pivotées, dont {one}", bad.len())),
+                    [one, ..] => self.warn(tr!("{} images not rotated, including {one}", bad.len())),
                 }
             }
         }
@@ -1275,7 +1276,7 @@ impl App {
         std::thread::spawn(move || {
             let _ = tx.send(match pull(&file, &member, keep, &AtomicBool::new(false)) {
                 Some((tmp, f)) => Msg::Extracted { slot, tmp, file: f, then, origin, outer },
-                None => Msg::Toast(format!("Extraction de {name} impossible (archive chiffrée ?)"), true),
+                None => Msg::Toast(tr!("Cannot extract {name} (encrypted archive?)"), true),
             });
             ctx.request_repaint();
         });
@@ -1322,7 +1323,7 @@ impl App {
                 self.req[slot] += 1;
                 self.save_at = Some(Instant::now() + Duration::from_millis(300));
             }
-            Err(e) => self.warn(format!("Terminal : {}", explain(&e))),
+            Err(e) => self.warn(tr!("Terminal: {}", explain(&e))),
         }
     }
 
@@ -1412,7 +1413,7 @@ impl App {
                 self.go(s, home(), None);
             }
         }
-        self.say(format!("Éjection de « {} »…", m.name()));
+        self.say(tr!("Ejecting “{}”…", m.name()));
         crate::special::eject(m, self.tx.clone(), self.ctx.clone());
     }
 
@@ -1445,9 +1446,9 @@ impl App {
 
     fn undo_last(&mut self) {
         if self.running() {
-            return self.warn("Annuler : attendre la fin de la tâche en cours, ou l'arrêter");
+            return self.warn(tr!("Undo: wait for the current task to finish, or stop it"));
         }
-        let Some(d) = self.deeds.pop() else { return self.warn("Rien à annuler") };
+        let Some(d) = self.deeds.pop() else { return self.warn(tr!("Nothing to undo")) };
         match d.what {
             What::Names(v) => {
                 let plan: Vec<_> = v.into_iter().map(|(a, b)| (b, a)).collect();
@@ -1456,13 +1457,13 @@ impl App {
                 self.undoing = None;
                 match err {
                     Some(e) => self.warn(e),
-                    None => self.say(format!("Annulé : {}", d.title)),
+                    None => self.say(tr!("Undone: {}", d.title)),
                 }
                 self.reload_both();
             }
-            What::Traces(v) if v.is_empty() => self.warn(format!("Ne peut pas être annulé : {}", d.title)),
+            What::Traces(v) if v.is_empty() => self.warn(tr!("Cannot be undone: {}", d.title)),
             What::Traces(what) => {
-                let title = if d.fixed { format!("{} (en partie seulement)", d.title) } else { d.title };
+                let title = if d.fixed { tr!("{} (only partly)", d.title) } else { d.title };
                 self.start(Kind::Undo { title, what });
             }
         }
@@ -1486,7 +1487,7 @@ impl App {
             }
             let j = self.jobs.remove(i);
             if let Some(d) = Deed::of(&j) {
-                self.did(Deed { title: d.title.trim_start_matches("Annulation : ").into(), ..d });
+                self.did(Deed { title: d.title.trim_start_matches(tr!("Undo: ")).to_string(), ..d });
             }
             if !j.touched.is_empty() {
                 let (ix, j) = (self.ix.clone(), j.clone());
@@ -1503,14 +1504,14 @@ impl App {
                     title: j.title.clone(),
                     list: j.errors.lock().unwrap().clone(),
                     denied: j.denied.lock().unwrap().clone(),
-                    sudo: ["Supp", "Mise", "Vidage"].iter().any(|p| j.title.starts_with(p)),
+                    sudo: j.removes,
                 });
             } else if j.cancel.load(Relaxed) {
-                self.warn(format!("Annulé : {}", j.title));
-            } else if let Some(t) = j.title.strip_prefix("Annulation : ") {
-                self.say(format!("Annulé : {t}"));
+                self.warn(tr!("Cancelled: {}", j.title));
+            } else if let Some(t) = j.title.strip_prefix(tr!("Undo: ")) {
+                self.say(tr!("Undone: {t}"));
             } else if j.started.elapsed() > Duration::from_secs(2) {
-                self.say(format!("Terminé : {}", j.title));
+                self.say(tr!("Done: {}", j.title));
             }
         }
     }
@@ -1521,7 +1522,7 @@ impl App {
 
     fn paste(&mut self, clobber: bool) {
         if matches!(self.tab().src, Source::List(..)) {
-            return self.warn("Coller n'est possible que dans un vrai dossier");
+            return self.warn(tr!("Pasting is only possible in a real folder"));
         }
         // L'application qui tient le presse-papiers peut tarder à répondre.
         let (tx, ctx, slot, dir) = (self.tx.clone(), self.ctx.clone(), self.focus, self.tab().dir.clone());
@@ -1533,7 +1534,7 @@ impl App {
 
     fn paste_files(&mut self, src: Vec<PathBuf>, mv: bool, clobber: bool) {
         if src.is_empty() {
-            return self.warn("Rien à coller");
+            return self.warn(tr!("Nothing to paste"));
         }
         if mv {
             self.clip = None;
@@ -1581,23 +1582,23 @@ impl App {
     /// Les deux éléments à comparer, comme Total Commander : deux cochés dans
     /// ce panneau, ou un de chaque côté (le coché, sinon celui du curseur).
     fn pair(&self, here: Vec<PathBuf>) -> Result<[PathBuf; 2], String> {
-        let kind = |v: [PathBuf; 2]| if v[0].is_dir() == v[1].is_dir() { Ok(v) } else { Err("Un dossier ne se compare pas à un fichier".to_string()) };
+        let kind = |v: [PathBuf; 2]| if v[0].is_dir() == v[1].is_dir() { Ok(v) } else { Err(tr!("A folder cannot be compared with a file").to_string()) };
         let a = match <[PathBuf; 2]>::try_from(here) {
             Ok(two) => return kind(two),
-            Err(v) if v.len() > 2 => return Err(format!("{} éléments cochés : il en faut deux", v.len())),
-            Err(v) => v.into_iter().next().ok_or("Rien à comparer sous le curseur")?,
+            Err(v) if v.len() > 2 => return Err(tr!("{} items marked: exactly two are needed", v.len())),
+            Err(v) => v.into_iter().next().ok_or(tr!("Nothing to compare under the cursor"))?,
         };
         let o = self.other();
         if matches!(o.src, Source::Archive(_)) {
-            return Err("L'autre panneau montre une archive : F5 pour extraire d'abord".into());
+            return Err(tr!("The other panel shows an archive: press F5 to extract it first").into());
         }
         let mut face = o.target_paths();
         if face.len() > 1 {
-            return Err(format!("{} éléments cochés en face : il en faut un", face.len()));
+            return Err(tr!("{} items marked in the other panel: exactly one is needed", face.len()));
         }
-        let b = face.pop().ok_or("Rien à comparer sous le curseur de l'autre panneau")?;
+        let b = face.pop().ok_or(tr!("Nothing to compare under the other panel's cursor"))?;
         if a == b {
-            return Err("Les deux panneaux désignent le même élément".into());
+            return Err(tr!("Both panels point to the same item").into());
         }
         // Le panneau de gauche à gauche, où que soit le curseur.
         kind(if self.focus == 0 { [a, b] } else { [b, a] })
@@ -1619,7 +1620,7 @@ impl App {
         let in_archive = matches!(self.tab().src, Source::Archive(_));
         use Cmd::*;
         if matches!(c, Copy | Move | Unpack | Link | Sync | CompareDirs) && self.other().places().is_some() {
-            return self.warn("L'autre panneau montre « Ordinateur » : y ouvrir d'abord un dossier");
+            return self.warn(tr!("The other panel shows “Computer”: open a folder there first"));
         }
         if self.tab().places().is_some() {
             if c == Eject {
@@ -1633,12 +1634,12 @@ impl App {
                 };
             }
             if crate::places::blocked(c) {
-                return self.warn("Ouvrir d'abord un disque ou un dossier");
+                return self.warn(tr!("Open a disk or a folder first"));
             }
         }
         if in_archive {
             if matches!(c, Duplicate | Pack | Link | ClipCut | ClipCopy | EditTerm | OpenWith | Compare | CompareHead | Props) {
-                return self.warn("Pas dans une archive : F5 pour extraire d'abord");
+                return self.warn(tr!("Not inside an archive: press F5 to extract first"));
             }
             if matches!(c, Move | Mkdir | Create | Trash | Delete | Rename | MultiRename | ClipPaste | ClipPasteForce) {
                 if let Some(w) = self.archive().and_then(|a| a.why_readonly()) {
@@ -1698,7 +1699,7 @@ impl App {
                         return;
                     }
                     if matches!(o.src, Source::Archive(_)) {
-                        return self.warn("D'archive à archive : passer par un dossier");
+                        return self.warn(tr!("From archive to archive: go through a folder"));
                     }
                     Mode::Extract { archive: a.file.clone(), members, strip: a.depth(), mv: c == Move }
                 } else if targets.is_empty() {
@@ -1720,8 +1721,8 @@ impl App {
                 let dest = self.tab().dir.clone();
                 self.start(Kind::Copy { src: targets, dest, exact: false, mv: false, clobber: false });
             }
-            Mkdir => self.prompt(PromptKind::Mkdir, "Nouveau dossier", "nom, ou a/b/c", String::new()),
-            Create => self.prompt(PromptKind::Create, "Créer", "fichier.txt, ou dossier/", String::new()),
+            Mkdir => self.prompt(PromptKind::Mkdir, tr!("New folder"), tr!("name, or a/b/c"), String::new()),
+            Create => self.prompt(PromptKind::Create, tr!("Create"), tr!("file.txt, or folder/"), String::new()),
             Trash | Delete if in_archive => {
                 let (a, t) = (self.archive().unwrap(), self.tab().targets());
                 let m: Vec<PathBuf> = t.iter().map(|e| a.full(&e.name).into()).collect();
@@ -1741,7 +1742,7 @@ impl App {
                 let root = crate::special::trash_root(&t.dir).map_or_else(home_trash, Path::to_path_buf);
                 let v = listing::read(&root.join("files")).unwrap_or_default();
                 if v.is_empty() {
-                    return self.say("La corbeille est vide");
+                    return self.say(tr!("The trash is empty"));
                 }
                 let size = v.iter().map(|e| t.size_of(e, &self.ix)).sum::<Option<u64>>();
                 self.dialog = Some(Dialog::EmptyTrash { root, count: v.len(), size });
@@ -1749,7 +1750,7 @@ impl App {
             Restore => {
                 let v: Vec<_> = self.tab().target_paths().into_iter().filter(|p| crate::special::info_of(p).is_some()).collect();
                 if in_archive || v.is_empty() {
-                    return self.warn("Se placer sur un élément de la corbeille (T)");
+                    return self.warn(tr!("Move to an item in the trash (T)"));
                 }
                 self.start(Kind::Restore(v));
             }
@@ -1778,20 +1779,20 @@ impl App {
                     self.tab_mut().reveal = true;
                     // Liste de résultats : on ne renomme que la dernière partie.
                     if n.contains('/') {
-                        return self.warn("Dans une liste de résultats, utilise Ctrl+M");
+                        return self.warn(tr!("In a results list, use Ctrl+M"));
                     }
                     self.panels[s].rename = Some((n.clone(), n, true));
                 }
             }
             MultiRename if !self.tab().targets().is_empty() => self.dialog = Some(crate::rename_ui::multi(self)),
-            RotateLeft | RotateRight if !self.tab().can_rotate() => self.warn("Rotation : pour des JPEG et des PNG seulement"),
+            RotateLeft | RotateRight if !self.tab().can_rotate() => self.warn(tr!("Rotation: JPEG and PNG only")),
             RotateLeft | RotateRight => {
                 let (v, tx, ctx) = (self.tab().target_paths(), self.tx.clone(), self.ctx.clone());
                 std::thread::spawn(move || {
                     let mut bad = vec![];
                     for p in &v {
                         if let Err(e) = crate::rotate::file(p, c == RotateRight) {
-                            bad.push(format!("{} : {e}", name_of(p)));
+                            bad.push(tr!("{}: {e}", name_of(p)));
                         }
                     }
                     let _ = tx.send(Msg::Rotated(v, bad));
@@ -1808,7 +1809,7 @@ impl App {
                 }
                 let v: Vec<_> = targets.into_iter().filter(|p| is_archive(&name_of(p)) && p.is_file()).map(|p| (p, None)).collect();
                 if v.is_empty() {
-                    return self.warn("Aucune archive sélectionnée");
+                    return self.warn(tr!("No archive selected"));
                 }
                 self.tab_mut().marks.clear();
                 self.start(Kind::UnpackAll(v));
@@ -1819,7 +1820,7 @@ impl App {
                     return self.run(Copy);
                 }
                 if v.is_empty() {
-                    return self.warn("Aucune archive sélectionnée");
+                    return self.warn(tr!("No archive selected"));
                 }
                 let dest = if self.other().takes() { &self.other().dir } else { &self.tab().dir };
                 let dest = format!("{}/", dest.display().to_string().trim_end_matches('/'));
@@ -1828,7 +1829,7 @@ impl App {
             Link if need(&targets) => {
                 let d = self.other().dir.clone();
                 let new: Vec<_> = targets.iter().filter_map(|t| Some(d.join(t.file_name()?))).filter(|p| std::fs::symlink_metadata(p).is_err()).collect();
-                self.attempt(crate::admin::Step::Link { targets, dir: d }, "Lien créé".into());
+                self.attempt(crate::admin::Step::Link { targets, dir: d }, tr!("Link created").into());
                 let new: Vec<_> = new.into_iter().filter(|p| p.is_symlink()).collect();
                 if !new.is_empty() {
                     self.did(Deed::made(new));
@@ -1854,8 +1855,8 @@ impl App {
                 };
                 self.marks_changed();
             }
-            SelectMask => self.prompt(PromptKind::Mask(true), "Sélectionner", "*.jpg;*.png|brouillon*", "*".into()),
-            UnselectMask => self.prompt(PromptKind::Mask(false), "Désélectionner", "*.jpg;*.png|brouillon*", "*".into()),
+            SelectMask => self.prompt(PromptKind::Mask(true), tr!("Select"), "*.jpg;*.png|draft*", "*".into()),
+            UnselectMask => self.prompt(PromptKind::Mask(false), tr!("Deselect"), "*.jpg;*.png|draft*", "*".into()),
             SelectExt => {
                 if let Some(x) = self.tab().current().map(|e| (e.is_dir, e.ext().to_lowercase())) {
                     let t = self.tab_mut();
@@ -1870,7 +1871,7 @@ impl App {
                 let ix = self.ix.clone();
                 a.tab_mut().recalc(&ix);
                 b.tab_mut().recalc(&ix);
-                self.say(if n + m == 0 { "Fichiers identiques (nom, taille, date)".into() } else { format!("À gauche {n}, à droite {m} fichier(s) absents ou plus récents") });
+                self.say(if n + m == 0 { tr!("Identical files (name, size, date)").into() } else { tr!("{n} on the left, {m} on the right: missing or newer files") });
             }
             ClipCopy | ClipCut if need(&targets) => self.keep(targets, c == ClipCut),
             ClipPaste => self.paste(false),
@@ -1887,7 +1888,7 @@ impl App {
                     targets.iter().map(f).collect()
                 };
                 let t = v.join("\n");
-                self.say(format!("Copié : {}", v.first().map_or("", |s| s)));
+                self.say(tr!("Copied: {}", v.first().map_or("", |s| s)));
                 self.clip = None;
                 self.ctx.copy_text(t);
             }
@@ -1897,10 +1898,10 @@ impl App {
                 self.find.open(d, c == FindText);
                 self.dialog = Some(Dialog::Find);
             }
-            Seek => self.prompt(PromptKind::Seek, "", "Aller à…", String::new()),
+            Seek => self.prompt(PromptKind::Seek, "", tr!("Go to…"), String::new()),
             Filter => {
                 let f = self.tab().filter.clone();
-                self.prompt(PromptKind::Filter, "", "Filtrer…", f)
+                self.prompt(PromptKind::Filter, "", tr!("Filter…"), f)
             }
             Compare => {
                 let v = match self.pair(targets) {
@@ -1916,7 +1917,7 @@ impl App {
                 }
             }
             CompareHead => {
-                let Some(p) = self.tab().current_path().filter(|p| p.is_file()) else { return self.warn("Mettre le curseur sur un fichier suivi par git") };
+                let Some(p) = self.tab().current_path().filter(|p| p.is_file()) else { return self.warn(tr!("Put the cursor on a file tracked by git")) };
                 self.compare(match crate::util::conflicted(&p) {
                     true => biomerge::Request { single: Some(p), ..Default::default() },
                     false => biomerge::Request { head: Some(p), ..Default::default() },
@@ -1926,9 +1927,9 @@ impl App {
             RenameTab => match self.tab().term() {
                 Some(t) => {
                     let n = t.title(&self.tab().dir);
-                    self.prompt(PromptKind::TabName, "Nom de l'onglet", "Vide : revenir au titre automatique", n);
+                    self.prompt(PromptKind::TabName, tr!("Tab name"), tr!("Empty: back to the automatic title"), n);
                 }
-                None => self.warn("Seuls les onglets terminal se renomment"),
+                None => self.warn(tr!("Only terminal tabs can be renamed")),
             },
             TerminalWindow => {
                 let t = self.tab();
@@ -1936,8 +1937,8 @@ impl App {
                 let r = openers::in_terminal(&self.cfg.terminal, None, &d);
                 self.check(r);
             }
-            Shell => self.prompt(PromptKind::Shell(false), "Commande (terminal)", "%s = sélection, %h = sous le curseur", String::new()),
-            ShellBg => self.prompt(PromptKind::Shell(true), "Commande (arrière-plan)", "%s = sélection, %h = sous le curseur", String::new()),
+            Shell => self.prompt(PromptKind::Shell(false), tr!("Command (terminal)"), tr!("%s = selection, %h = under the cursor"), String::new()),
+            ShellBg => self.prompt(PromptKind::Shell(true), tr!("Command (background)"), tr!("%s = selection, %h = under the cursor"), String::new()),
             Sync => self.chord = Some(Chord::Sync),
             Volumes => self.computer(s),
             Network => self.network(None),
@@ -1945,7 +1946,7 @@ impl App {
             SshEdit => self.ssh_edit(),
             AdminOff => {
                 if crate::admin::live().is_none() {
-                    return self.say("Aucun droit administrateur en cours");
+                    return self.say(tr!("No administrator rights in use"));
                 }
                 crate::admin::close();
                 for s in 0..2 {
@@ -1953,7 +1954,7 @@ impl App {
                         self.go(s, home(), None);
                     }
                 }
-                self.say("Droits administrateur rendus");
+                self.say(tr!("Administrator rights given up"));
             }
             Memory => self.dialog = Some(Dialog::Memory(Box::new(crate::ram_ui::Ram::open(&self.ctx)))),
             Jobs => self.dialog = Some(Dialog::Jobs),
@@ -2044,12 +2045,12 @@ impl App {
                     }
                 }
             }
-            Zoxide => self.prompt(PromptKind::Zoxide, "Saut zoxide", "fragments du chemin", String::new()),
+            Zoxide => self.prompt(PromptKind::Zoxide, tr!("zoxide jump"), tr!("parts of the path"), String::new()),
             Bookmarks => self.open_favs(),
             BookmarkHere => self.bookmark_here(),
             BookmarkAdd => {
                 let n = self.tab().title();
-                self.prompt(PromptKind::Bookmark, "Ajouter aux favoris", "touche, espace, nom", format!(" {n}"));
+                self.prompt(PromptKind::Bookmark, tr!("Add to favorites"), tr!("key, space, name"), format!(" {n}"));
             }
             BookmarkEdit => self.dialog = Some(Dialog::Favs(Default::default())),
             Palette => self.dialog = Some(Dialog::Palette(Box::new(crate::palette::Palette::new(self)))),
@@ -2069,11 +2070,11 @@ impl App {
                 if let Some(a) = self.archive() {
                     let n = rel.trim_matches('/');
                     if n.is_empty() || n.split('/').any(|c| matches!(c, "" | "." | "..")) {
-                        return self.warn("Nom invalide");
+                        return self.warn(tr!("Invalid name"));
                     }
                     let member = a.full(n);
                     if a.exists(&member) {
-                        return self.warn(format!("{n} existe déjà"));
+                        return self.warn(tr!("{n} already exists"));
                     }
                     self.modify(crate::ops::Edit::New { member, dir: rel.ends_with('/') });
                     return;
@@ -2107,7 +2108,8 @@ impl App {
                 let r = if bg {
                     openers::shell(&cmd, &dir)
                 } else {
-                    cmd.push("; echo; read -rsn1 -p '— une touche pour fermer —'");
+                    cmd.push("; echo; read -rsn1 -p ");
+                    cmd.push(crate::util::quote(std::path::Path::new(tr!("— press any key to close —"))));
                     openers::in_terminal(&self.cfg.terminal, Some(&cmd), &dir)
                 };
                 self.check(r);
@@ -2118,8 +2120,8 @@ impl App {
                     let o = std::process::Command::new("zoxide").args(["query", "--"]).args(t.split_whitespace()).output();
                     let _ = tx.send(match o {
                         Ok(o) if o.status.success() => Msg::Go(slot, PathBuf::from(String::from_utf8_lossy(&o.stdout).trim())),
-                        Ok(_) => Msg::Toast("zoxide ne connaît rien d'approchant".into(), true),
-                        Err(_) => Msg::Toast("zoxide n'est pas installé".into(), true),
+                        Ok(_) => Msg::Toast(tr!("zoxide knows nothing similar").into(), true),
+                        Err(_) => Msg::Toast(tr!("zoxide is not installed").into(), true),
                     });
                     ctx.request_repaint();
                 });
@@ -2135,18 +2137,18 @@ impl App {
                 let mut c = t.chars();
                 let (Some(k), rest) = (c.next(), c.as_str().trim()) else { return };
                 if rest.is_empty() || !text.trim_start()[k.len_utf8()..].starts_with(' ') {
-                    return self.warn("Forme attendue : une touche, un espace, puis le nom");
+                    return self.warn(tr!("Expected form: a key, a space, then the name"));
                 }
                 if !self.tab().is_dir() {
-                    return self.warn("Seul un vrai dossier peut devenir un favori");
+                    return self.warn(tr!("Only a real folder can become a favorite"));
                 }
                 if let Some(b) = self.st.bookmarks.iter().find(|b| b.key == k.to_string() && b.path != dir) {
-                    return self.warn(format!("La touche {k} est déjà celle de « {} »", b.name));
+                    return self.warn(tr!("The {k} key already belongs to “{}”", b.name));
                 }
                 self.st.bookmarks.retain(|b| b.path != dir);
                 self.st.bookmarks.push(Bookmark { key: k.into(), name: rest.into(), path: dir });
                 self.write_state();
-                self.say(format!("★ « {rest} » ajouté aux favoris : g puis {k}"));
+                self.say(tr!("★ “{rest}” added to favorites: g then {k}"));
             }
             PromptKind::Seek => self.last_seek = t.into(),
             _ => {}
@@ -2219,9 +2221,9 @@ impl App {
         if c.errors() > 0 {
             if left && self.focus != slot {
                 self.panels[slot].multi = None;
-                return self.warn("Renommage abandonné : des noms étaient en erreur");
+                return self.warn(tr!("Rename abandoned: some names had errors"));
             }
-            return self.warn(format!("{} nom(s) à corriger, rien n'a été renommé", c.errors()));
+            return self.warn(trn!(c.errors(), "{} name to fix, nothing was renamed", "{} names to fix, nothing was renamed", c.errors()));
         }
         let plan = c.plan();
         self.panels[slot].multi = None;
@@ -2254,8 +2256,8 @@ impl App {
         }
         t.reveal = true;
         match err {
-            Some(e) => self.warn(format!("{e} ({} renommé(s) avant l'arrêt)", done.len())),
-            None => self.say(format!("{} renommé(s)", done.len())),
+            Some(e) => self.warn(trn!(done.len(), "{e} ({} renamed before stopping)", "{e} ({} renamed before stopping)", done.len())),
+            None => self.say(trn!(done.len(), "{} renamed", "{} renamed", done.len())),
         }
         self.did_rename(done);
         self.reload_both();
@@ -2268,10 +2270,10 @@ impl App {
         if let Source::Archive(a) = &t.src {
             let (from, to) = (a.full(&old), a.full(&new));
             if crate::ops::valid_name(new.as_ref()).is_err() {
-                return self.warn("Nom invalide");
+                return self.warn(tr!("Invalid name"));
             }
             if a.exists(&to) {
-                return self.warn(format!("{new} existe déjà"));
+                return self.warn(tr!("{new} already exists"));
             }
             self.focus = slot;
             return self.modify(crate::ops::Edit::Rename(vec![(from, to)]));
@@ -2290,7 +2292,7 @@ impl App {
                 self.focus = slot;
                 self.admin(crate::admin_ui::Want::Step { step: crate::admin::Step::Rename(vec![(from, to)]), say: String::new(), focus: Some(new) });
             }
-            Err(e) => self.warn(format!("{new} : {}", explain(&e))),
+            Err(e) => self.warn(tr!("{new}: {}", explain(&e))),
         }
     }
 
@@ -2299,26 +2301,26 @@ impl App {
         let k = |k: &str, l: &str, d: Do| (k.to_string(), l.to_string(), d);
         match c {
             Chord::Copy => (
-                "Copier",
+                tr!("Copy"),
                 [("c", Cmd::CopyPath), ("d", Cmd::CopyDir), ("f", Cmd::CopyName), ("n", Cmd::CopyStem)].map(|(a, c)| k(a, c.label(), Do::Cmd(c))).into(),
             ),
             Chord::Sort => (
-                "Trier",
+                tr!("Sort"),
                 vec![
-                    k("n", "Nom, 2 avant 10", Do::Sort(Sort::Name, false)),
-                    k("N", "Nom, inversé", Do::Sort(Sort::Name, true)),
-                    k("s", "Taille : petits d'abord", Do::Sort(Sort::Size, false)),
-                    k("S", "Taille : gros d'abord", Do::Sort(Sort::Size, true)),
-                    k("m", "Modif. : anciens d'abord", Do::Sort(Sort::Mtime, false)),
-                    k("M", "Modif. : récents d'abord", Do::Sort(Sort::Mtime, true)),
-                    k("b", "Créat. : anciens d'abord", Do::Sort(Sort::Btime, false)),
-                    k("B", "Créat. : récents d'abord", Do::Sort(Sort::Btime, true)),
-                    k("e", "Extension A→Z, puis nom", Do::Sort(Sort::Ext, false)),
-                    k("E", "Extension Z→A, puis nom", Do::Sort(Sort::Ext, true)),
-                    k("t", "Type, puis extension", Do::Sort(Sort::Kind, false)),
-                    k("f", "Nombre de fichiers : peu d'abord", Do::Sort(Sort::Count, false)),
-                    k("F", "Nombre de fichiers : beaucoup d'abord", Do::Sort(Sort::Count, true)),
-                    k("r", "Aléatoire", Do::Sort(Sort::Random, false)),
+                    k("n", tr!("Name, 2 before 10"), Do::Sort(Sort::Name, false)),
+                    k("N", tr!("Name, reversed"), Do::Sort(Sort::Name, true)),
+                    k("s", tr!("Size: smallest first"), Do::Sort(Sort::Size, false)),
+                    k("S", tr!("Size: largest first"), Do::Sort(Sort::Size, true)),
+                    k("m", tr!("Modified: oldest first"), Do::Sort(Sort::Mtime, false)),
+                    k("M", tr!("Modified: newest first"), Do::Sort(Sort::Mtime, true)),
+                    k("b", tr!("Created: oldest first"), Do::Sort(Sort::Btime, false)),
+                    k("B", tr!("Created: newest first"), Do::Sort(Sort::Btime, true)),
+                    k("e", tr!("Extension A→Z, then name"), Do::Sort(Sort::Ext, false)),
+                    k("E", tr!("Extension Z→A, then name"), Do::Sort(Sort::Ext, true)),
+                    k("t", tr!("Type, then extension"), Do::Sort(Sort::Kind, false)),
+                    k("f", tr!("Number of files: fewest first"), Do::Sort(Sort::Count, false)),
+                    k("F", tr!("Number of files: most first"), Do::Sort(Sort::Count, true)),
+                    k("r", tr!("Random"), Do::Sort(Sort::Random, false)),
                 ],
             ),
             Chord::Go | Chord::BookDel => {
@@ -2328,26 +2330,26 @@ impl App {
                 if !del && self.tab().is_dir() {
                     let t = self.tab();
                     v.push(match self.st.bookmarks.iter().position(|b| b.path == t.dir) {
-                        Some(i) => ("-".into(), format!("Retirer « {} » des favoris", self.st.bookmarks[i].name), Do::Forget(i)),
-                        None => ("+".into(), format!("Ajouter « {} » aux favoris", t.title()), Do::Cmd(Cmd::BookmarkHere)),
+                        Some(i) => ("-".into(), tr!("Remove “{}” from favorites", self.st.bookmarks[i].name), Do::Forget(i)),
+                        None => ("+".into(), tr!("Add “{}” to favorites", t.title()), Do::Cmd(Cmd::BookmarkHere)),
                     });
                 }
                 if !del {
                     v.push((",".into(), Cmd::BookmarkEdit.label().into(), Do::Cmd(Cmd::BookmarkEdit)));
                 }
-                (if del { "Supprimer un favori" } else { "Dossiers favoris" }, v)
+                (if del { tr!("Delete a favorite") } else { tr!("Favorite folders") }, v)
             }
             Chord::Book => (
-                "Dossiers favoris",
-                vec![k("g", "Aller…", Do::Cmd(Cmd::Bookmarks)), k("a", "Ajouter ce dossier…", Do::Cmd(Cmd::BookmarkAdd)), k("e", "Gérer…", Do::Cmd(Cmd::BookmarkEdit)), k("d", "Supprimer…", Do::Chord(Chord::BookDel))],
+                tr!("Favorite folders"),
+                vec![k("g", tr!("Go…"), Do::Cmd(Cmd::Bookmarks)), k("a", tr!("Add this folder…"), Do::Cmd(Cmd::BookmarkAdd)), k("e", tr!("Manage…"), Do::Cmd(Cmd::BookmarkEdit)), k("d", tr!("Delete…"), Do::Chord(Chord::BookDel))],
             ),
             Chord::Sync => (
-                "Synchroniser vers l'autre panneau",
+                tr!("Synchronize to the other panel"),
                 vec![
-                    k("u", "Ce qui manque ou est plus récent", Do::Sync("rsync -ahP --update")),
-                    k("i", "Uniquement ce qui manque", Do::Sync("rsync -ahP --ignore-existing")),
-                    k("n", "Simulation du miroir (n'écrit rien)", Do::Sync("rsync -ahPn --update --delete")),
-                    k("m", "Miroir : supprime en face ce qui n'est plus ici", Do::Sync("rsync -ahP --update --delete")),
+                    k("u", tr!("What is missing or newer"), Do::Sync("rsync -ahP --update")),
+                    k("i", tr!("Only what is missing"), Do::Sync("rsync -ahP --ignore-existing")),
+                    k("n", tr!("Dry run of the mirror (writes nothing)"), Do::Sync("rsync -ahPn --update --delete")),
+                    k("m", tr!("Mirror: deletes on the other side what is no longer here"), Do::Sync("rsync -ahP --update --delete")),
                 ],
             ),
         }
@@ -2371,11 +2373,11 @@ impl App {
             Do::Forget(i) => {
                 let b = self.st.bookmarks.remove(i);
                 self.write_state();
-                self.say(format!("« {} » retiré des favoris", b.name));
+                self.say(tr!("“{}” removed from favorites", b.name));
             }
             Do::Sync(cmd) => {
                 let d = crate::util::quote(&self.other().dir.join("")).to_string_lossy().into_owned();
-                self.prompt(PromptKind::Shell(false), "Synchroniser (rsync)", "", format!("{cmd} -- %s {d}"));
+                self.prompt(PromptKind::Shell(false), tr!("Synchronize (rsync)"), "", format!("{cmd} -- %s {d}"));
             }
         }
     }
@@ -2392,7 +2394,7 @@ impl App {
         let Some(p) = self.press.take().filter(|p| !p.saved) else { return };
         match self.st.slots.get(&p.n.to_string()).cloned() {
             Some(d) => self.cd(d),
-            None => self.say(format!("Emplacement {0} libre : maintenir {0} pour y mémoriser ce dossier", p.n)),
+            None => self.say(tr!("Slot {0} is free: hold {0} to store this folder there", p.n)),
         }
     }
 
@@ -2423,7 +2425,7 @@ impl App {
     }
 
     fn save_slot(&mut self, n: char, d: PathBuf) {
-        self.say(format!("Emplacement {n} → {}", tilde(&d)));
+        self.say(tr!("Slot {n} → {}", tilde(&d)));
         self.st.slots.insert(n.into(), d);
         self.write_state();
     }
@@ -2662,7 +2664,7 @@ impl App {
             '=' => Compare,
             'M' => Volumes,
             'u' | 'U' => Unpack,
-            'w' if self.panels[self.focus].tabs.len() == 1 => return self.say("Dernier onglet du panneau : il reste ouvert"),
+            'w' if self.panels[self.focus].tabs.len() == 1 => return self.say(tr!("Last tab of the panel: it stays open")),
             'w' => CloseTab,
             'W' => Jobs,
             'z' => Zoxide,
@@ -2686,7 +2688,8 @@ impl App {
     /// Copie ou coupe en mémoire, à coller plus tard.
     pub fn keep(&mut self, targets: Vec<PathBuf>, cut: bool) {
         openers::clipboard_files(&targets);
-        self.say(format!("{} élément(s) {}", targets.len(), if cut { "à déplacer" } else { "copié(s) en mémoire : p pour coller" }));
+        let n = targets.len();
+        self.say(if cut { trn!(n, "{n} item to move", "{n} items to move") } else { trn!(n, "{n} item copied to memory: p to paste", "{n} items copied to memory: p to paste") });
         self.cut.clear();
         if cut {
             for p in &targets {
@@ -2762,7 +2765,7 @@ impl App {
                     return self.quit();
                 }
                 self.esc = Some(Instant::now());
-                self.toast = Some(("Échap encore une fois pour quitter".into(), Instant::now(), false));
+                self.toast = Some((tr!("Press Esc once more to quit").into(), Instant::now(), false));
             }
             return;
         }
@@ -2894,7 +2897,7 @@ impl App {
         let slow = ms > 1000.0 / 120.0;
         self.seen = (self.seen.0 + 1, self.seen.1 + u32::from(slow), self.seen.2.max(ms));
         if slow {
-            println!("image {} : {ms:.1} ms", self.frames);
+            println!("{}", tr!("frame {}: {ms:.1} ms", self.frames));
         }
     }
 
@@ -3152,7 +3155,7 @@ impl App {
         let Some(pos) = pos else { return };
         if !up {
             let n = v.len();
-            let s = if n == 1 { name_of(&v[0]) } else { format!("{n} éléments") };
+            let s = if n == 1 { name_of(&v[0]) } else { tr!("{n} items") };
             let p = self.ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("glisse")));
             let g = p.layout_no_wrap(s, FontId::proportional(self.cfg.taille_police), self.th.bright);
             let r = Rect::from_min_size(pos + vec2(14.0, 12.0), g.size()).expand2(vec2(8.0, 4.0));
@@ -3236,7 +3239,7 @@ impl App {
                         ui.set_max_width((half.width() - 60.0).clamp(260.0, 560.0));
                         ui.label(egui::RichText::new(title).color(th.dim).small());
                         if items.is_empty() {
-                            ui.label("Aucun favori. « B » ajoute le dossier affiché.");
+                            ui.label(tr!("No favorites. “B” adds the current folder."));
                         }
                         for (k, l, d) in items {
                             let (r, re) = ui.allocate_exact_size(vec2(ui.available_width(), size + 8.0), Sense::click());
@@ -3295,15 +3298,15 @@ impl App {
     pub fn bookmark_here(&mut self) {
         let t = self.tab();
         if !t.is_dir() {
-            return self.warn("Seul un vrai dossier peut devenir un favori");
+            return self.warn(tr!("Only a real folder can become a favorite"));
         }
         let (name, path) = (t.title(), t.dir.clone());
-        let hint = |k: &str| if k.is_empty() { String::new() } else { format!(" : g puis {k}") };
+        let hint = |k: &str| if k.is_empty() { String::new() } else { tr!(": g then {k}") };
         if let Some(b) = self.st.bookmarks.iter().find(|b| b.path == path) {
-            return self.say(format!("« {} » est déjà dans les favoris{}", b.name, hint(&b.key)));
+            return self.say(tr!("“{}” is already in favorites{}", b.name, hint(&b.key)));
         }
         let key = crate::config::free_key(&name, &self.st.bookmarks);
-        self.say(format!("★ « {name} » ajouté aux favoris{}", hint(&key)));
+        self.say(tr!("★ “{name}” added to favorites{}", hint(&key)));
         self.st.bookmarks.push(Bookmark { key, name, path });
         self.write_state();
     }
@@ -3403,7 +3406,7 @@ impl App {
                 };
                 if marks == 0 {
                     ui.add_space(8.0);
-                    ui.vertical_centered(|ui| ui.label(egui::RichText::new("Aucun favori pour l'instant").color(th.dim)));
+                    ui.vertical_centered(|ui| ui.label(egui::RichText::new(tr!("No favorites yet")).color(th.dim)));
                     ui.add_space(8.0);
                 }
                 let room = full.bottom() - top - 2.0 * ROW - 50.0;
@@ -3531,7 +3534,7 @@ impl App {
                 let c = if hot { th.on_cur } else { th.text };
                 let o = pos2(tr.right() - 12.0, tr.center().y);
                 p.line(vec![o + vec2(-2.0, -4.0), o + vec2(2.0, 0.0), o + vec2(-2.0, 4.0)], Stroke::new(1.4, if hot { th.on_cur } else { th.dim }));
-                p.text(tr.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, name, egui::TextStyle::Button.resolve(ui.style()), c);
+                p.text(tr.left_center() + vec2(12.0, 0.0), Align2::LEFT_CENTER, i18n::tr(name), egui::TextStyle::Button.resolve(ui.style()), c);
             }
             at
         });
@@ -3550,7 +3553,7 @@ impl App {
             }
         }
         self.menu_sub = sub;
-        re.on_hover_text(if sweeping { "Menu  (toutes les commandes : F1)\nVérification des tailles en arrière-plan" } else { "Menu  (toutes les commandes : F1)" });
+        re.on_hover_text(if sweeping { tr!("Menu  (all commands: F1)\nChecking sizes in the background") } else { tr!("Menu  (all commands: F1)") });
         if let Some(c) = pick {
             egui::Popup::close_id(ui.ctx(), id);
             self.run(c);
@@ -3605,11 +3608,11 @@ impl App {
             }
         }
         let note = match p.state {
-            _ if is_dir => "Dossier de l'archive",
-            _ if huge => "Trop gros pour un aperçu automatique : F3 pour l'ouvrir",
-            Peeked::Failed => "Aperçu impossible (archive chiffrée ?)",
+            _ if is_dir => tr!("Archive folder"),
+            _ if huge => tr!("Too large for an automatic preview: F3 to open it"),
+            Peeked::Failed => tr!("Cannot preview (encrypted archive?)"),
             _ if still < HOLD => "",
-            _ => "Extraction…",
+            _ => tr!("Extracting…"),
         };
         if !busy {
             self.quick_view = None;
@@ -3627,11 +3630,11 @@ impl App {
     fn open_map(&mut self) {
         let t = self.tab();
         if !matches!(t.src, Source::Dir | Source::Term(_)) {
-            return self.warn("La carte montre un dossier du disque : en ouvrir un d'abord");
+            return self.warn(tr!("The map shows a folder on disk: open one first"));
         }
         let dir = t.current_path().filter(|_| self.quick && t.current().is_some_and(|e| e.is_dir)).unwrap_or_else(|| t.dir.clone());
         if crate::index::is_remote(&dir) || crate::net::split(&dir).is_some() {
-            return self.warn("Les tailles ne sont pas calculées sur un partage");
+            return self.warn(tr!("Sizes are not computed on a network share"));
         }
         self.map = Some(Box::new(crate::map::Map::open(&dir, &self.ix, &self.ctx)));
     }
@@ -3643,7 +3646,7 @@ impl App {
             Some(Go::On(p)) => {
                 self.map = None;
                 if !self.st.hidden && name_of(&p).starts_with('.') {
-                    self.say("Fichier caché : « . » pour voir les fichiers cachés");
+                    self.say(tr!("Hidden file: press “.” to show hidden files"));
                 }
                 self.reveal(&p);
             }
@@ -3674,7 +3677,7 @@ impl App {
             self.quick_view = None;
             match self.rings.ui(ui, rect, &p, &self.ix, &self.th, self.cfg.taille_police) {
                 Some(crate::rings::Go::Into(d)) => self.go(self.focus, d, Some("..".into())),
-                Some(crate::rings::Go::On(f)) if !self.st.hidden && name_of(&f).starts_with('.') => self.say("Fichier caché : « . » pour voir les fichiers cachés"),
+                Some(crate::rings::Go::On(f)) if !self.st.hidden && name_of(&f).starts_with('.') => self.say(tr!("Hidden file: press “.” to show hidden files")),
                 Some(crate::rings::Go::On(f)) => self.reveal(&f),
                 Some(crate::rings::Go::Map(d)) => self.map = Some(Box::new(crate::map::Map::open(&d, &self.ix, &self.ctx))),
                 None => {}
@@ -3703,11 +3706,11 @@ pub fn job_ui(ui: &mut Ui, j: &Job, th: &Theme) {
     let (done, total) = (j.done.load(Relaxed), j.total.load(Relaxed));
     ui.horizontal(|ui| {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.small_button("Annuler").clicked() {
+            if ui.small_button(tr!("Cancel")).clicked() {
                 j.stop();
             }
             let p = j.paused.load(Relaxed);
-            if j.bytes && ui.small_button(if p { "Reprendre" } else { "Pause" }).clicked() {
+            if j.bytes && ui.small_button(if p { tr!("Resume") } else { tr!("Pause") }).clicked() {
                 j.paused.store(!p, Relaxed);
             }
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| ui.add(egui::Label::new(egui::RichText::new(&j.title).color(th.bright)).truncate()));
@@ -3722,9 +3725,9 @@ pub fn job_ui(ui: &mut Ui, j: &Job, th: &Theme) {
     let info = if j.bytes && total > 0 {
         let v = done as f64 / secs.max(0.1);
         let eta = if v > 1.0 { duration(total.saturating_sub(done) as f64 / v) } else { "…".into() };
-        format!("{} sur {}   {}/s   reste {eta}", human(done), human(total), human(v as u64))
+        tr!("{} of {}   {}/s   {eta} left", human(done), human(total), human(v as u64))
     } else if total > 1 {
-        format!("{done} sur {total}")
+        tr!("{done} of {total}")
     } else {
         duration(secs)
     };
@@ -3896,7 +3899,7 @@ impl eframe::App for App {
                 None => self.run(c),
             }
         }
-        let title = format!("{} — ArchCommander", self.map.as_ref().map_or_else(|| tilde(&self.tab().dir), |m| format!("Carte de {}", m.title())));
+        let title = format!("{} — ArchCommander", self.map.as_ref().map_or_else(|| tilde(&self.tab().dir), |m| tr!("Map of {}", m.title())));
         if title != self.title {
             self.ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.title = title;
@@ -4034,12 +4037,12 @@ impl eframe::App for App {
         if self.watch {
             let f = self.ctx.memory(|m| m.focused());
             if let Some(old) = self.typing.filter(|o| Some(*o) != f) {
-                println!("focus perdu à l'image {} : {old:?} → {f:?}", self.frames);
+                println!("{}", tr!("focus lost at frame {}: {old:?} → {f:?}", self.frames));
             }
             self.typing = f;
         }
         if self.probe && self.frames == 2 {
-            println!("deuxième image à {:?}, {} dossiers en cache", self.started.elapsed(), self.ix.len());
+            println!("{}", tr!("second frame at {:?}, {} folders in cache", self.started.elapsed(), self.ix.len()));
             self.ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
         if self.probe {
@@ -4049,13 +4052,13 @@ impl eframe::App for App {
 
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
         if let Some(w) = &self.waste {
-            println!("{} images, dont {} identiques à la précédente", w.frames, w.same);
+            println!("{}", tr!("{} frames, {} of them identical to the previous one", w.frames, w.same));
             let mut v: Vec<_> = w.who.iter().collect();
             v.sort_by_key(|x| std::cmp::Reverse(x.1));
             v.iter().for_each(|(c, n)| println!("{n:6}  {c}"));
         }
         if self.watch {
-            println!("{} images, {} au-delà de 8,3 ms, pire : {:.1} ms", self.seen.0, self.seen.1, self.seen.2);
+            println!("{}", tr!("{} frames, {} over 8.3 ms, worst: {:.1} ms", self.seen.0, self.seen.1, self.seen.2));
         }
         self.save_settings(true);
         self.save_state();

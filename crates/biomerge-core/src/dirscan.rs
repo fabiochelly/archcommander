@@ -5,6 +5,7 @@
 //! by byte on a thread pool, with an early exit on the first difference. Hashing would have to
 //! read both files entirely, which is never faster when the goal is only "equal or not".
 
+use i18n::tr;
 use std::cmp::Ordering as CmpOrdering;
 use std::collections::HashSet;
 use std::ffi::OsStr;
@@ -85,11 +86,11 @@ impl Entry {
 
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum NameFilterError {
-    #[error("motif « {pattern} » invalide : {reason}")]
+    #[error("{}", tr!("invalid pattern “{pattern}”: {reason}", pattern = .pattern, reason = .reason))]
     InvalidPattern { pattern: String, reason: String },
-    #[error("motif vide après « {0} »")]
+    #[error("{}", tr!("empty pattern after “{}”", .0))]
     EmptyPattern(String),
-    #[error("guillemet non refermé")]
+    #[error("{}", tr!("unclosed quote"))]
     UnclosedQuote,
 }
 
@@ -256,14 +257,14 @@ impl PatternSetBuilder {
 fn glob_error_reason(kind: &globset::ErrorKind) -> String {
     use globset::ErrorKind as Kind;
     match kind {
-        Kind::InvalidRecursive => "« ** » doit occuper un niveau de chemin entier".into(),
-        Kind::UnclosedClass => "crochet « [ » non refermé".into(),
-        Kind::InvalidRange(from, to) => format!("intervalle « {from}-{to} » inversé"),
-        Kind::UnopenedAlternates => "accolade « } » sans « { »".into(),
-        Kind::UnclosedAlternates => "accolade « { » non refermée".into(),
-        Kind::NestedAlternates => "accolades imbriquées".into(),
-        Kind::DanglingEscape => "« \\ » en fin de motif".into(),
-        other => format!("motif trop complexe ({other})"),
+        Kind::InvalidRecursive => tr!("“**” must take up a whole path level").into(),
+        Kind::UnclosedClass => tr!("unclosed bracket “[”").into(),
+        Kind::InvalidRange(from, to) => tr!("reversed range “{from}-{to}”"),
+        Kind::UnopenedAlternates => tr!("brace “}}” without “{{”").into(),
+        Kind::UnclosedAlternates => tr!("unclosed brace “{{”").into(),
+        Kind::NestedAlternates => tr!("nested braces").into(),
+        Kind::DanglingEscape => tr!("“\\” at the end of the pattern").into(),
+        other => tr!("pattern too complex ({other})"),
     }
 }
 
@@ -870,8 +871,8 @@ pub fn scan(
     let started = Instant::now();
     for root in [&left_root, &right_root] {
         if !root.is_dir() {
-            let _ = events.send(ScanEvent::Failed(format!(
-                "{} n'est pas un dossier",
+            let _ = events.send(ScanEvent::Failed(tr!(
+                "{} is not a folder",
                 root.display()
             )));
             notify();

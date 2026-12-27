@@ -5,6 +5,7 @@
 //! Les groupes se partagent la mémoire sans rien compter deux fois : leur
 //! somme, avec ce qui est libre, fait le total.
 
+use i18n::{tr, trn, trn_noop};
 use crate::app::Msg;
 use crate::util::{home, tilde, unescape_octal};
 use egui::Context;
@@ -39,16 +40,16 @@ pub enum G {
 impl G {
     pub fn name(self) -> &'static str {
         match self {
-            G::Apps => "Applications lancées",
+            G::Apps => tr!("Running applications"),
             G::Omarchy => "Omarchy",
-            G::Desk => "Bureau et session",
+            G::Desk => tr!("Desktop and session"),
             G::Docker => "Docker",
-            G::Services => "Services en arrière-plan",
-            G::Tmp => "Fichiers temporaires en mémoire",
-            G::Swap => "Swap",
-            G::Gpu => "Mémoire vidéo",
-            G::Kernel => "Noyau et pilotes",
-            G::Cache => "Cache récupérable",
+            G::Services => tr!("Background services"),
+            G::Tmp => tr!("Temporary files in memory"),
+            G::Swap => tr!("Swap"),
+            G::Gpu => tr!("Video memory"),
+            G::Kernel => tr!("Kernel and drivers"),
+            G::Cache => tr!("Reclaimable cache"),
         }
     }
 }
@@ -89,6 +90,8 @@ pub struct Item {
     pub swap: u64,
     /// Détail au survol.
     pub tip: String,
+    /// Tourne dans un terminal.
+    pub term: bool,
     pub act: Option<Act>,
 }
 
@@ -238,23 +241,23 @@ const DOCKER: &[&str] = &["dockerd", "containerd", "containerd-shim-runc-v2", "c
 fn family(n: &str) -> Option<(&'static str, &'static str)> {
     let is = |l: &[&str]| l.iter().any(|p| n.starts_with(p));
     Some(if is(&["Hyprland", "start-hyprland", "hypr"]) {
-        ("Hyprland", "gestion des fenêtres")
+        ("Hyprland", tr!("window management"))
     } else if is(&["Xwayland"]) {
-        ("Xwayland", "applications X11")
+        ("Xwayland", tr!("X11 applications"))
     } else if is(&["pipewire", "wireplumber", "pulseaudio"]) {
         ("PipeWire", "son")
     } else if is(&["gvfs"]) {
-        ("gvfs", "volumes et partages")
+        ("gvfs", tr!("volumes and shares"))
     } else if is(&["xdg-", "fusermount3"]) {
-        ("Portails xdg", "choix de fichiers, capture d'écran")
+        (tr!("xdg portals"), tr!("file choosers, screen capture"))
     } else if is(&["dbus-", "at-spi", "dconf"]) {
-        ("D-Bus et accessibilité", "messages entre applications")
+        (tr!("D-Bus and accessibility"), tr!("messages between applications"))
     } else if is(&["fcitx5", "ibus"]) {
-        ("Fcitx5", "saisie au clavier")
+        ("Fcitx5", tr!("keyboard input"))
     } else if is(&["gnome-keyring", "gpg-agent", "ssh-agent", "polkit-", "hyprpolkit"]) {
-        ("Trousseau et clés", "mots de passe")
+        (tr!("Keyring and keys"), tr!("passwords"))
     } else if is(&["wl-copy", "wl-paste", "wl-clip"]) {
-        ("Presse-papiers", "")
+        (tr!("Clipboard"), "")
     } else {
         return None;
     })
@@ -279,6 +282,8 @@ struct Slot {
     key: String,
     name: String,
     sub: String,
+    /// Tourne dans un terminal.
+    term: bool,
     act: Kind,
 }
 
@@ -339,27 +344,27 @@ impl<'a> Sorter<'a> {
 
     fn app(&self, p: &Proc) -> Slot {
         let om = OMARCHY.contains(&p.name.as_str()) || p.name.starts_with("omarchy");
-        Slot { g: if om { G::Omarchy } else { G::Apps }, key: p.name.clone(), name: self.pretty(&p.name), sub: String::new(), act: Kind::Close }
+        Slot { g: if om { G::Omarchy } else { G::Apps }, key: p.name.clone(), name: self.pretty(&p.name), sub: String::new(), term: false, act: Kind::Close }
     }
 
     fn slot(&self, p: &'a Proc) -> Slot {
-        let plain = |g, key: &str, name: &str, sub: &str, act| Slot { g, key: key.into(), name: name.into(), sub: sub.into(), act };
+        let plain = |g, key: &str, name: &str, sub: &str, act| Slot { g, key: key.into(), name: name.into(), sub: sub.into(), term: false, act };
         if let Some(id) = container(&p.cg) {
-            return plain(G::Docker, id, &id[..12], "conteneur", Kind::Container(id.into()));
+            return plain(G::Docker, id, &id[..12], tr!("container"), Kind::Container(id.into()));
         }
         if DOCKER.contains(&p.name.as_str()) {
-            return plain(G::Docker, "moteur", "Moteur Docker", "dockerd et containerd", Kind::None);
+            return plain(G::Docker, "moteur", tr!("Docker engine"), tr!("dockerd and containerd"), Kind::None);
         }
         let u = unit(&p.cg);
         if !p.cg.starts_with("/user.slice") {
             let n = u.trim_end_matches(".service").trim_end_matches(".scope");
             let n = if n.is_empty() || n == "init" { "systemd" } else { n };
             let safe = u.ends_with(".service") && SAFE.contains(&n.split('@').next().unwrap_or(n));
-            return plain(G::Services, u, n, "système", if safe { Kind::Unit(u.into(), false) } else { Kind::None });
+            return plain(G::Services, u, n, tr!("system"), if safe { Kind::Unit(u.into(), false) } else { Kind::None });
         }
         let mut c = self.chain(p);
         if c.iter().any(|q| q.name == "quickshell") || p.name == "omarchy-launch-shell" {
-            return plain(G::Omarchy, "quickshell", "Barre et panneaux", "Quickshell", Kind::Bar);
+            return plain(G::Omarchy, "quickshell", tr!("Bar and panels"), "Quickshell", Kind::Bar);
         }
         // Ce que Hyprland a lancé lui-même est traité comme une application à part.
         if let Some(i) = c.iter().rposition(|q| matches!(q.name.as_str(), "Hyprland" | "start-hyprland"))
@@ -370,7 +375,7 @@ impl<'a> Sorter<'a> {
         let scope = u.starts_with("app-") && u.ends_with(".scope");
         let script = |q: &Proc| q.name.starts_with("omarchy-") || q.args.contains("/omarchy/bin/");
         if u.starts_with("omarchy-") || script(self.lead[p.cg.as_str()]) || (!scope && c.iter().any(|q| script(q))) {
-            return plain(G::Omarchy, "outils", "Outils Omarchy", "surveillance, veille, réglages", Kind::None);
+            return plain(G::Omarchy, "outils", tr!("Omarchy tools"), tr!("monitoring, sleep, settings"), Kind::None);
         }
         if OMARCHY.contains(&p.name.as_str()) && u.ends_with(".service") {
             return plain(G::Omarchy, u, &self.pretty(&p.name), "service", Kind::Unit(u.into(), true));
@@ -380,11 +385,11 @@ impl<'a> Sorter<'a> {
         }
         if u.ends_with(".service") && !p.cg.contains("/session.slice/") && u.strip_prefix("user@").is_none() && p.mine {
             let n = u.trim_end_matches(".service");
-            return plain(G::Services, u, n, "service personnel", Kind::Unit(u.into(), true));
+            return plain(G::Services, u, n, tr!("user service"), Kind::Unit(u.into(), true));
         }
         let own = !scope && !p.cg.contains("/wayland-wm@");
         if own || !p.mine {
-            return plain(G::Desk, "session", "Session", "ouverture et suivi de la session", Kind::None);
+            return plain(G::Desk, "session", tr!("Session"), tr!("session start and tracking"), Kind::None);
         }
         let lead = if scope { self.lead[p.cg.as_str()] } else { c[0] };
         let term = |q: &Proc| TERMS.contains(&q.name.as_str());
@@ -403,28 +408,29 @@ impl<'a> Sorter<'a> {
                     s.name = "Claude Code".into();
                 }
                 let cwd = fs::read_link(format!("/proc/{}/cwd", q.pid)).map(|d| tilde(&d)).unwrap_or_default();
-                s.sub = if cwd.is_empty() { "dans un terminal".into() } else { format!("terminal, {cwd}, n° {}", q.pid) };
+                s.term = !cwd.is_empty();
+                s.sub = if cwd.is_empty() { tr!("in a terminal").into() } else { tr!("terminal, {cwd}, no. {}", q.pid) };
                 s
             }
             None => {
                 let q = self.by.get(&self.me).filter(|m| m.cg == p.cg).copied().unwrap_or(lead);
                 let q = if scope && matches!(q.name.as_str(), "zsh" | "bash" | "fish" | "sh") { self.big[p.cg.as_str()] } else { q };
                 if q.pid == self.me {
-                    return plain(G::Apps, "moi", "ArchCommander", "cette fenêtre et ses terminaux", Kind::None);
+                    return plain(G::Apps, "moi", "ArchCommander", tr!("this window and its terminals"), Kind::None);
                 }
-                Slot { sub: "terminal".into(), ..self.app(q) }
+                Slot { sub: tr!("terminal").into(), term: true, ..self.app(q) }
             }
         }
     }
 }
 
-/// « Exec » d'un lanceur → son nom, en français s'il y est.
+/// « Exec » d'un lanceur → son nom, dans la langue choisie s'il y est.
 fn desktop(s: &str) -> Option<(String, String)> {
-    let (mut name, mut fr, mut exe) = (None, None, None);
+    let (mut name, mut own, mut exe) = (None, None, None);
     for l in s.lines().skip_while(|l| *l != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('[')) {
         match l.split_once('=') {
             Some(("Name", v)) => name = Some(v),
-            Some(("Name[fr]", v)) => fr = Some(v),
+            Some((k, v)) if k.strip_prefix("Name[").and_then(|k| k.strip_suffix(']')) == Some(i18n::code()) => own = Some(v),
             Some(("Exec", v)) => exe = v.split_whitespace().next(),
             _ => {}
         }
@@ -432,7 +438,7 @@ fn desktop(s: &str) -> Option<(String, String)> {
     let e = exe?.trim_matches('"').rsplit('/').next()?;
     // Un lanceur commun à plusieurs applications n'en nomme aucune.
     let shared = e.starts_with("omarchy") || matches!(e, "env" | "uwsm" | "uwsm-app" | "flatpak" | "xdg-open") || RUNNERS.contains(&e.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.'));
-    (!shared).then_some((e.into(), fr.or(name)?.into()))
+    (!shared).then_some((e.into(), own.or(name)?.into()))
 }
 
 fn names() -> Names {
@@ -541,7 +547,7 @@ fn look(p: &Path, dev: u64, me: u32, held: &FxHashSet<PathBuf>) -> Temp {
     let n = p.file_name().unwrap_or_default().to_string_lossy();
     let sys = n.ends_with("-unix") || (n.starts_with(".X") && n.ends_with("-lock")) || n.starts_with("systemd-private-") || n.starts_with("snap-private");
     let theirs = fs::symlink_metadata(p).map_or(true, |m| m.uid() != me);
-    let why = if held.contains(p) || (o.2 && !theirs) { "en service" } else if sys || theirs { "système" } else { "" };
+    let why = if held.contains(p) || (o.2 && !theirs) { tr!("running") } else if sys || theirs { tr!("system") } else { "" };
     Temp { path: p.into(), size: o.0, old: o.1 + DAY < now(), why }
 }
 
@@ -605,13 +611,12 @@ fn containers() -> FxHashMap<String, (String, String)> {
         .collect()
 }
 
-fn plural(n: usize, one: &str) -> String {
-    let s = if n > 1 && !one.ends_with('s') { "s" } else { "" };
-    format!("{n} {one}{s}")
+fn plural(n: usize, what: (&'static str, &'static str)) -> String {
+    format!("{n} {}", i18n::trn(n, what))
 }
 
 pub fn size(n: u64) -> String {
-    if n >= 1 << 30 { format!("{:.1} Go", n as f64 / (1u64 << 30) as f64).replace('.', ",") } else { crate::util::human(n) }
+    if n >= 1 << 30 { i18n::decimal(tr!("{:.1} GB", n as f64 / (1u64 << 30) as f64)) } else { crate::util::human(n) }
 }
 
 /// Ce que les programmes peuvent prendre. Le noyau oublie d'y mettre la mémoire
@@ -657,17 +662,17 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
             Kind::Container(id) => Some(Act::Container(id)),
         };
         if v.len() > 1 {
-            sub = if sub.is_empty() { plural(v.len(), "processus") } else { format!("{sub}, {}", plural(v.len(), "processus")) };
+            sub = if sub.is_empty() { plural(v.len(), trn_noop!("process", "processes")) } else { format!("{sub}, {}", plural(v.len(), trn_noop!("process", "processes"))) };
         }
         let mut tip: Vec<String> = v.iter().take(10).map(|p| format!("{}   {} ({})", size(ram(p)), p.name, p.pid)).collect();
         if v.len() > 10 {
-            tip.push(format!("… et {} autres", v.len() - 10));
+            tip.push(tr!("… and {} more", v.len() - 10));
         }
         let vid: u64 = v.iter().map(|p| p.gpu).sum();
         if vid > 1 << 20 {
-            tip.push(format!("dont {} de mémoire vidéo", size(vid)));
+            tip.push(tr!("including {} of video memory", size(vid)));
         }
-        let it = Item { key, name, sub, ram: v.iter().map(|p| ram(p)).sum(), swap: v.iter().map(|p| p.swap).sum(), tip: tip.join("\n"), act };
+        let it = Item { key, name, sub, ram: v.iter().map(|p| ram(p)).sum(), swap: v.iter().map(|p| p.swap).sum(), tip: tip.join("\n"), term: s.term, act };
         groups.entry(g).or_default().push(it);
     }
 
@@ -677,15 +682,15 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
         let items = groups[&g].clone();
         let n = items.len();
         let (sub, act) = match g {
-            G::Apps => (plural(n, "programme"), None),
-            G::Omarchy => ("Barre, outils et applications d'Omarchy".into(), None),
-            G::Desk => ("Fenêtres, son, portails : nécessaires à la session".into(), None),
+            G::Apps => (plural(n, trn_noop!("program", "programs")), None),
+            G::Omarchy => (tr!("Omarchy's bar, tools and applications").into(), None),
+            G::Desk => (tr!("Windows, sound, portals: needed by the session").into(), None),
             G::Docker => match items.iter().filter(|i| i.key != "moteur").count() {
-                _ if n == 0 => ("À l'arrêt : n'occupe rien".into(), None),
-                0 => ("Moteur en marche, sans conteneur".into(), Some(Act::DockerStop)),
-                c => (plural(c, "conteneur"), Some(Act::DockerStop)),
+                _ if n == 0 => (tr!("Stopped: uses nothing").into(), None),
+                0 => (tr!("Engine running, no containers").into(), Some(Act::DockerStop)),
+                c => (plural(c, trn_noop!("container", "containers")), Some(Act::DockerStop)),
             },
-            _ => (plural(n, "service"), None),
+            _ => (plural(n, trn_noop!("service", "services")), None),
         };
         out.push(Group { id: g, ram: used(g), sub, items, act });
     }
@@ -699,13 +704,13 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
         let n = filled(at);
         whole += n;
         if !matches!(at.to_str(), Some("/tmp" | "/dev/shm")) {
-            items.push(Item { key: at.to_string_lossy().into(), name: at.display().to_string(), sub: "système".into(), ram: n, ..Default::default() });
+            items.push(Item { key: at.to_string_lossy().into(), name: at.display().to_string(), sub: tr!("system").into(), ram: n, ..Default::default() });
         }
     }
     for f in &files.list {
         let sub = match f.why {
-            "" if f.old => "inutilisé depuis plus d'un jour",
-            "" => "récent",
+            "" if f.old => tr!("unused for more than a day"),
+            "" => tr!("recent"),
             w => w,
         };
         items.push(Item { key: f.path.to_string_lossy().into(), name: f.path.display().to_string(), sub: sub.into(), ram: f.size, act: f.why.is_empty().then(|| Act::Tmp(vec![f.path.clone()], false)), ..Default::default() });
@@ -713,12 +718,12 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
     let mut old: Vec<&Temp> = files.list.iter().filter(|f| f.old && f.why.is_empty() && f.path.starts_with("/tmp")).collect();
     old.sort_by_key(|f| std::cmp::Reverse(f.size));
     let gain: u64 = old.iter().map(|f| f.size).sum();
-    let mut sub = format!("/tmp et autres dossiers en RAM : {} de fichiers", size(whole));
+    let mut sub = tr!("/tmp and other folders in RAM: {} of files", size(whole));
     if whole > tmp + (32 << 20) {
-        sub += ", en partie dans le swap";
+        sub += tr!(", partly in swap");
     }
     if gain >= 1 << 20 {
-        sub += &format!(" ; {} à nettoyer", size(gain));
+        sub += &tr!("; {} to clean up", size(gain));
     }
     out.push(Group { id: G::Tmp, ram: tmp, sub, items, act: (gain > 0).then(|| Act::Tmp(old.iter().map(|f| f.path.clone()).collect(), true)) });
 
@@ -728,17 +733,17 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
     for (dev, all, used, _) in &sw {
         let z = zram(dev);
         zipped += z.unwrap_or(0);
-        let sub = format!("{} sur {}{}", size(*used), size(*all), if z.is_some() { ", compressé en RAM" } else { ", sur le disque" });
+        let sub = tr!("{} of {}{}", size(*used), size(*all), if z.is_some() { tr!(", compressed in RAM") } else { tr!(", on disk") });
         items.push(Item { key: dev.to_string_lossy().into(), name: dev.display().to_string(), sub, ram: z.unwrap_or(0), ..Default::default() });
     }
     let (sused, stotal) = (sw.iter().map(|s| s.2).sum::<u64>(), sw.iter().map(|s| s.1).sum::<u64>());
     // Tout doit tenir en RAM, avec de la marge.
     let fits = sused > 0 && sused + (512 << 20) < m("MemAvailable");
     let sub = match (stotal, sused) {
-        (0, _) => "Aucun swap".into(),
-        (_, 0) => format!("Vide, {} prêts", size(stotal)),
-        _ if !fits => format!("{} rangés : trop pour revenir en RAM", size(sused)),
-        _ => format!("{} rangés sur {}", size(sused), size(stotal)),
+        (0, _) => tr!("No swap").into(),
+        (_, 0) => tr!("Empty, {} available", size(stotal)),
+        _ if !fits => tr!("{} stored: too much to go back to RAM", size(sused)),
+        _ => tr!("{} stored of {}", size(sused), size(stotal)),
     };
     let act = fits.then(|| Act::Swap(sw.iter().filter(|s| s.2 > 0).map(|s| (s.0.clone(), s.3)).collect()));
     out.push(Group { id: G::Swap, ram: zipped, sub, items, act });
@@ -747,27 +752,27 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
     let line = |k: &str, sub: &str, ram| Item { key: k.into(), name: k.into(), sub: sub.into(), ram, ..Default::default() };
     let (busy, spare) = (m("GPUActive").saturating_sub(vid), m("GPUReclaim"));
     if gpu {
-        out.push(Group { id: G::Gpu, ram: busy, sub: "Hors de celle déjà comptée dans chaque programme".into(), items: vec![line("Partagée", "images des fenêtres, écran", busy)], act: None });
+        out.push(Group { id: G::Gpu, ram: busy, sub: tr!("Not counting what is already included in each program").into(), items: vec![line(tr!("Shared"), tr!("window images, screen"), busy)], act: None });
     }
 
     let mut items = vec![
-        line("Structures du noyau", "fichiers, réseau, processus", m("SUnreclaim")),
-        line("Tables de pages", "adresses de chaque programme", m("PageTables") + m("SecPageTables")),
-        line("Piles et données par cœur", "", m("KernelStack") + m("Percpu")),
+        line(tr!("Kernel structures"), tr!("files, network, processes"), m("SUnreclaim")),
+        line(tr!("Page tables"), tr!("addresses of each program"), m("PageTables") + m("SecPageTables")),
+        line(tr!("Stacks and per-core data"), "", m("KernelStack") + m("Percpu")),
     ];
     let cache = m("Cached").saturating_sub(m("Shmem")) + m("Buffers") + m("SwapCached") + m("KReclaimable").max(m("SReclaimable")) + spare;
     let known = out.iter().map(|g| g.ram).sum::<u64>() + items.iter().map(|i| i.ram).sum::<u64>() + cache;
     let rest = (m("MemTotal") - m("MemFree")).saturating_sub(known);
-    items.push(line("Pilotes et tampons", "Wi-Fi, caméra… : le noyau n'en donne pas le détail", rest));
+    items.push(line(tr!("Drivers and buffers"), tr!("Wi-Fi, camera…: the kernel gives no details"), rest));
     let kernel = items.iter().map(|i| i.ram).sum();
-    out.push(Group { id: G::Kernel, ram: kernel, sub: "Indispensable, géré par Linux".into(), items, act: None });
+    out.push(Group { id: G::Kernel, ram: kernel, sub: tr!("Essential, managed by Linux").into(), items, act: None });
 
     let names = m("KReclaimable").max(m("SReclaimable"));
-    let mut items = vec![line("Fichiers lus récemment", "", cache - names - spare), line("Noms et dossiers", "", names)];
+    let mut items = vec![line(tr!("Recently read files"), "", cache - names - spare), line(tr!("Names and folders"), "", names)];
     if gpu {
-        items.push(line("Réserve du pilote vidéo", "libérée par les programmes, gardée pour resservir", spare));
+        items.push(line(tr!("Video driver reserve"), tr!("released by programs, kept for reuse"), spare));
     }
-    out.push(Group { id: G::Cache, ram: cache, sub: "Accélère le disque et la vidéo ; rendu tout seul dès qu'un programme en a besoin".into(), items, act: Some(Act::Cache) });
+    out.push(Group { id: G::Cache, ram: cache, sub: tr!("Speeds up disk and video; given back on its own as soon as a program needs it").into(), items, act: Some(Act::Cache) });
 
     for g in &mut out {
         // Les détails du noyau et du cache gardent leur ordre.
@@ -778,7 +783,7 @@ fn snapshot(names: &Names, docks: &mut FxHashMap<String, (String, String)>, file
             if g.items.len() > n + 1 {
                 let v = g.items.split_off(n);
                 let tip = v.iter().take(20).map(|i| i.name.clone()).collect::<Vec<_>>().join("\n");
-                g.items.push(Item { key: "autres".into(), name: format!("{} autres", v.len()), sub: "moins de 1 Mo chacun".into(), ram: v.iter().map(|i| i.ram).sum(), tip, ..Default::default() });
+                g.items.push(Item { key: "autres".into(), name: trn!(v.len(), "{} other", "{} others", v.len()), sub: tr!("less than 1 MB each").into(), ram: v.iter().map(|i| i.ram).sum(), tip, ..Default::default() });
             }
         }
     }
@@ -894,9 +899,9 @@ fn run(act: &Act, name: &str, mut password: String) -> Outcome {
     };
     crate::dialogs::wipe(&mut password);
     match r {
-        Err(e) if e == LEFT => return Outcome::Stuck(format!("{name} est toujours là : il attend peut-être une réponse")),
-        Err(e) if act.root() && e.contains("mot de passe") => return Outcome::Refused(e),
-        Err(e) => return Outcome::Failed(format!("{name} : {e}")),
+        Err(e) if e == tr!("still there") => return Outcome::Stuck(tr!("{name} is still there: it may be waiting for an answer")),
+        Err(e) if act.root() && e == tr!("password denied") => return Outcome::Refused(e),
+        Err(e) => return Outcome::Failed(tr!("{name}: {e}")),
         Ok(()) => {}
     }
     std::thread::sleep(Duration::from_millis(300));
@@ -905,24 +910,23 @@ fn run(act: &Act, name: &str, mut password: String) -> Outcome {
     // Vider le cache ne rend rien de plus disponible : on dit ce qui est libre.
     let won = if *act == Act::Cache { d("MemFree") } else { avail(&after).saturating_sub(avail(&before)) };
     let what = match act {
-        Act::Close(..) => "fermé",
-        Act::Bar | Act::Unit(..) => "relancé",
-        Act::Container(_) | Act::DockerStop => "arrêté",
-        Act::Swap(_) | Act::Cache => "vidé",
-        Act::Tmp(..) => "nettoyé",
+        Act::Close(..) => tr!("closed"),
+        Act::Bar | Act::Unit(..) => tr!("restarted"),
+        Act::Container(_) | Act::DockerStop => tr!("stopped"),
+        Act::Swap(_) | Act::Cache => tr!("emptied"),
+        Act::Tmp(..) => tr!("cleaned up"),
     };
-    Outcome::Done(if won >= 1 << 20 { format!("{name} : {what}, {} libérés", size(won)) } else { format!("{name} : {what}") })
+    Outcome::Done(if won >= 1 << 20 { tr!("{name}: {what}, {} freed", size(won)) } else { tr!("{name}: {what}") })
 }
 
-const LEFT: &str = "toujours là";
 
 fn tool(cmd: &str, args: &[&str]) -> Result<(), String> {
-    let o = Command::new(cmd).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(|_| format!("{cmd} est introuvable"))?;
+    let o = Command::new(cmd).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output().map_err(|_| tr!("{cmd} not found"))?;
     if o.status.success() {
         return Ok(());
     }
     let e = String::from_utf8_lossy(&o.stderr);
-    Err(e.lines().find(|l| !l.trim().is_empty()).unwrap_or("échec").trim().into())
+    Err(e.lines().find(|l| !l.trim().is_empty()).unwrap_or(tr!("failed")).trim().into())
 }
 
 /// Fenêtres Hyprland de ces processus.
@@ -958,7 +962,7 @@ fn close(ids: &[Id], force: bool) -> Result<(), String> {
     let wait = Duration::from_secs(4);
     if force {
         signal(ids, Signal::KILL);
-        return if gone(ids, wait) { Ok(()) } else { Err(LEFT.into()) };
+        return if gone(ids, wait) { Ok(()) } else { Err(tr!("still there").into()) };
     }
     let w = windows(ids);
     if !w.is_empty() {
@@ -971,7 +975,7 @@ fn close(ids: &[Id], force: bool) -> Result<(), String> {
             return Ok(());
         }
         if !windows(ids).is_empty() {
-            return Err(LEFT.into());
+            return Err(tr!("still there").into());
         }
     }
     // Les parents seulement : ils arrêtent leurs enfants proprement.
@@ -981,7 +985,7 @@ fn close(ids: &[Id], force: bool) -> Result<(), String> {
     if gone(&tops, wait) && !gone(ids, Duration::from_millis(500)) {
         signal(ids, Signal::TERM);
     }
-    if gone(ids, wait) { Ok(()) } else { Err(LEFT.into()) }
+    if gone(ids, wait) { Ok(()) } else { Err(tr!("still there").into()) }
 }
 
 /// Supprime des fichiers temporaires, après avoir revérifié chacun.
@@ -996,17 +1000,17 @@ fn sweep(v: &[PathBuf], old: bool) -> Result<(), String> {
         let Ok(m) = fs::symlink_metadata(p) else { continue };
         let t = look(p, dev, me, &held);
         if !t.why.is_empty() || (old && !t.old) {
-            bad.push(format!("{} vient de servir", p.display()));
+            bad.push(tr!("{} was just used", p.display()));
             continue;
         }
         if let Err(e) = if m.is_dir() { crate::ops::no_mounts(std::slice::from_ref(p)).and_then(|()| fs::remove_dir_all(p)) } else { fs::remove_file(p) } {
-            bad.push(format!("{} : {}", p.display(), crate::ops::explain(&e)));
+            bad.push(tr!("{}: {}", p.display(), crate::ops::explain(&e)));
         }
     }
     match bad.len() {
         0 => Ok(()),
         1 => Err(bad.remove(0)),
-        n => Err(format!("{n} éléments laissés, dont {}", bad[0])),
+        n => Err(tr!("{n} items left, including {}", bad[0])),
     }
 }
 

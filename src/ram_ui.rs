@@ -1,6 +1,7 @@
 //! La fenêtre de la mémoire : les chiffres, la barre partagée entre les
 //! groupes, puis la liste, où l'on ouvre un groupe et libère ce qui peut l'être.
 
+use i18n::{tr, trn};
 use crate::app::App;
 use crate::dialogs::{modal, wipe};
 use crate::flair::{self, FAST};
@@ -86,33 +87,33 @@ impl Ram {
             Act::Close(ids, force) => {
                 *force = self.stuck.contains(&key);
                 danger = *force;
-                let n = if ids.len() > 1 { format!("Ses {} processus seront arrêtés. ", ids.len()) } else { String::new() };
+                let n = if ids.len() > 1 { tr!("Its {} processes will be stopped. ", ids.len()) } else { String::new() };
                 if *force {
-                    (format!("Forcer l'arrêt de {name} ?"), format!("{n}Ce qui n'est pas enregistré sera perdu."), "Forcer")
-                } else if i.is_some_and(|i| i.sub.starts_with("terminal")) {
-                    (format!("Arrêter {name} ?"), format!("{}\n{n}Le travail en cours sera interrompu.", i.map_or("", |i| &i.sub)), "Arrêter")
+                    (tr!("Force {name} to stop?"), tr!("{n}Anything unsaved will be lost."), tr!("Force"))
+                } else if i.is_some_and(|i| i.term) {
+                    (tr!("Stop {name}?"), tr!("{}\n{n}Work in progress will be interrupted.", i.map_or("", |i| &i.sub)), tr!("Stop"))
                 } else {
-                    (format!("Fermer {name} ?"), format!("{n}S'il reste du travail non enregistré, l'application peut demander quoi en faire."), "Fermer")
+                    (tr!("Close {name}?"), tr!("{n}If there is unsaved work, the application may ask what to do with it."), tr!("Close"))
                 }
             }
-            Act::Bar => ("Relancer la barre d'Omarchy ?".into(), "Elle disparaît un instant et repart avec une mémoire neuve. Les fenêtres ouvertes ne sont pas touchées.".into(), "Relancer"),
-            Act::Unit(u, _) => (format!("Relancer {name} ?"), format!("{u} s'interrompt un instant, puis repart avec une mémoire neuve."), "Relancer"),
-            Act::Container(_) => (format!("Arrêter le conteneur {name} ?"), "Il n'est pas supprimé : « docker start » le relance.".into(), "Arrêter"),
-            Act::DockerStop => ("Arrêter Docker ?".into(), format!("{}. Les conteneurs en marche s'arrêtent aussi ; Docker repartira à la prochaine commande docker.", g.sub), "Arrêter"),
-            Act::Swap(_) => ("Vider le swap ?".into(), format!("{}. Tout revient en RAM, puis le swap est remis en service. Cela peut prendre une minute.", g.sub), "Vider"),
-            Act::Cache => ("Vider le cache ?".into(), "Sans danger, mais rarement utile : Linux rend déjà cette mémoire dès qu'un programme en a besoin, et les prochaines lectures seront plus lentes.".into(), "Vider"),
+            Act::Bar => (tr!("Restart the Omarchy bar?").into(), tr!("It disappears for a moment and comes back with fresh memory. Open windows are not touched.").into(), tr!("Restart")),
+            Act::Unit(u, _) => (tr!("Restart {name}?"), tr!("{u} stops for a moment, then comes back with fresh memory."), tr!("Restart")),
+            Act::Container(_) => (tr!("Stop the container {name}?"), tr!("It is not deleted: “docker start” restarts it.").into(), tr!("Stop")),
+            Act::DockerStop => (tr!("Stop Docker?").into(), tr!("{}. Running containers stop too; Docker will start again at the next docker command.", g.sub), tr!("Stop")),
+            Act::Swap(_) => (tr!("Empty the swap?").into(), tr!("{}. Everything goes back to RAM, then swap is turned on again. This can take a minute.", g.sub), tr!("Empty")),
+            Act::Cache => (tr!("Empty the cache?").into(), tr!("Harmless, but rarely useful: Linux already gives this memory back as soon as a program needs it, and the next reads will be slower.").into(), tr!("Empty")),
             Act::Tmp(v, old) => {
                 danger = true;
                 let n = v.len();
                 if *old {
                     let mut l: Vec<String> = v.iter().take(5).map(|p| p.display().to_string()).collect();
                     if n > 5 {
-                        l.push(format!("… et {} autres", n - 5));
+                        l.push(tr!("… and {} more", n - 5));
                     }
-                    (format!("Supprimer {n} élément{} de /tmp ?", if n > 1 { "s" } else { "" }), format!("{}.\nAucun programme ne s'en sert et rien ne les a touchés depuis un jour. Ils ne passeront pas par la corbeille.\n\n{}", g.sub, l.join("\n")), "Supprimer")
+                    (trn!(n, "Delete {n} item from /tmp?", "Delete {n} items from /tmp?"), tr!("{}.\nNo program is using them and nothing has touched them for a day. They will not go through the trash.\n\n{}", g.sub, l.join("\n")), tr!("Delete"))
                 } else {
-                    let r = if i.is_some_and(|i| i.sub == "récent") { "Il a changé depuis moins d'un jour : un programme peut encore en avoir besoin. " } else { "" };
-                    (format!("Supprimer {name} ?"), format!("{r}Il ne passera pas par la corbeille."), "Supprimer")
+                    let r = if i.is_some_and(|i| i.sub == tr!("recent")) { tr!("It changed less than a day ago: a program may still need it. ") } else { "" };
+                    (tr!("Delete {name}?"), tr!("{r}It will not go through the trash."), tr!("Delete"))
                 }
             }
         };
@@ -148,13 +149,13 @@ pub fn pill(ui: &Ui, r: Rect, id: egui::Id, th: &Theme, text: &str, c: Color32) 
 
 fn verb(a: &Act, stuck: bool) -> &'static str {
     match a {
-        Act::Close(..) if stuck => "Forcer",
-        Act::Close(..) => "Fermer",
-        Act::Bar | Act::Unit(..) => "Relancer",
-        Act::Container(_) | Act::DockerStop => "Arrêter",
-        Act::Swap(_) | Act::Cache => "Vider",
-        Act::Tmp(_, true) => "Nettoyer",
-        Act::Tmp(_, false) => "Supprimer",
+        Act::Close(..) if stuck => tr!("Force"),
+        Act::Close(..) => tr!("Close"),
+        Act::Bar | Act::Unit(..) => tr!("Restart"),
+        Act::Container(_) | Act::DockerStop => tr!("Stop"),
+        Act::Swap(_) | Act::Cache => tr!("Empty"),
+        Act::Tmp(_, true) => tr!("Clean up"),
+        Act::Tmp(_, false) => tr!("Delete"),
     }
 }
 
@@ -164,13 +165,13 @@ const BTN: f32 = 84.0;
 fn tiles(ui: &mut Ui, th: &Theme, s: &Snap) {
     let real = s.total.saturating_sub(s.avail);
     let firm = s.installed - s.total;
-    let own = if firm > 0 { format!("dont {} matériel", size(firm)) } else { "noyau et pilotes".into() };
+    let own = if firm > 0 { tr!("including {} for hardware", size(firm)) } else { tr!("kernel and drivers").into() };
     let list = [
-        ("Totale", s.installed, format!("{} utilisables", size(s.total)), th.bright, "Mémoire installée, et ce que Linux en reçoit"),
-        ("Utilisée", s.total - s.free, format!("dont {} récupérables", size(s.spare)), th.bright, "Tout ce qui n'est pas vide, y compris le cache, que Linux rend dès qu'il le faut"),
-        ("Réellement utilisée", real, format!("{} % du total", (real * 100).checked_div(s.total).unwrap_or(0)), th.accent, "Ni libre, ni récupérable : programmes, fichiers temporaires, vidéo, noyau"),
-        ("Réservée au système", s.kernel + firm, own, th.bright, "Noyau et pilotes, plus la part que le matériel garde pour lui"),
-        ("Disponible", s.avail, "sans rien fermer".into(), th.green, "Mémoire libre, plus tout ce que Linux récupère de lui-même. Il en garde une petite marge pour travailler"),
+        (tr!("Total"), s.installed, tr!("{} usable", size(s.total)), th.bright, tr!("Installed memory, and what Linux gets of it")),
+        (tr!("Used"), s.total - s.free, tr!("including {} reclaimable", size(s.spare)), th.bright, tr!("Everything that is not empty, including the cache, which Linux gives back as soon as needed")),
+        (tr!("Really used"), real, tr!("{}% of the total", (real * 100).checked_div(s.total).unwrap_or(0)), th.accent, tr!("Neither free nor reclaimable: programs, temporary files, video, kernel")),
+        (tr!("Reserved for the system"), s.kernel + firm, own, th.bright, tr!("Kernel and drivers, plus the share the hardware keeps for itself")),
+        (tr!("Available"), s.avail, tr!("without closing anything").into(), th.green, tr!("Free memory, plus everything Linux reclaims by itself. It keeps a small margin to work with")),
     ];
     let gap = 10.0;
     let w = (ui.available_width() - gap * 4.0) / 5.0;
@@ -219,7 +220,7 @@ fn bar(ui: &mut Ui, th: &Theme, s: &Snap, hot: Option<G>) -> (Option<G>, Option<
         re.on_hover_text(format!("{}\n{}, {:.0} %", g.id.name(), size(g.ram), g.ram as f64 * 100.0 / sum.max(1) as f64));
     }
     let rest = Rect::from_min_max(pos2(x, r.top()), r.max);
-    let t = format!("Libre {}", size(s.free));
+    let t = tr!("Free {}", size(s.free));
     let g = ui.painter().layout_no_wrap(t.clone(), FontId::proportional(11.0), th.dim);
     if rest.width() > g.size().x + 14.0 {
         ui.painter().galley(rest.center() - g.size() / 2.0, g, th.dim);
@@ -282,7 +283,7 @@ fn line(ui: &mut Ui, th: &Theme, l: &Line, st: &Ram, sel: bool, jump: bool) -> (
         p.galley(pos2(x, y - g.size().y / 2.0), g, th.text);
         let mut sub = i.sub.clone();
         if i.swap >= 1 << 20 {
-            sub = format!("{sub}{}{} dans le swap", if sub.is_empty() { "" } else { ", " }, size(i.swap));
+            sub = tr!("{sub}{}{} in swap", if sub.is_empty() { "" } else { ", " }, size(i.swap));
         }
         let g = elide(p, &sub, FontId::proportional(11.5), th.dim, w - nw - 10.0);
         p.galley(pos2(x + nw + 10.0, y - g.size().y / 2.0), g, th.dim);
@@ -328,11 +329,11 @@ impl App {
                 (ok, no) = ask_ui(ui, th, a, &mut st.secret);
                 return;
             }
-            let sub = snap.as_ref().map_or("Lecture…".into(), |s| match s.swap {
-                (0, 0) => format!("{} disponibles sur {}", size(s.avail), size(s.total)),
-                (u, t) => format!("{} disponibles sur {}, swap {} sur {}", size(s.avail), size(s.total), size(u), size(t)),
+            let sub = snap.as_ref().map_or(tr!("Reading…").into(), |s| match s.swap {
+                (0, 0) => tr!("{} available of {}", size(s.avail), size(s.total)),
+                (u, t) => tr!("{} available of {}, swap {} of {}", size(s.avail), size(s.total), size(u), size(t)),
             });
-            flair::hero(ui, th, Icon::Memory, th.accent, "Mémoire du système", &sub);
+            flair::hero(ui, th, Icon::Memory, th.accent, tr!("System memory"), &sub);
             let Some(s) = snap else {
                 ui.add_space(260.0);
                 return;
@@ -411,12 +412,12 @@ impl App {
 
             ui.add_space(8.0);
             ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.0), Layout::right_to_left(Align::Center), |ui| {
-                done = flair::quiet(ui, th, "Fermer").clicked();
+                done = flair::quiet(ui, th, tr!("Close")).clicked();
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     let (t, c) = match (&st.busy, &st.note) {
-                        (Some((_, n)), _) => (format!("{n} : en cours…"), th.text),
+                        (Some((_, n)), _) => (tr!("{n}: in progress…"), th.text),
                         (_, Some((s, bad))) => (s.clone(), if *bad { th.red } else { th.green }),
-                        _ => ("Entrée : ouvrir ou libérer. Rien n'est mesuré quand cette fenêtre est fermée.".into(), th.dim),
+                        _ => (tr!("Enter: open or free. Nothing is measured when this window is closed.").into(), th.dim),
                     };
                     ui.add(egui::Label::new(RichText::new(t).color(c).size(12.5)).truncate());
                 });
@@ -452,15 +453,15 @@ fn ask_ui(ui: &mut Ui, th: &Theme, a: &Ask, secret: &mut String) -> (bool, bool)
     let root = a.act.root();
     let c = if a.danger { th.red } else { th.accent };
     let icon = if matches!(a.act, Act::Tmp(..)) { Icon::EmptyTrash } else if root { Icon::Lock } else { Icon::Memory };
-    flair::hero(ui, th, icon, c, &a.title, if root { "Droits administrateur nécessaires" } else { "" });
+    flair::hero(ui, th, icon, c, &a.title, if root { tr!("Administrator rights required") } else { "" });
     ui.add(egui::Label::new(RichText::new(&a.body).color(th.text)).wrap());
     if root {
         ui.add_space(8.0);
-        let r = ui.add(TextEdit::singleline(secret).id(egui::Id::unique(SECRET)).return_key(None).password(true).hint_text("Mot de passe").desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
+        let r = ui.add(TextEdit::singleline(secret).id(egui::Id::unique(SECRET)).return_key(None).password(true).hint_text(tr!("Password")).desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
         if ui.memory(|m| m.focused().is_none()) {
             r.request_focus();
         }
-        ui.label(RichText::new(a.refused.as_deref().unwrap_or("Il sert une fois, et n'est pas gardé.")).color(if a.refused.is_some() { th.red } else { th.dim }).small());
+        ui.label(RichText::new(a.refused.as_deref().unwrap_or(tr!("It is used once, and not kept."))).color(if a.refused.is_some() { th.red } else { th.dim }).small());
     }
     ui.add_space(10.0);
     let ready = !root || !secret.is_empty();
@@ -468,7 +469,7 @@ fn ask_ui(ui: &mut Ui, th: &Theme, a: &Ask, secret: &mut String) -> (bool, bool)
     // Garder Entrée appuyée ouvre la question, sans jamais y répondre.
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
         r.0 = flair::primary(ui, th, a.ok, c, ready).clicked() || (ready && ui.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: Key::Enter, pressed: true, repeat: false, .. }))));
-        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+        r.1 = flair::quiet(ui, th, tr!("Cancel")).clicked();
     });
     r
 }

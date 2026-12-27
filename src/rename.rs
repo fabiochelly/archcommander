@@ -4,6 +4,7 @@
 //! © 2026 Fabio Chelly, MIT) : mêmes jetons, mêmes règles de collision, mêmes
 //! cas de test.
 
+use i18n::tr;
 use crate::meta::Meta;
 use crate::util::{local, split_ext, Local};
 use rustc_hash::{FxHashMap, FxHashSet};
@@ -175,7 +176,7 @@ fn token(spec: &str, f: &Item, i: usize, count: usize, note: &mut Option<&'stati
     if let Some((of, fmt)) = spec.split_once(':') {
         return Some(stamp(fmt, match of {
             "prise" => f.meta.taken.unwrap_or_else(|| {
-                *note = Some("date du fichier");
+                *note = Some(tr!("file date"));
                 local(f.mtime)
             }),
             "fichier" => local(f.mtime),
@@ -194,7 +195,7 @@ fn token(spec: &str, f: &Item, i: usize, count: usize, note: &mut Option<&'stati
         _ => "-",
     };
     if said.is_empty() || (matches!(spec, "W" | "H") && m.dim.is_none()) {
-        *note = Some("info absente");
+        *note = Some(tr!("missing info"));
     }
     if said != "-" {
         return Some(said.into());
@@ -344,7 +345,7 @@ fn js_replacement(s: &str) -> String {
 /// `present` : tout ce qui existe déjà dans les dossiers concernés.
 pub fn compute(items: &[Item], r: &Rule, present: &FxHashSet<PathBuf>) -> Result<Vec<Row>, String> {
     let re = if r.regex && !r.find.is_empty() {
-        Some(regex::Regex::new(&r.find).map_err(|_| "Expression régulière invalide".to_string())?)
+        Some(regex::Regex::new(&r.find).map_err(|_| tr!("Invalid regular expression").to_string())?)
     } else {
         None
     };
@@ -382,17 +383,17 @@ pub fn settle(items: &[Item], raws: Vec<String>, present: &FxHashSet<PathBuf>, a
             let still = n == f.name;
             let mut row = Row { changed: !still, error: None, shifted: false, note: None, after: n };
             row.error = match row.after.as_str() {
-                "" => Some("nom vide"),
-                s if s.contains('/') => Some("« / » interdit"),
-                "." | ".." => Some("nom réservé"),
-                s if s.len() > 255 => Some("nom trop long"),
+                "" => Some(tr!("empty name")),
+                s if s.contains('/') => Some(tr!("“/” not allowed")),
+                "." | ".." => Some(tr!("reserved name")),
+                s if s.len() > 255 => Some(tr!("name too long")),
                 _ => None,
             };
             let mut key = f.dir.join(&row.after);
             if row.error.is_none() && !still {
                 let taken = |p: &Path| seen.contains(p) || ((present.contains(p) || own.contains(p)) && !leaving.contains(p));
                 if seen.contains(&key) && !apart {
-                    row.error = Some("doublon");
+                    row.error = Some(tr!("duplicate"));
                 } else if taken(&key) {
                     let (h, e) = split_ext(&row.after);
                     let free = (1..=999)
@@ -404,7 +405,7 @@ pub fn settle(items: &[Item], raws: Vec<String>, present: &FxHashSet<PathBuf>, a
                             row.after = c;
                             row.shifted = true;
                         }
-                        None => row.error = Some("aucun nom libre"),
+                        None => row.error = Some(tr!("no free name")),
                     }
                 }
             }
@@ -439,7 +440,7 @@ pub fn apply(plan: Vec<(PathBuf, PathBuf)>) -> (Vec<(PathBuf, PathBuf)>, Option<
                 Ok(()) => done.push((orig, dst)),
                 Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => again.push((orig, cur, dst)),
                 Err(e) => {
-                    let msg = format!("{} : {}", orig.display(), crate::ops::explain(&e));
+                    let msg = tr!("{}: {}", orig.display(), crate::ops::explain(&e));
                     again.push((orig, cur, dst));
                     again.extend_from_slice(&left[i + 1..]);
                     unpark(&again);
@@ -452,7 +453,7 @@ pub fn apply(plan: Vec<(PathBuf, PathBuf)>) -> (Vec<(PathBuf, PathBuf)>, Option<
             // Cible tenue par un étranger : le disque a changé depuis l'aperçu.
             let Some(i) = again.iter().position(|t| sources.contains_key(&t.2)) else {
                 unpark(&again);
-                return (done, Some(format!("{} existe déjà", again[0].2.display())));
+                return (done, Some(tr!("{} already exists", again[0].2.display())));
             };
             parked += 1;
             let t = again[i].1.with_file_name(format!(".multirename.{}.{parked}", std::process::id()));

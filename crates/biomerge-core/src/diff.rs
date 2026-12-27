@@ -940,7 +940,7 @@ mod tests {
     }
 
     fn preset(name: &str) -> IgnoreRule {
-        IGNORE_PRESETS.iter().find(|preset| preset.name == name).unwrap().rule()
+        IGNORE_PRESETS.iter().find(|preset| i18n::tr(preset.name) == name).unwrap().rule()
     }
 
     fn diff_with(left: &str, right: &str, rules: &IgnoreRules) -> DiffResult {

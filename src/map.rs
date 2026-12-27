@@ -5,6 +5,7 @@
 //! Les tailles des dossiers viennent de l'index : seuls sont lus, du plus lourd au
 //! plus léger, ceux qui sont assez grands pour se voir.
 
+use i18n::{tr, trn, tr_noop};
 use crate::flair::{self, bold, semi};
 use crate::index::{child_key, path_key, Dir, Index, Key};
 use crate::panel::{elide, name_of};
@@ -32,11 +33,11 @@ const PAUSE: Duration = Duration::from_secs(4);
 const DAY: i64 = 86_400;
 
 /// Bornes d'âge, en jours, et leur nom.
-const AGES: [(i64, &str); 6] = [(7, "Cette semaine"), (30, "Ce mois"), (182, "< 6 mois"), (365, "< 1 an"), (3 * 365, "< 3 ans"), (i64::MAX, "Plus vieux")];
+const AGES: [(i64, &str); 6] = [(7, tr_noop!("This week")), (30, tr_noop!("This month")), (182, tr_noop!("< 6 months")), (365, tr_noop!("< 1 year")), (3 * 365, tr_noop!("< 3 years")), (i64::MAX, tr_noop!("Older"))];
 /// Du récent (orange) à l'ancien (bleu), en passant par le gris.
 const AGE_DARK: [u32; 6] = [0xe76624, 0xc46a3c, 0x97705a, 0x5f7089, 0x457fb8, 0x338ced];
 const AGE_LIGHT: [u32; 6] = [0xf47230, 0xf0a07c, 0xe3c7ba, 0xb8c6d6, 0x7fabdc, 0x257de0];
-const TYPES: [&str; 8] = ["Vidéos", "Images", "Musique", "Archives", "Code", "Documents", "Programmes", "Autres"];
+const TYPES: [&str; 8] = [tr_noop!("Videos"), tr_noop!("Images"), tr_noop!("Music"), tr_noop!("Archives"), tr_noop!("Code"), tr_noop!("Documents"), tr_noop!("Programs"), tr_noop!("Others")];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum What {
@@ -354,11 +355,11 @@ fn sort(k: Kind) -> usize {
 fn ago(when: i64, now: i64) -> String {
     let d = (now - when).max(0) / DAY;
     match d {
-        0 => "modifié aujourd'hui".into(),
-        1 => "modifié hier".into(),
-        2..=59 => format!("modifié il y a {d} jours"),
-        60..=729 => format!("modifié il y a {} mois", d / 30),
-        _ => format!("modifié il y a {} ans", d / 365),
+        0 => tr!("modified today").into(),
+        1 => tr!("modified yesterday").into(),
+        2..=59 => trn!(d, "modified {d} day ago", "modified {d} days ago"),
+        60..=729 => trn!(d / 30, "modified {} month ago", "modified {} months ago", d / 30),
+        _ => trn!(d / 365, "modified {} year ago", "modified {} years ago", d / 365),
     }
 }
 
@@ -638,14 +639,14 @@ impl Map {
 
         let re = ui.interact(area, Id::unique("carte"), Sense::click());
         let Some(t) = self.tree.clone() else {
-            p.text(area.center(), Align2::CENTER_CENTER, "Lecture…", FontId::proportional(size + 1.0), th.dim);
+            p.text(area.center(), Align2::CENTER_CENTER, tr!("Reading…"), FontId::proportional(size + 1.0), th.dim);
             return go;
         };
         let note = match t.v[self.top].size {
-            _ if t.failed => Some("Dossier illisible".into()),
-            0 if self.reading.is_some() => Some("Lecture…".into()),
-            0 if t.less => Some(ix.live(path_key(&self.at)).filter(|n| *n > 0).map_or("Calcul des tailles…".into(), |n| format!("Calcul des tailles… {}", human(n)))),
-            0 => Some("Rien qui prenne de la place".into()),
+            _ if t.failed => Some(tr!("Unreadable folder").into()),
+            0 if self.reading.is_some() => Some(tr!("Reading…").into()),
+            0 if t.less => Some(ix.live(path_key(&self.at)).filter(|n| *n > 0).map_or(tr!("Computing sizes…").into(), |n| tr!("Computing sizes… {}", human(n)))),
+            0 => Some(tr!("Nothing that takes up space").into()),
             _ => None,
         };
         if let Some(s) = note {
@@ -790,9 +791,9 @@ impl Map {
         let place = t.path(if matches!(n.what, What::Rest(_)) { n.up as usize } else { i });
         let mut name = place.strip_prefix(&self.at).unwrap_or(&place).to_string_lossy().into_owned();
         if let What::Rest(k) = n.what {
-            name = if name.is_empty() { others(k) } else { format!("{name} : {}", others(k)) };
+            name = if name.is_empty() { others(k) } else { tr!("{name}: {}", others(k)) };
         }
-        let share = if part < 0.01 { "< 1 %".into() } else { format!("{:.0} %", part * 100.0) };
+        let share = if part < 0.01 { tr!("< 1%").into() } else { tr!("{:.0}%", part * 100.0) };
         let info = format!("{}  ·  {share}  ·  {}", human(n.size), ago(n.when, crate::index::now() as i64));
         crate::rings::tip(p, area, q, th, size, &name, &info);
     }
@@ -801,11 +802,11 @@ impl Map {
         let mut go = None;
         let mut right = r.right();
         ui.scope_builder(UiBuilder::new().max_rect(r).layout(Layout::right_to_left(Align::Center)), |ui| {
-            if flair::quiet(ui, th, "Fermer").clicked() {
+            if flair::quiet(ui, th, tr!("Close")).clicked() {
                 go = Some(Go::Close);
             }
             let mut kind = self.by_type;
-            flair::chip(ui, th, &mut kind, "Couleur par type", true, th.accent);
+            flair::chip(ui, th, &mut kind, tr!("Color by type"), true, th.accent);
             if kind != self.by_type {
                 (self.by_type, self.only) = (kind, None);
             }
@@ -860,7 +861,7 @@ impl Map {
     fn legend(&mut self, ui: &mut Ui, r: Rect, th: &Theme, size: f32) {
         let p = ui.painter_at(r);
         let f = FontId::proportional(size - 1.0);
-        let (names, sums): (Vec<&str>, _) = if self.by_type { (TYPES.to_vec(), &self.sums.1) } else { (AGES.map(|a| a.1).to_vec(), &self.sums.0) };
+        let (names, sums): (Vec<&str>, _) = if self.by_type { (TYPES.map(i18n::tr).to_vec(), &self.sums.1) } else { (AGES.map(|a| i18n::tr(a.1)).to_vec(), &self.sums.0) };
         let tag = |i: usize| (p.layout_no_wrap(names[i].into(), f.clone(), th.text), p.layout_no_wrap(human(sums[i]), f.clone(), th.dim));
         let tags: Vec<_> = (0..names.len()).map(tag).collect();
         let wide = tags.iter().map(|(a, b)| a.size().x + b.size().x + 48.0).sum::<f32>() <= r.width();
@@ -894,20 +895,19 @@ impl Map {
         let r = r.with_min_y(r.top() + 6.0);
         ui.scope_builder(UiBuilder::new().max_rect(r).layout(Layout::right_to_left(Align::Center)), |ui| {
             if n > 0 {
-                if flair::primary(ui, th, "Mettre à la corbeille", th.red, true).clicked() {
+                if flair::primary(ui, th, tr!("Move to trash"), th.red, true).clicked() {
                     go = self.doomed();
                 }
-                if flair::quiet(ui, th, "Tout décocher").clicked() {
+                if flair::quiet(ui, th, tr!("Unmark all")).clicked() {
                     self.picked.clear();
                     self.marks.clear();
                 }
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 let (s, c) = if n > 0 {
-                    let s = if n > 1 { "s" } else { "" };
-                    (format!("{} élément{s} coché{s}, {} à libérer", thousands(n as u64), human(self.picked.values().sum())), th.bright)
+                    (trn!(n, "{} item marked, {} to free", "{} items marked, {} to free", thousands(n as u64), human(self.picked.values().sum())), th.bright)
                 } else {
-                    ("Clic : entrer   ·   ← : remonter   ·   clic droit ou Espace : cocher   ·   Entrée : montrer dans le panneau   ·   Suppr : corbeille   ·   T : âge ou type".into(), th.dim)
+                    (tr!("Click: enter   ·   ← : up   ·   right-click or Space: mark   ·   Enter: show in the panel   ·   Del: trash   ·   T: age or type").into(), th.dim)
                 };
                 ui.add(egui::Label::new(egui::RichText::new(s).color(c).size(size - 0.5)).truncate());
             });
@@ -921,7 +921,7 @@ impl Map {
 }
 
 fn others(n: usize) -> String {
-    if n == 1 { "1 autre".into() } else { format!("{} autres", thousands(n as u64)) }
+    trn!(n, "{} other", "{} others", thousands(n as u64))
 }
 
 #[cfg(test)]

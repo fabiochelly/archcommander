@@ -1,5 +1,6 @@
 //! Dossiers spéciaux : la corbeille et les volumes amovibles.
 
+use i18n::tr;
 use crate::app::Msg;
 use std::fs;
 use std::io;
@@ -31,7 +32,7 @@ pub fn info_of(p: &Path) -> Option<PathBuf> {
 }
 
 pub fn origin(p: &Path) -> io::Result<PathBuf> {
-    let none = || io::Error::new(io::ErrorKind::NotFound, "emplacement d'origine inconnu");
+    let none = || io::Error::new(io::ErrorKind::NotFound, tr!("unknown original location"));
     let s = fs::read(info_of(p).ok_or_else(none)?).map_err(|_| none())?;
     let l = s.split(|b| *b == b'\n').find_map(|l| l.strip_prefix(b"Path=")).ok_or_else(none)?;
     let to = PathBuf::from(std::ffi::OsString::from_vec(crate::util::percent(l.trim_ascii_end())));
@@ -153,8 +154,8 @@ pub fn eject(m: Mount, tx: Sender<Msg>, ctx: egui::Context) {
 fn udisks(verb: &str, dev: &str) -> Result<(), String> {
     match Command::new("udisksctl").args([verb, "-b", dev]).output() {
         Ok(o) if o.status.success() => Ok(()),
-        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("échec").into()),
-        Err(_) => Err("udisksctl est introuvable (paquet udisks2)".into()),
+        Ok(o) => Err(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or(tr!("failed")).into()),
+        Err(_) => Err(tr!("udisksctl not found (package udisks2)").into()),
     }
 }
 
@@ -168,11 +169,11 @@ fn try_eject(m: &Mount) -> Result<String, String> {
         // Nos propres lectures en cours se terminent en un instant.
         tries += 1;
         if tries > 8 {
-            return Err(format!("« {name} » est encore utilisé par un programme"));
+            return Err(tr!("“{name}” is still in use by a program"));
         }
         std::thread::sleep(Duration::from_millis(200));
     }
-    let done = format!("« {name} » est démonté");
+    let done = tr!("“{name}” is unmounted");
     // Volume chiffré : refermer, puis remonter au disque qui le porte.
     let mut dev = fs::canonicalize(&m.dev).unwrap_or_else(|_| m.dev.clone().into());
     if let Some(s) = slave(&dev) {
@@ -191,13 +192,13 @@ fn try_eject(m: &Mount) -> Result<String, String> {
         disk_of(&d).is_some_and(|x| x.0 == disk)
     };
     if all.iter().any(|x| shares(&x.dev)) {
-        return Ok(format!("{done} ; une autre partition du disque reste montée"));
+        return Ok(tr!("{done}; another partition of the disk is still mounted"));
     }
     if disk.to_string_lossy().starts_with("/dev/sr") {
         let _ = Command::new("eject").arg(&disk).output();
-        return Ok(format!("« {name} » est éjecté"));
+        return Ok(tr!("“{name}” is ejected"));
     }
-    Ok(if usb && udisks("power-off", &disk.to_string_lossy()).is_ok() { format!("« {name} » peut être débranché") } else { done })
+    Ok(if usb && udisks("power-off", &disk.to_string_lossy()).is_ok() { tr!("“{name}” can be unplugged") } else { done })
 }
 
 fn sys(dev: &Path) -> Option<PathBuf> {

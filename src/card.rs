@@ -5,6 +5,7 @@
 //! outils déjà présents (ffmpeg, readelf, sqlite3…) font la lecture, hors du fil
 //! de l'interface ; sans eux, la fiche dit simplement ce qu'elle sait.
 
+use i18n::{tr, trn_noop};
 use crate::icons::Icon;
 use crate::panel::elide;
 use crate::photo::Photo;
@@ -212,13 +213,13 @@ impl Card {
     pub fn plain(p: &Path) -> Card {
         let what = ask("file", &["-b", "--"], p).map(|s| s.trim().to_string()).filter(|s| s != "data").unwrap_or_default();
         let (kind, rest) = what.split_once(", ").unwrap_or((&what, ""));
-        let mut c = Card::new(p, crate::icons::pick(crate::theme::kind_of(&p.to_string_lossy(), false, false), &p.to_string_lossy()), if kind.is_empty() { "Fichier binaire" } else { kind });
+        let mut c = Card::new(p, crate::icons::pick(crate::theme::kind_of(&p.to_string_lossy(), false, false), &p.to_string_lossy()), if kind.is_empty() { tr!("Binary file") } else { kind });
         let mime = ask("file", &["-b", "--mime-type", "--"], p).map(|s| s.trim().to_string()).filter(|s| s != "application/octet-stream").unwrap_or_default();
-        c.section("Contenu", [("Détails", rest.to_string()), ("Type MIME", mime)]);
+        c.section(tr!("Contents"), [(tr!("Details"), rest.to_string()), (tr!("MIME type"), mime)]);
         let mut b = vec![];
         let _ = std::fs::File::open(p).and_then(|f| f.take(128).read_to_end(&mut b));
         c.section(
-            "Premiers octets",
+            tr!("First bytes"),
             b.chunks(8).enumerate().map(|(i, l)| {
                 let hex: Vec<String> = l.iter().map(|b| format!("{b:02X}")).collect();
                 let txt: String = l.iter().map(|b| if (32..127).contains(b) { *b as char } else { '·' }).collect();
@@ -405,7 +406,7 @@ fn clock(s: f64) -> String {
 fn comma(x: f64, n: usize) -> String {
     let s = format!("{x:.n$}");
     let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.') } else { &s };
-    s.replace('.', ",")
+    i18n::decimal(s.into())
 }
 
 fn rate(bits: f64) -> String {
@@ -437,7 +438,7 @@ fn codec(s: &Value) -> String {
         "hdmv_pgs_subtitle" => "PGS".into(),
         "dvd_subtitle" => "VobSub".into(),
         "webvtt" => "WebVTT".into(),
-        "mov_text" => "texte".into(),
+        "mov_text" => tr!("text").into(),
         x if x.starts_with("pcm_") => "PCM".into(),
         x => x.to_uppercase(),
     }
@@ -447,30 +448,30 @@ fn language(s: &Value) -> String {
     let l = note(s, "language");
     match l.to_lowercase().as_str() {
         "" | "und" | "mis" | "zxx" => return String::new(),
-        "fre" | "fra" | "fr" => "Français",
-        "eng" | "en" => "Anglais",
-        "spa" | "es" => "Espagnol",
-        "ger" | "deu" | "de" => "Allemand",
-        "ita" | "it" => "Italien",
-        "por" | "pt" => "Portugais",
-        "dut" | "nld" => "Néerlandais",
-        "jpn" | "ja" => "Japonais",
-        "chi" | "zho" => "Chinois",
-        "kor" => "Coréen",
-        "rus" => "Russe",
-        "ara" => "Arabe",
-        "pol" => "Polonais",
-        "tur" => "Turc",
-        "swe" => "Suédois",
-        "dan" => "Danois",
-        "nor" | "nob" => "Norvégien",
-        "fin" => "Finnois",
-        "gre" | "ell" => "Grec",
-        "heb" => "Hébreu",
-        "cze" | "ces" => "Tchèque",
-        "hun" => "Hongrois",
-        "rum" | "ron" => "Roumain",
-        "ukr" => "Ukrainien",
+        "fre" | "fra" | "fr" => tr!("French"),
+        "eng" | "en" => tr!("English"),
+        "spa" | "es" => tr!("Spanish"),
+        "ger" | "deu" | "de" => tr!("German"),
+        "ita" | "it" => tr!("Italian"),
+        "por" | "pt" => tr!("Portuguese"),
+        "dut" | "nld" => tr!("Dutch"),
+        "jpn" | "ja" => tr!("Japanese"),
+        "chi" | "zho" => tr!("Chinese"),
+        "kor" => tr!("Korean"),
+        "rus" => tr!("Russian"),
+        "ara" => tr!("Arabic"),
+        "pol" => tr!("Polish"),
+        "tur" => tr!("Turkish"),
+        "swe" => tr!("Swedish"),
+        "dan" => tr!("Danish"),
+        "nor" | "nob" => tr!("Norwegian"),
+        "fin" => tr!("Finnish"),
+        "gre" | "ell" => tr!("Greek"),
+        "heb" => tr!("Hebrew"),
+        "cze" | "ces" => tr!("Czech"),
+        "hun" => tr!("Hungarian"),
+        "rum" | "ron" => tr!("Romanian"),
+        "ukr" => tr!("Ukrainian"),
         _ => return l,
     }
     .into()
@@ -479,12 +480,12 @@ fn language(s: &Value) -> String {
 fn channels(s: &Value) -> String {
     match text(s, "channel_layout").split('(').next().unwrap_or("") {
         "mono" => "mono".into(),
-        "stereo" | "downmix" => "stéréo".into(),
+        "stereo" | "downmix" => tr!("stereo").into(),
         "" => match number(s, "channels") as u32 {
             0 => String::new(),
             1 => "mono".into(),
-            2 => "stéréo".into(),
-            n => format!("{n} canaux"),
+            2 => tr!("stereo").into(),
+            n => tr!("{n} channels"),
         },
         x => x.into(),
     }
@@ -497,7 +498,7 @@ fn day(s: &str) -> String {
         return s.into();
     }
     let hour = s.get(11..16).filter(|h| *h != "00:00").map_or(String::new(), |h| format!(" {h}"));
-    format!("{}/{}/{}{hour}", &s[8..10], &s[5..7], &s[..4])
+    tr!("{y}-{mo}-{d}", y = &s[..4], mo = &s[5..7], d = &s[8..10]) + &hour
 }
 
 fn definition(w: u32, h: u32) -> String {
@@ -552,7 +553,7 @@ fn media_from(p: &Path, v: &Value) -> Option<Card> {
             if khz > 0.0 && !name { format!("{} kHz", comma(khz, 1)) } else { String::new() },
             if bits > 0.0 && !name { format!("{bits} bits") } else { String::new() },
             if name { note(s, "title") } else { String::new() },
-            if name && audio.len() > 1 && has(s, "default") { "par défaut".into() } else { String::new() },
+            if name && audio.len() > 1 && has(s, "default") { tr!("default").into() } else { String::new() },
         ])
     };
 
@@ -588,23 +589,23 @@ fn media_from(p: &Path, v: &Value) -> Option<Card> {
         // Débit de la vidéo seule, ou à défaut celui de tout le fichier.
         let own = number(s, "bit_rate").max(note(s, "BPS").parse().unwrap_or(0.0));
         c.section(
-            "Vidéo",
+            tr!("Video"),
             [
-                ("Image", join(&[format!("{} × {}", text(s, "width"), text(s, "height")), fps])),
-                ("Codec", join(&[codec(s), text(s, "profile"), deep.into()])),
-                ("Débit", if own > 0.0 { rate(own) } else { rate(number(f, "bit_rate")) }),
+                (tr!("Image"), join(&[format!("{} × {}", text(s, "width"), text(s, "height")), fps])),
+                (tr!("Codec"), join(&[codec(s), text(s, "profile"), deep.into()])),
+                (tr!("Bit rate"), if own > 0.0 { rate(own) } else { rate(number(f, "bit_rate")) }),
             ],
         );
         let many = audio.len() > 1;
-        c.section(if many { "Pistes audio" } else { "Son" }, audio.iter().enumerate().map(|(i, s)| (track(s, i, many, if many { "Piste" } else { "Codec" }), sound(s, true))));
+        c.section(if many { tr!("Audio tracks") } else { tr!("Sound") }, audio.iter().enumerate().map(|(i, s)| (track(s, i, many, if many { tr!("Track") } else { tr!("Codec") }), sound(s, true))));
         let kinds = subs.iter().enumerate().map(|(i, s)| {
             let mut v = vec![codec(s), note(s, "title")];
-            for (k, n) in [("forced", "forcés"), ("hearing_impaired", "malentendants"), ("default", "par défaut")] {
+            for (k, n) in [("forced", tr!("forced")), ("hearing_impaired", tr!("hearing impaired")), ("default", tr!("default"))] {
                 v.push(if has(s, k) { n.into() } else { String::new() });
             }
-            (track(s, i, true, "Piste"), join(&v))
+            (track(s, i, true, tr!("Track")), join(&v))
         });
-        c.section("Sous-titres", kinds);
+        c.section(tr!("Subtitles"), kinds);
     } else {
         let (artist, album) = (note(f, "artist"), note(f, "album"));
         // Les fichiers Ogg notent leurs étiquettes sur la piste.
@@ -620,27 +621,27 @@ fn media_from(p: &Path, v: &Value) -> Option<Card> {
         c.tag(channels(a));
         c.tag(rate(number(a, "bit_rate").max(number(f, "bit_rate"))));
         c.section(
-            "Morceau",
-            [("Artiste", "artist"), ("Album", "album"), ("Artiste de l'album", "album_artist"), ("Piste", "track"), ("Disque", "disc"), ("Année", "date"), ("Genre", "genre"), ("Compositeur", "composer")].map(|(n, k)| (n, on(k))),
+            tr!("Song"),
+            [(tr!("Artist"), "artist"), (tr!("Album"), "album"), (tr!("Album artist"), "album_artist"), (tr!("Track"), "track"), (tr!("Disc"), "disc"), (tr!("Year"), "date"), (tr!("Genre"), "genre"), (tr!("Composer"), "composer")].map(|(n, k)| (n, on(k))),
         );
-        c.section("Son", [("Format", sound(a, false))]);
+        c.section(tr!("Sound"), [(tr!("Format"), sound(a, false))]);
     }
-    let marks = v["chapters"].as_array().map_or(vec![], |a| a.iter().enumerate().map(|(i, x)| (clock(number(x, "start_time")), Some(note(x, "title")).filter(|s| !s.is_empty()).unwrap_or(format!("Chapitre {}", i + 1)))).collect());
+    let marks = v["chapters"].as_array().map_or(vec![], |a| a.iter().enumerate().map(|(i, x)| (clock(number(x, "start_time")), Some(note(x, "title")).filter(|s| !s.is_empty()).unwrap_or(tr!("Chapter {}", i + 1)))).collect());
     let place = [note(f, "location"), note(f, "com.apple.quicktime.location.ISO6709")].into_iter().find(|s| !s.is_empty()).unwrap_or_default();
     let device = join(&[note(f, "com.apple.quicktime.make"), note(f, "com.apple.quicktime.model")]);
     c.section(
-        "Fichier",
+        tr!("File"),
         [
-            ("Conteneur", text(f, "format_long_name")),
-            ("Débit total", if main.is_some() { rate(number(f, "bit_rate")) } else { String::new() }),
-            ("Créé le", day(&note(f, "creation_time"))),
-            ("Appareil", device),
-            ("Lieu", place.trim_end_matches('/').into()),
-            ("Logiciel", note(f, "encoder")),
-            ("Commentaire", note(f, "comment").chars().take(300).collect()),
+            (tr!("Container"), text(f, "format_long_name")),
+            (tr!("Total bit rate"), if main.is_some() { rate(number(f, "bit_rate")) } else { String::new() }),
+            (tr!("Created on"), day(&note(f, "creation_time"))),
+            (tr!("Device"), device),
+            (tr!("Location"), place.trim_end_matches('/').into()),
+            (tr!("Software"), note(f, "encoder")),
+            (tr!("Comment"), note(f, "comment").chars().take(300).collect()),
         ],
     );
-    c.section("Chapitres", marks);
+    c.section(tr!("Chapters"), marks);
     Some(c)
 }
 
@@ -653,10 +654,10 @@ fn program(p: &Path) -> Option<Card> {
     let loader = s.lines().find_map(|l| l.split_once("program interpreter: ")).map_or("", |x| x.1.trim_end_matches(']'));
     let needed = inside("(NEEDED)");
     let kind = match get("Type:").split(' ').next().unwrap_or("") {
-        "REL" => "Fichier objet",
-        "CORE" => "Image mémoire d'un plantage",
-        "DYN" if loader.is_empty() && !s.contains("Flags: PIE") && !s.contains(" PIE") => "Bibliothèque partagée",
-        _ => "Programme",
+        "REL" => tr!("Object file"),
+        "CORE" => tr!("Core dump"),
+        "DYN" if loader.is_empty() && !s.contains("Flags: PIE") && !s.contains(" PIE") => tr!("Shared library"),
+        _ => tr!("Program"),
     };
     let mut c = Card::new(p, Icon::Program, kind);
     let bits = match get("Class:") { "ELF64" => "64 bits", "ELF32" => "32 bits", _ => "" };
@@ -667,17 +668,17 @@ fn program(p: &Path) -> Option<Card> {
     };
     c.tag(arch);
     c.tag(bits);
-    if kind == "Programme" {
-        c.tag(if needed.is_empty() { "autonome" } else { "dynamique" });
+    if kind == tr!("Program") {
+        c.tag(if needed.is_empty() { tr!("static") } else { tr!("dynamic") });
     }
-    c.tag(if s.contains(".symtab") { "avec symboles" } else { "symboles retirés" });
+    c.tag(if s.contains(".symtab") { tr!("with symbols") } else { tr!("symbols stripped") });
     if s.contains(".debug_info") {
-        c.tag("débogage");
+        c.tag(tr!("debug info"));
     }
     let real = std::fs::canonicalize(p).unwrap_or(p.into());
     let owner = if real.starts_with("/usr") || real.starts_with("/opt") { ask("pacman", &["-Qoq", "--"], &real).unwrap_or_default().trim().replace('\n', ", ") } else { String::new() };
-    c.section("Origine", [("Paquet", owner), ("Nom interne", inside("(SONAME)").join(", ")), ("Chargeur", loader.into()), ("Cherche dans", inside("(RUNPATH)").join(", "))]);
-    c.list(format!("Bibliothèques utilisées ({})", needed.len()), needed.into_iter().map(|n| Row { icon: Some(Icon::Program), name: n, value: String::new() }).collect());
+    c.section(tr!("Origin"), [(tr!("Package"), owner), (tr!("Internal name"), inside("(SONAME)").join(", ")), (tr!("Loader"), loader.into()), (tr!("Searches in"), inside("(RUNPATH)").join(", "))]);
+    c.list(tr!("Libraries used ({})", needed.len()), needed.into_iter().map(|n| Row { icon: Some(Icon::Program), name: n, value: String::new() }).collect());
     Some(c)
 }
 
@@ -693,9 +694,9 @@ fn database(p: &Path) -> Option<Card> {
     let all = sql("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY name")?;
     let of = |k: &str| all.iter().filter(|x| x["type"] == k).map(|x| text(x, "name")).collect::<Vec<_>>();
     let tables = of("table");
-    let mut c = Card::new(p, Icon::Sql, "Base de données SQLite");
-    c.tag(plural(tables.len(), "table"));
-    for (k, n) in [("view", "vue"), ("index", "index"), ("trigger", "déclencheur")] {
+    let mut c = Card::new(p, Icon::Sql, tr!("SQLite database"));
+    c.tag(plural(tables.len(), trn_noop!("table", "tables")));
+    for (k, n) in [("view", trn_noop!("view", "views")), ("index", trn_noop!("index", "indexes")), ("trigger", trn_noop!("trigger", "triggers"))] {
         let v = of(k);
         if !v.is_empty() {
             c.tag(plural(v.len(), n));
@@ -710,20 +711,20 @@ fn database(p: &Path) -> Option<Card> {
             lines.insert(text(&x, "t"), x["n"].as_u64().unwrap_or(0));
         }
     }
-    let rows = tables.into_iter().map(|t| Row { icon: Some(Icon::Sheet), value: lines.get(&t).map_or(String::new(), |n| if *n == 0 { "vide".into() } else { plural(*n as usize, "ligne") }), name: t }).collect();
-    c.list("Tables".into(), rows);
+    let rows = tables.into_iter().map(|t| Row { icon: Some(Icon::Sheet), value: lines.get(&t).map_or(String::new(), |n| if *n == 0 { tr!("empty").into() } else { plural(*n as usize, trn_noop!("line", "lines")) }), name: t }).collect();
+    c.list(tr!("Tables").into(), rows);
     Some(c)
 }
 
-fn plural(n: usize, s: &str) -> String {
-    format!("{} {s}{}", thousands(n as u64), if n > 1 && !s.ends_with('x') { "s" } else { "" })
+fn plural(n: usize, what: (&'static str, &'static str)) -> String {
+    format!("{} {}", thousands(n as u64), i18n::trn(n, what))
 }
 
 fn archive(p: &Path, name: &str, head: &[u8]) -> Option<Card> {
     let heavy = std::fs::metadata(p).ok()?.len() > 300 << 20;
     // Sans sommaire, il faudrait tout décompresser pour en faire la liste.
     let seven = head.starts_with(b"PK") || head.starts_with(b"7z\xbc\xaf") || name.to_lowercase().ends_with(".iso");
-    let mut c = Card::new(p, Icon::Archive, "Archive");
+    let mut c = Card::new(p, Icon::Archive, tr!("Archive"));
     if name.ends_with(".pkg.tar.zst") || name.ends_with(".pkg.tar.xz") {
         let mut b = Command::new("bsdtar");
         b.arg("-xOqf").arg(p).arg(".PKGINFO");
@@ -731,15 +732,15 @@ fn archive(p: &Path, name: &str, head: &[u8]) -> Option<Card> {
         let all = |k: &str| s.lines().filter_map(|l| l.split_once(" = ")).filter(|x| x.0 == k).map(|x| x.1.to_string()).collect::<Vec<_>>();
         c.title = all("pkgname").join(" ");
         c.sub = all("pkgdesc").join(" ");
-        c.tag("Paquet Arch");
+        c.tag(tr!("Arch package"));
         c.tag(all("pkgver").join(" "));
         c.tag(all("arch").join(" "));
         let size = all("size").first().and_then(|s| s.parse().ok()).map_or(String::new(), human);
         let built = all("builddate").first().and_then(|s| s.parse().ok()).map_or(String::new(), crate::util::date);
-        c.section("Paquet", [("Installé", size), ("Construit le", built), ("Site", all("url").join(" ")), ("Licence", all("license").join(", ")), ("Dépend de", all("depend").join(", "))]);
+        c.section(tr!("Package"), [(tr!("Installed"), size), (tr!("Built on"), built), (tr!("Website"), all("url").join(" ")), (tr!("License"), all("license").join(", ")), (tr!("Depends on"), all("depend").join(", "))]);
     }
     if heavy && !seven {
-        c.section("Contenu", [("Sommaire", "Entrée pour l'ouvrir : cette archive doit être lue en entier")]);
+        c.section(tr!("Contents"), [(tr!("Index"), tr!("Enter to open it: this archive has to be read in full"))]);
         return Some(c);
     }
     let mut a = crate::archive::Archive::open(p).ok()?;
@@ -747,24 +748,24 @@ fn archive(p: &Path, name: &str, head: &[u8]) -> Option<Card> {
     if c.tags.is_empty() {
         c.tag(name[crate::archive::stem(name).len()..].trim_start_matches('.').to_uppercase());
     }
-    c.tag(plural(files, "fichier"));
+    c.tag(plural(files, trn_noop!("file", "files")));
     if dirs > 0 {
-        c.tag(plural(dirs, "dossier"));
+        c.tag(plural(dirs, trn_noop!("folder", "folders")));
     }
     let packed = std::fs::metadata(p).map_or(0, |m| m.len());
     if bytes > 0 {
-        c.tag(format!("{} une fois extrait", human(bytes)));
+        c.tag(tr!("{} once extracted", human(bytes)));
         if packed < bytes {
-            c.tag(format!("−{} %", 100 - packed * 100 / bytes));
+            c.tag(tr!("−{}%", 100 - packed * 100 / bytes));
         }
     }
     // Un seul dossier à la racine : montrer ce qu'il contient.
     let mut v = a.list();
-    let mut title = "Contenu".to_string();
+    let mut title = tr!("Contents").to_string();
     if let [one] = &v[..]
         && one.is_dir
     {
-        title = format!("Contenu de {}", one.name);
+        title = tr!("Contents of {}", one.name);
         a.inner = one.name.clone();
         v = a.list();
     }
@@ -776,7 +777,7 @@ fn archive(p: &Path, name: &str, head: &[u8]) -> Option<Card> {
         .map(|e| Row { icon: Some(crate::icons::pick(if e.is_dir { Kind::Folder } else { crate::theme::kind_of(&e.name, false, false) }, &e.name)), value: if e.unknown { String::new() } else { human(e.size) }, name: e.name })
         .collect();
     if more > 0 {
-        rows.push(Row { icon: None, name: format!("et {} de plus", thousands(more as u64)), value: String::new() });
+        rows.push(Row { icon: None, name: tr!("and {} more", thousands(more as u64)), value: String::new() });
     }
     c.list(title, rows);
     Some(c)
@@ -787,7 +788,7 @@ fn font(p: &Path) -> Option<Card> {
     use skrifa::outline::{DrawSettings, OutlinePen};
     use skrifa::string::StringId;
     use skrifa::{FontRef, MetadataProvider};
-    let mut c = Card::new(p, Icon::Font, "Police de caractères");
+    let mut c = Card::new(p, Icon::Font, tr!("Typeface"));
     c.tint = true;
     let b = std::fs::read(p).ok()?;
     let Ok(f) = FontRef::from_index(&b, 0) else {
@@ -796,7 +797,7 @@ fn font(p: &Path) -> Option<Card> {
         let mut l = s.lines().next()?.split('\t');
         c.title = l.next()?.into();
         c.sub = l.next().unwrap_or("").into();
-        c.tag("police web");
+        c.tag(tr!("web font"));
         return Some(c);
     };
     let name = |id| f.localized_strings(id).english_or_first().map_or(String::new(), |s| s.to_string());
@@ -807,13 +808,13 @@ fn font(p: &Path) -> Option<Card> {
     }
     c.sub = style;
     let map = f.charmap();
-    c.tag(plural(map.mappings().count(), "caractère"));
+    c.tag(plural(map.mappings().count(), trn_noop!("character", "characters")));
     if !f.axes().is_empty() {
-        c.tag("variable");
+        c.tag(tr!("variable"));
     }
-    let axes: Vec<String> = f.axes().iter().map(|a| format!("{} {} à {}", a.tag(), a.min_value(), a.max_value())).collect();
+    let axes: Vec<String> = f.axes().iter().map(|a| tr!("{} {} to {}", a.tag(), a.min_value(), a.max_value())).collect();
     let cut = |s: String| s.chars().take(300).collect::<String>();
-    c.section("Police", [("Version", name(StringId::VERSION_STRING)), ("Dessinée par", name(StringId::DESIGNER)), ("Fonderie", name(StringId::MANUFACTURER)), ("Axes", axes.join(", ")), ("Licence", cut(name(StringId::LICENSE_DESCRIPTION)))]);
+    c.section(tr!("Font"), [(tr!("Version"), name(StringId::VERSION_STRING)), (tr!("Designed by"), name(StringId::DESIGNER)), (tr!("Foundry"), name(StringId::MANUFACTURER)), (tr!("Axes"), axes.join(", ")), (tr!("License"), cut(name(StringId::LICENSE_DESCRIPTION)))]);
 
     /// Contours rassemblés en un chemin SVG, axe vertical retourné.
     struct Pen(String, f32, f32);
@@ -844,7 +845,7 @@ fn font(p: &Path) -> Option<Card> {
         }
     }
     const W: f32 = 1200.0;
-    let mut lines: Vec<(String, f32)> = [("Aa Bb Cc 123", 150.0), ("Portez ce vieux whisky au juge blond qui fume", 60.0), ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 60.0), ("abcdefghijklmnopqrstuvwxyz éèàçœ", 60.0), ("0123456789 &@€?!%()«»", 60.0)].map(|(s, z)| (s.into(), z)).into();
+    let mut lines: Vec<(String, f32)> = [("Aa Bb Cc 123", 150.0), (tr!("The quick brown fox jumps over the lazy dog"), 60.0), ("ABCDEFGHIJKLMNOPQRSTUVWXYZ", 60.0), ("abcdefghijklmnopqrstuvwxyz éèàçœ", 60.0), ("0123456789 &@€?!%()«»", 60.0)].map(|(s, z)| (s.into(), z)).into();
     if map.map('a').is_none() {
         // Symboles ou autre écriture : ses propres premiers signes.
         let own: Vec<char> = map.mappings().filter_map(|m| char::from_u32(m.0)).filter(|c| !c.is_control() && !c.is_whitespace()).take(48).collect();
@@ -889,9 +890,9 @@ fn document(p: &Path, ext: &str) -> Option<Card> {
     let read = |m: &str| pull(m).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let picture = |m: &str| Some(Photo::from(image::load_from_memory(&pull(m)?).ok()?));
     let (icon, sub) = match ext {
-        "pptx" | "odp" => (Icon::Slides, "Présentation"),
-        "epub" => (Icon::Doc, "Livre numérique"),
-        _ => (Icon::Sheet, "Classeur"),
+        "pptx" | "odp" => (Icon::Slides, tr!("Presentation")),
+        "epub" => (Icon::Doc, tr!("E-book")),
+        _ => (Icon::Sheet, tr!("Spreadsheet")),
     };
     let mut c = Card::new(p, icon, sub);
     let set = |c: &mut Card, t: String| {
@@ -913,17 +914,17 @@ fn document(p: &Path, ext: &str) -> Option<Card> {
         if let Some(i) = cover.and_then(|h| picture(&crate::util::normalize(&Path::new(&at).with_file_name(h)).to_string_lossy())) {
             c.picture(i);
         }
-        c.section("Livre", [("Éditeur", tag(&x, "publisher")), ("Date", day(&tag(&x, "date"))), ("Sujet", tag(&x, "subject")), ("Résumé", tag(&x, "description").chars().take(800).collect())]);
+        c.section(tr!("Book"), [(tr!("Publisher"), tag(&x, "publisher")), (tr!("Date"), day(&tag(&x, "date"))), (tr!("Subject"), tag(&x, "subject")), (tr!("Summary"), tag(&x, "description").chars().take(800).collect())]);
         return Some(c);
     }
     if ext.starts_with("od") {
         let x = read("meta.xml");
         set(&mut c, tag(&x, "title"));
         let names: Vec<String> = read("content.xml").split(if ext == "ods" { "<table:table " } else { "<draw:page " }).skip(1).filter_map(|s| value(s.split('>').next()?, if ext == "ods" { "table:name" } else { "draw:name" })).collect();
-        c.tag(plural(names.len(), if ext == "ods" { "feuille" } else { "diapositive" }));
-        c.section("Document", [("Auteur", tag(&x, "initial-creator")), ("Modifié par", tag(&x, "creator")), ("Modifié le", day(&tag(&x, "date"))), ("Logiciel", tag(&x, "generator"))]);
+        c.tag(plural(names.len(), if ext == "ods" { trn_noop!("sheet", "sheets") } else { trn_noop!("slide", "slides") }));
+        c.section(tr!("Document"), [(tr!("Author"), tag(&x, "initial-creator")), (tr!("Modified by"), tag(&x, "creator")), (tr!("Modified on"), day(&tag(&x, "date"))), (tr!("Software"), tag(&x, "generator"))]);
         if ext == "ods" {
-            c.list("Feuilles".into(), names.into_iter().map(|name| Row { icon: Some(Icon::Sheet), name, value: String::new() }).collect());
+            c.list(tr!("Sheets").into(), names.into_iter().map(|name| Row { icon: Some(Icon::Sheet), name, value: String::new() }).collect());
         }
         if let Some(i) = picture("Thumbnails/thumbnail.png") {
             c.picture(i);
@@ -935,14 +936,14 @@ fn document(p: &Path, ext: &str) -> Option<Card> {
     let row = |icon, name| Row { icon: Some(icon), name, value: String::new() };
     if ext == "pptx" {
         if let Ok(n) = tag(&app, "Slides").parse::<usize>() {
-            c.tag(plural(n, "diapositive"));
+            c.tag(plural(n, trn_noop!("slide", "slides")));
         }
     } else {
         let names: Vec<String> = read("xl/workbook.xml").split("<sheet ").skip(1).filter_map(|s| value(s.split('>').next()?, "name")).collect();
-        c.tag(plural(names.len(), "feuille"));
-        c.list("Feuilles".into(), names.into_iter().map(|n| row(Icon::Sheet, n)).collect());
+        c.tag(plural(names.len(), trn_noop!("sheet", "sheets")));
+        c.list(tr!("Sheets").into(), names.into_iter().map(|n| row(Icon::Sheet, n)).collect());
     }
-    c.section("Document", [("Auteur", tag(&core, "creator")), ("Modifié par", tag(&core, "lastModifiedBy")), ("Créé le", day(&tag(&core, "created"))), ("Modifié le", day(&tag(&core, "modified"))), ("Société", tag(&app, "Company")), ("Logiciel", tag(&app, "Application"))]);
+    c.section(tr!("Document"), [(tr!("Author"), tag(&core, "creator")), (tr!("Modified by"), tag(&core, "lastModifiedBy")), (tr!("Created on"), day(&tag(&core, "created"))), (tr!("Modified on"), day(&tag(&core, "modified"))), (tr!("Company"), tag(&app, "Company")), (tr!("Software"), tag(&app, "Application"))]);
     if let Some(i) = picture("docProps/thumbnail.jpeg") {
         c.picture(i);
     }
@@ -1107,7 +1108,7 @@ impl Card {
         let on = hover.or(self.pick).filter(there).unwrap_or(self.shared.first.load(Relaxed));
         p.rect_filled(frame, 8.0, mix(th.bg, Color32::BLACK, if th.dark { 0.45 } else { 0.08 }));
         if !self.image(p, on, fit(frame, dims), 8.0, Color32::WHITE) && self.ready() {
-            p.text(frame.center(), Align2::CENTER_CENTER, "Pas d'image lisible", FontId::proportional(size), th.dim);
+            p.text(frame.center(), Align2::CENTER_CENTER, tr!("No readable image"), FontId::proportional(size), th.dim);
         }
         let pill = |at: Pos2, right: bool, s: String| {
             let g = p.layout_no_wrap(s, FontId::proportional(size - 1.5), Color32::WHITE);
@@ -1217,7 +1218,7 @@ impl Card {
             p.line_segment([pos2(r.left() + w + 12.0, y + h / 2.0), pos2(r.right(), y + h / 2.0)], egui::Stroke::new(1.0, mix(th.bg, th.text, 0.12)));
             y += h + 7.0;
             // Des octets se lisent en colonnes.
-            let mono = s.title == "Premiers octets";
+            let mono = s.title == tr!("First bytes");
             for (i, row) in s.rows.iter().enumerate() {
                 if s.list {
                     if seen(y, line) {

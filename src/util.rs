@@ -1,5 +1,6 @@
 //! Petits utilitaires : formats, comparaison naturelle, échappement shell.
 
+use i18n::tr;
 use std::cmp::Ordering;
 use std::ffi::OsString;
 use std::os::unix::ffi::{OsStrExt, OsStringExt};
@@ -27,29 +28,35 @@ pub fn unescape_octal(s: &str) -> PathBuf {
 
 /// 1234567 → « 1,2 Mo » (base 1024, comme Total Commander).
 pub fn human(n: u64) -> String {
-    const U: [&str; 6] = ["o", "Ko", "Mo", "Go", "To", "Po"];
     if n < 1024 {
-        return format!("{n} o");
+        return tr!("{n} B");
     }
     let (mut v, mut i) = (n as f64, 0);
     while v >= 999.5 && i < 5 {
         v /= 1024.0;
         i += 1;
     }
+    let unit = match i {
+        1 => tr!("KB"),
+        2 => tr!("MB"),
+        3 => tr!("GB"),
+        4 => tr!("TB"),
+        _ => tr!("PB"),
+    };
     if v < 9.95 {
-        format!("{v:.1} {}", U[i]).replace('.', ",")
+        i18n::decimal(format!("{v:.1} ")) + unit
     } else {
-        format!("{v:.0} {}", U[i])
+        format!("{v:.0} {unit}")
     }
 }
 
-/// 1234567 → « 1 234 567 » (espaces insécables fines).
+/// 1234567 → « 1 234 567 », ou « 1,234,567 » selon la langue.
 pub fn thousands(n: u64) -> String {
-    let s = n.to_string();
+    let (s, sep) = (n.to_string(), i18n::thousands());
     let mut o = String::with_capacity(s.len() * 2);
     for (i, c) in s.chars().enumerate() {
         if i > 0 && (s.len() - i) % 3 == 0 {
-            o.push('\u{a0}');
+            o.push_str(sep);
         }
         o.push(c);
     }
@@ -81,7 +88,7 @@ pub fn date(t: i64) -> String {
         return String::new();
     }
     let l = local(t);
-    format!("{:02}/{:02}/{} {:02}:{:02}", l.d, l.mo, l.y, l.h, l.mi)
+    tr!("{y}-{mo:02}-{d:02} {h:02}:{mi:02}", y = l.y, mo = l.mo, d = l.d, h = l.h, mi = l.mi)
 }
 
 pub fn duration(s: f64) -> String {

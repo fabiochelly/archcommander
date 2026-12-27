@@ -1,6 +1,7 @@
 //! La fenêtre du réseau : les disques et partages d'abord, puis les autres
 //! appareils. Entrée ouvre ; un mot de passe n'est demandé que s'il en faut un.
 
+use i18n::{tr, trn};
 use crate::app::{App, Msg};
 use crate::dialogs::{modal, wipe};
 use crate::flair;
@@ -97,7 +98,7 @@ impl App {
     }
 
     fn join_by(&mut self, slot: usize, share: Share, rest: PathBuf, login: Option<Login>, keep: bool, trust: Option<String>) {
-        self.say(format!("Connexion à {}…", share.label()));
+        self.say(tr!("Connecting to {}…", share.label()));
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
             let mut res = net::connect(&share, login.clone(), keep, trust.as_deref());
@@ -130,7 +131,7 @@ impl App {
                 }
                 self.go(o.slot, if o.rest.as_os_str().is_empty() { d } else { d.join(o.rest) }, None);
                 if o.fixed {
-                    self.say(format!("{label} : connecté. ~/.ssh/config complété pour ouvrir les dossiers malgré RemoteCommand"));
+                    self.say(tr!("{label}: connected. ~/.ssh/config extended to open folders despite RemoteCommand"));
                 }
             }
             Err(e @ (Fail::Auth(_) | Fail::Secret { .. } | Fail::Stranger(_))) if shown || self.dialog.is_none() => {
@@ -149,12 +150,12 @@ impl App {
             }
             Err(e) => {
                 let s = match e {
-                    Fail::Auth(_) | Fail::Secret { .. } => "mot de passe demandé".into(),
-                    Fail::Stranger(_) => "serveur encore inconnu, à confirmer".into(),
-                    Fail::Command => "son RemoteCommand, dans ~/.ssh/config, empêche d'ouvrir ses dossiers".into(),
+                    Fail::Auth(_) | Fail::Secret { .. } => tr!("password required").into(),
+                    Fail::Stranger(_) => tr!("server not known yet, to be confirmed").into(),
+                    Fail::Command => tr!("its RemoteCommand, in ~/.ssh/config, prevents opening its folders").into(),
                     Fail::Other(s) => s,
                 };
-                let s = format!("{} : {s}", o.share.label());
+                let s = tr!("{}: {s}", o.share.label());
                 if let Some(Dialog::Network(n)) = &mut self.dialog {
                     (n.busy, n.note) = (None, Some((s, true)));
                 } else {
@@ -179,8 +180,8 @@ impl App {
         let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
         std::thread::spawn(move || {
             let m = match net::unmount(&share) {
-                Ok(()) => Msg::Toast(format!("{} : déconnecté", share.label()), false),
-                Err(e) => Msg::Toast(format!("{} : {e}", share.label()), true),
+                Ok(()) => Msg::Toast(tr!("{}: disconnected", share.label()), false),
+                Err(e) => Msg::Toast(tr!("{}: {e}", share.label()), true),
             };
             let _ = tx.send(m);
             ctx.request_repaint();
@@ -236,12 +237,12 @@ impl App {
             }
             Some(Act::Web(u)) => {
                 if std::process::Command::new("xdg-open").arg(&u).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn().map(|mut c| std::thread::spawn(move || c.wait())).is_err() {
-                    st.note = Some(("xdg-open est introuvable (paquet xdg-utils)".into(), true));
+                    st.note = Some((tr!("xdg-open not found (package xdg-utils)").into(), true));
                 }
             }
             Some(Act::Copy(s)) => {
                 ctx.copy_text(s.clone());
-                st.note = Some((format!("{s} : adresse copiée"), false));
+                st.note = Some((tr!("{s}: address copied"), false));
             }
             Some(Act::Go(a)) => {
                 let a = a.trim();
@@ -254,7 +255,7 @@ impl App {
                     st.scan.add(&h, p, ctx);
                     st.addr.clear();
                 } else {
-                    st.note = Some(("Écrire « serveur », « smb://serveur/partage » ou « sftp://nom@serveur »".into(), true));
+                    st.note = Some((tr!("Type “server”, “smb://server/share” or “sftp://name@server”").into(), true));
                 }
             }
             Some(Act::Again) => {
@@ -296,13 +297,13 @@ fn login(ui: &mut Ui, th: &Theme, st: &mut Net) -> (bool, bool) {
     };
     let alone = if let How::Secret(key) = a.how { Some(key) } else { None };
     let sub = match alone {
-        None => "Ce partage demande un nom et un mot de passe",
-        Some(true) => "Cette clé SSH est protégée par une phrase secrète",
-        Some(false) => "Ce serveur demande un mot de passe",
+        None => tr!("This share requires a name and a password"),
+        Some(true) => tr!("This SSH key is protected by a passphrase"),
+        Some(false) => tr!("This server requires a password"),
     };
     flair::hero(ui, th, Icon::Lock, th.accent, &title, sub);
     let ids = [egui::Id::unique("nom réseau"), egui::Id::unique(SECRET)];
-    let field = |ui: &mut Ui, s: &mut String, k: usize| ui.add(TextEdit::singleline(s).id(ids[k]).return_key(None).password(k == 1).hint_text(["Utilisateur", if alone == Some(true) { "Phrase secrète" } else { "Mot de passe" }][k]).desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
+    let field = |ui: &mut Ui, s: &mut String, k: usize| ui.add(TextEdit::singleline(s).id(ids[k]).return_key(None).password(k == 1).hint_text([tr!("User"), if alone == Some(true) { tr!("Passphrase") } else { tr!("Password") }][k]).desired_width(f32::INFINITY).margin(vec2(10.0, 8.0)));
     let u = alone.is_none().then(|| {
         let u = field(ui, &mut st.user, 0);
         ui.add_space(6.0);
@@ -316,11 +317,11 @@ fn login(ui: &mut Ui, th: &Theme, st: &mut Net) -> (bool, bool) {
         }
     }
     let hint = if a.refused && alone.is_some() {
-        "Refusé"
+        tr!("Denied")
     } else if a.refused {
-        "Nom ou mot de passe refusé"
+        tr!("Name or password denied")
     } else if a.goal.server().to_lowercase().contains("freebox") {
-        "Ceux du partage Windows, réglés dans Freebox OS : pas ceux de l'espace abonné"
+        tr!("Those of the Windows share, set in Freebox OS: not those of the subscriber account")
     } else {
         ""
     };
@@ -329,7 +330,7 @@ fn login(ui: &mut Ui, th: &Theme, st: &mut Net) -> (bool, bool) {
         ui.label(RichText::new(hint).color(if a.refused { th.red } else { th.dim }).small());
     }
     ui.add_space(10.0);
-    flair::switch(ui, th, &mut st.keep, "Se souvenir", "Dans le trousseau du bureau : la prochaine fois, le partage s'ouvre seul", th.accent);
+    flair::switch(ui, th, &mut st.keep, tr!("Remember"), tr!("In the desktop keyring: next time, the share opens on its own"), th.accent);
     ui.add_space(12.0);
     let named = alone.is_some() || !st.user.trim().is_empty();
     let ready = named && !st.pass.is_empty();
@@ -339,25 +340,25 @@ fn login(ui: &mut Ui, th: &Theme, st: &mut Net) -> (bool, bool) {
     }
     let mut r = (false, false);
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-        r.0 = flair::primary(ui, th, "Se connecter", th.accent, ready).clicked() || (ready && enter);
-        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+        r.0 = flair::primary(ui, th, tr!("Log in"), th.accent, ready).clicked() || (ready && enter);
+        r.1 = flair::quiet(ui, th, tr!("Cancel")).clicked();
     });
     r
 }
 
 /// Premier accès à un serveur SSH : c'est ici qu'un imposteur se démasquerait.
 fn trust(ui: &mut Ui, th: &Theme, server: &str, print: &str) -> (bool, bool) {
-    flair::hero(ui, th, Icon::Lock, th.yellow, server, "Premier accès à ce serveur SSH");
-    ui.label(RichText::new("Son empreinte, à comparer à celle que donne son administrateur :").color(th.text));
+    flair::hero(ui, th, Icon::Lock, th.yellow, server, tr!("First access to this SSH server"));
+    ui.label(RichText::new(tr!("Its fingerprint, to compare with the one its administrator gives:")).color(th.text));
     ui.add_space(4.0);
     ui.add(egui::Label::new(RichText::new(print).monospace().color(th.bright)).selectable(true).wrap());
     ui.add_space(4.0);
-    ui.label(RichText::new("Acceptée, elle est notée dans ~/.ssh/known_hosts et n'est plus demandée.").color(th.dim).small());
+    ui.label(RichText::new(tr!("Once accepted, it is recorded in ~/.ssh/known_hosts and no longer asked.")).color(th.dim).small());
     ui.add_space(12.0);
     let mut r = (false, false);
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-        r.0 = flair::primary(ui, th, "Faire confiance", th.accent, true).clicked() || pressed(ui);
-        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+        r.0 = flair::primary(ui, th, tr!("Trust"), th.accent, true).clicked() || pressed(ui);
+        r.1 = flair::quiet(ui, th, tr!("Cancel")).clicked();
     });
     r
 }
@@ -417,11 +418,11 @@ fn servers(known: &[crate::ssh::Server], th: &Theme) -> Vec<Row> {
     v.into_iter()
         .map(|(s, sub)| {
             let on = up.iter().any(|m| m.0.same(&s));
-            let mut acts = vec![("Ouvrir", Act::Open(s.clone()))];
+            let mut acts = vec![(tr!("Open"), Act::Open(s.clone()))];
             if on {
-                acts.push(("Déconnecter", Act::Leave(s.clone())));
+                acts.push((tr!("Disconnect"), Act::Leave(s.clone())));
             }
-            Row { key: format!("ssh/{}", s.label()), inner: true, icon: None, color: th.accent, name: s.label(), sub, right: if on { "connecté".into() } else { String::new() }, tip: String::new(), acts, hit: None }
+            Row { key: format!("ssh/{}", s.label()), inner: true, icon: None, color: th.accent, name: s.label(), sub, right: if on { tr!("connected").into() } else { String::new() }, tip: String::new(), acts, hit: None }
         })
         .collect()
 }
@@ -431,14 +432,14 @@ fn rows(hosts: &[Host], th: &Theme) -> (Vec<Row>, Vec<Row>) {
     let (mut a, mut b) = (vec![], vec![]);
     for h in hosts {
         let ip = if h.ip.is_unspecified() { String::new() } else { h.ip.to_string() };
-        let tip = join(&[&h.mac, "clic : copier l'adresse"]);
-        let web = h.web.map(|s| ("Page web", Act::Web(format!("{s}://{}", h.ip))));
+        let tip = join(&[&h.mac, tr!("click: copy the address")]);
+        let web = h.web.map(|s| (tr!("Web page"), Act::Web(format!("{s}://{}", h.ip))));
         let maker = if h.title().contains(&h.maker) { "" } else { &h.maker };
         let files = h.files != Files::None;
         let state = match &h.files {
-            Files::Reading => "lecture des partages…",
+            Files::Reading => tr!("reading shares…"),
             Files::Error(e) => e,
-            Files::Shares(v) if v.is_empty() => "aucun partage",
+            Files::Shares(v) if v.is_empty() => tr!("no shares"),
             _ => "",
         };
         let row = Row { key: ip.clone(), inner: false, icon: files.then_some(Icon::Disk), color: color(h.what, th), name: h.title(), sub: join(&[h.what.name(), maker, state]), right: ip.clone(), tip, acts: web.into_iter().collect(), hit: (!ip.is_empty()).then(|| Act::Copy(ip.clone())) };
@@ -454,16 +455,16 @@ fn rows(hosts: &[Host], th: &Theme) -> (Vec<Row>, Vec<Row>) {
                     let s = Share::new(&h.server, h.port, n);
                     // Monté sous un autre nom du même serveur, il l'est aussi.
                     let on = up.iter().map(|m| &m.0).find(|m| m.name.eq_ignore_ascii_case(n) && [h.server.to_lowercase(), ip.clone()].contains(&m.server.to_lowercase()));
-                    let mut acts = vec![("Ouvrir", Act::Open(on.cloned().unwrap_or_else(|| s.clone())))];
+                    let mut acts = vec![(tr!("Open"), Act::Open(on.cloned().unwrap_or_else(|| s.clone())))];
                     if let Some(m) = on {
-                        acts.push(("Déconnecter", Act::Leave(m.clone())));
+                        acts.push((tr!("Disconnect"), Act::Leave(m.clone())));
                     }
                     // La Freebox commente en technicien : « AutoShare of fbxhdiskd… ».
                     let c = if c.starts_with("AutoShare") { "" } else { c };
-                    a.push(child(n, n, c.into(), if on.is_some() { "connecté" } else { "" }, acts));
+                    a.push(child(n, n, c.into(), if on.is_some() { tr!("connected") } else { "" }, acts));
                 }
             }
-            Files::Locked => a.push(child("?", "Partages protégés", String::new(), "", vec![("Se connecter", Act::Ask(h.ip, h.server.clone()))])),
+            Files::Locked => a.push(child("?", tr!("Protected shares"), String::new(), "", vec![(tr!("Log in"), Act::Ask(h.ip, h.server.clone()))])),
             _ => {}
         }
     }
@@ -523,8 +524,8 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
     hosts.sort_by_key(|h| (h.what == What::Other && h.name.is_empty(), h.what, h.ip));
     let done = st.scan.0.done.load(Relaxed);
     let n = hosts.len();
-    let sub = format!("{n} appareil{}{}", if n > 1 { "s" } else { "" }, if done { "" } else { ", recherche en cours…" });
-    flair::hero(ui, th, Icon::Network, th.accent, "Réseau", &sub);
+    let sub = trn!(n, "{n} device", "{n} devices") + if done { "" } else { tr!(", searching…") };
+    flair::hero(ui, th, Icon::Network, th.accent, tr!("Network"), &sub);
     if !done {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
     }
@@ -532,7 +533,7 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
     let ssh = servers(&st.servers, th);
     // Titres, et la ligne où chacun commence.
     let (a, b) = (files.len(), files.len() + ssh.len());
-    let heads = [(0, a, "Disques et partages"), (a, b, "Serveurs SSH"), (b, b + rest.len(), "Autres appareils")];
+    let heads = [(0, a, tr!("Disks and shares")), (a, b, tr!("SSH servers")), (b, b + rest.len(), tr!("Other devices"))];
     let mut all: Vec<Row> = files.into_iter().chain(ssh).chain(rest).collect();
     // Au départ, le premier partage : Entrée suffit.
     let field = egui::Id::unique("adresse réseau");
@@ -564,7 +565,7 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
         }
         if done && a == 0 {
             ui.add_space(8.0);
-            ui.label(RichText::new("Aucun partage trouvé. Son adresse peut être donnée ci-dessous.").color(th.dim));
+            ui.label(RichText::new(tr!("No shares found. An address can be given below.")).color(th.dim));
         }
     });
     let mut act = hit.and_then(|(i, b)| {
@@ -577,22 +578,22 @@ fn list(ui: &mut Ui, th: &Theme, st: &mut Net) -> (Option<Act>, bool) {
         }
     });
     ui.add_space(8.0);
-    let r = ui.add(TextEdit::singleline(&mut st.addr).id(field).return_key(None).hint_text("Autre adresse : nas, smb://serveur/partage ou sftp://nom@serveur").desired_width(f32::INFINITY).margin(vec2(10.0, 7.0)));
+    let r = ui.add(TextEdit::singleline(&mut st.addr).id(field).return_key(None).hint_text(tr!("Other address: nas, smb://server/share or sftp://name@server")).desired_width(f32::INFINITY).margin(vec2(10.0, 7.0)));
     if r.has_focus() && pressed(ui) && !st.addr.trim().is_empty() {
         act = Some(Act::Go(st.addr.clone()));
     }
     ui.add_space(8.0);
     let mut close = false;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 32.0), Layout::right_to_left(Align::Center), |ui| {
-        close = flair::quiet(ui, th, "Fermer").clicked();
-        if flair::quiet(ui, th, "Actualiser").clicked() {
+        close = flair::quiet(ui, th, tr!("Close")).clicked();
+        if flair::quiet(ui, th, tr!("Refresh")).clicked() {
             act = Some(Act::Again);
         }
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let (t, c) = match (&st.busy, &st.note) {
-                (Some(n), _) => (format!("Connexion à {n}…"), th.text),
+                (Some(n), _) => (tr!("Connecting to {n}…"), th.text),
                 (_, Some((s, bad))) => (s.clone(), if *bad { th.red } else { th.green }),
-                _ => ("Entrée : ouvrir. Rien ne tourne quand cette fenêtre est fermée.".into(), th.dim),
+                _ => (tr!("Enter: open. Nothing runs when this window is closed.").into(), th.dim),
             };
             ui.add(egui::Label::new(RichText::new(t).color(c).size(12.5)).truncate());
         });

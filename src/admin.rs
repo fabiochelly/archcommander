@@ -5,6 +5,7 @@
 //! lit des ordres sur son entrée et répond sur sa sortie. Il s'arrête quand on
 //! le demande, quand la fenêtre se ferme, ou après cinq minutes sans servir.
 
+use i18n::{tr, trn};
 use crate::listing::Entry;
 use crate::ops::{Answer, Job, Kind, Question};
 use rustc_hash::FxHashMap;
@@ -59,7 +60,7 @@ impl Step {
                 }
                 match crate::rename::apply(plan.clone()) {
                     (_, None) => Ok(()),
-                    (done, Some(e)) => Err(io::Error::other(format!("{e} ({} renommé(s) avant l'arrêt)", done.len()))),
+                    (done, Some(e)) => Err(io::Error::other(trn!(done.len(), "{e} ({} renamed before stopping)", "{e} ({} renamed before stopping)", done.len()))),
                 }
             }
             Step::Chmod(p, m) => fs::set_permissions(p, fs::Permissions::from_mode(*m)),
@@ -85,7 +86,7 @@ impl Step {
             }
             Step::Fetch { from, to } => {
                 if !fs::metadata(from)?.is_file() {
-                    return Err(io::Error::other("ce n'est pas un fichier ordinaire"));
+                    return Err(io::Error::other(tr!("not a regular file")));
                 }
                 let mut o = fs::OpenOptions::new().write(true).custom_flags(libc::O_NOFOLLOW).open(to)?;
                 io::copy(&mut fs::File::open(from)?, &mut o).map(drop)
@@ -93,7 +94,7 @@ impl Step {
             Step::Erase(v) => {
                 crate::ops::no_mounts(v)?;
                 let o = std::process::Command::new("rm").args(["-rf", "--one-file-system", "--"]).args(v).env("LC_ALL", "C").stdin(Stdio::null()).output()?;
-                if o.status.success() { Ok(()) } else { Err(io::Error::other(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or("échec").to_string())) }
+                if o.status.success() { Ok(()) } else { Err(io::Error::other(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or(tr!("failed")).to_string())) }
             }
         }
     }
@@ -171,7 +172,7 @@ pub fn open(password: &str) -> io::Result<Arc<Session>> {
     let me = std::env::current_exe()?;
     // Recompilé depuis son lancement : l'original reste joignable par là.
     let me = if me.exists() { me } else { format!("/proc/{}/exe", std::process::id()).into() };
-    let mut c = crate::ops::sudo_command(&[me.as_os_str(), "--admin".as_ref()]).stderr(Stdio::null()).spawn()?;
+    let mut c = crate::ops::sudo_command(&[me.as_os_str(), "--lang".as_ref(), i18n::code().as_ref(), "--admin".as_ref()]).stderr(Stdio::null()).spawn()?;
     let (mut i, o) = (c.stdin.take().unwrap(), c.stdout.take().unwrap());
     i.write_all(password.as_bytes())?;
     i.write_all(b"\n")?;
@@ -190,7 +191,7 @@ pub fn open(password: &str) -> io::Result<Arc<Session>> {
         let _ = c.wait();
     });
     if !rx.recv_timeout(Duration::from_secs(20)).unwrap_or(false) {
-        return Err(io::Error::other("sudo n'a pas pu lancer ArchCommander en administrateur"));
+        return Err(io::Error::other(tr!("sudo could not start ArchCommander as administrator")));
     }
     let s = Arc::new(Session::new(i, wait));
     *LIVE.lock().unwrap() = Some(s.clone());
@@ -213,7 +214,7 @@ fn receive(o: impl BufRead, w: &Waiters) {
 }
 
 fn gone() -> io::Error {
-    io::Error::other("les droits administrateur ont été rendus")
+    io::Error::other(tr!("administrator rights have been given up"))
 }
 
 impl Session {
@@ -223,7 +224,7 @@ impl Session {
 
     fn send(&self, id: u64, o: &Order) -> io::Result<()> {
         *self.used.lock().unwrap() = Instant::now();
-        let mut l = serde_json::to_vec(&(id, o)).map_err(|_| io::Error::other("nom de fichier que sudo ne peut pas transmettre"))?;
+        let mut l = serde_json::to_vec(&(id, o)).map_err(|_| io::Error::other(tr!("file name that sudo cannot pass on")))?;
         l.push(b'\n');
         let mut t = self.to.lock().unwrap();
         t.write_all(&l).and_then(|_| t.flush()).map_err(|_| gone())

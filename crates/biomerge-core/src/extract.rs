@@ -17,6 +17,7 @@
 //! then walked into format-independent blocks rendered by one common function. PDF has no
 //! paragraphs to walk: its lines are rebuilt into paragraphs by [`pdf`].
 
+use i18n::{tr, trn_noop};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom};
@@ -63,46 +64,46 @@ pub enum ExtractError {
         path: PathBuf,
         source: std::io::Error,
     },
-    #[error("{0}: ni une archive zip ni un document XML, document Word ou OpenDocument attendu")]
+    #[error("{}", tr!("{}: neither a zip archive nor an XML document, Word or OpenDocument expected", .0.display()))]
     NotZip(PathBuf),
-    #[error("{0}: document chiffré ou protégé par mot de passe")]
+    #[error("{}", tr!("{}: encrypted or password-protected document", .0.display()))]
     Encrypted(PathBuf),
-    #[error("{0}: ancien format binaire (Word 97-2003), non pris en charge")]
+    #[error("{}", tr!("{}: old binary format (Word 97-2003), not supported", .0.display()))]
     LegacyBinary(PathBuf),
-    #[error("{0}: ce n'est pas un document texte Word ou OpenDocument")]
+    #[error("{}", tr!("{}: not a Word or OpenDocument text document", .0.display()))]
     Unsupported(PathBuf),
-    #[error("{path}: partie « {part} » absente, document incomplet")]
+    #[error("{}", tr!("{path}: part “{part}” missing, incomplete document", path = .path.display(), part = .part))]
     MissingPart { path: PathBuf, part: String },
-    #[error("{path}: XML mal formé dans « {part} » ({detail})")]
+    #[error("{}", tr!("{path}: malformed XML in “{part}” ({detail})", path = .path.display(), part = .part, detail = .detail))]
     Xml {
         path: PathBuf,
         part: String,
         detail: String,
     },
-    #[error("{path}: « {part} » dépasse la taille admise ({limit_mb} Mo décompressés)")]
+    #[error("{}", tr!("{path}: “{part}” exceeds the allowed size ({limit_mb} MB uncompressed)", path = .path.display(), part = .part, limit_mb = .limit_mb))]
     TooLarge {
         path: PathBuf,
         part: String,
         limit_mb: u64,
     },
-    #[error("{path}: archive endommagée, « {part} » illisible ({detail})")]
+    #[error("{}", tr!("{path}: damaged archive, “{part}” unreadable ({detail})", path = .path.display(), part = .part, detail = .detail))]
     Corrupt {
         path: PathBuf,
         part: String,
         detail: String,
     },
-    #[error("{0}: fichier vide")]
+    #[error("{}", tr!("{}: empty file", .0.display()))]
     Empty(PathBuf),
-    #[error("{0}: ce n'est pas un PDF (en-tête %PDF- absent)")]
+    #[error("{}", tr!("{}: not a PDF (%PDF- header missing)", .0.display()))]
     NotPdf(PathBuf),
     /// The interface asks for the password and extracts again with it.
-    #[error("{0}: PDF protégé par un mot de passe")]
+    #[error("{}", tr!("{}: password-protected PDF", .0.display()))]
     PasswordRequired(PathBuf),
-    #[error("{0}: mot de passe incorrect")]
+    #[error("{}", tr!("{}: wrong password", .0.display()))]
     WrongPassword(PathBuf),
-    #[error("{path}: PDF illisible ({detail})")]
+    #[error("{}", tr!("{path}: unreadable PDF ({detail})", path = .path.display(), detail = .detail))]
     Pdf { path: PathBuf, detail: String },
-    #[error("{0}: lecture du PDF interrompue, elle prenait trop de temps")]
+    #[error("{}", tr!("{}: reading the PDF was interrupted, it took too long", .0.display()))]
     TooSlow(PathBuf),
 }
 
@@ -321,81 +322,72 @@ impl DocFacts {
     /// Short French sentences for a badge or a tooltip: what is in the file that the extracted
     /// text does not show, or shows on one side only of a choice.
     pub fn notices(&self, options: &ExtractOptions) -> Vec<String> {
-        let count = |n: usize, one: &str, many: &str| {
-            if n == 1 {
-                format!("1 {one}")
-            } else {
-                format!("{n} {many}")
-            }
+        let count = |n: usize, what: (&'static str, &'static str)| {
+            format!("{n} {}", i18n::trn(n, what))
         };
         let mut notices = Vec::new();
         if self.has_tracked_changes() {
             notices.push(match options.revision {
-                Revision::Final => "modifications suivies : texte final affiché".to_owned(),
-                Revision::Original => "modifications suivies : texte d'origine affiché".to_owned(),
+                Revision::Final => tr!("tracked changes: final text shown").to_owned(),
+                Revision::Original => tr!("tracked changes: original text shown").to_owned(),
             });
         }
         if self.images > 0 {
-            notices.push(count(self.images, "image non comparée", "images non comparées"));
+            notices.push(count(self.images, trn_noop!("image not compared", "images not compared")));
         }
         if self.objects > 0 {
             notices.push(count(
                 self.objects,
-                "objet incorporé non comparé",
-                "objets incorporés non comparés",
+                trn_noop!("embedded object not compared", "embedded objects not compared"),
             ));
         }
         if self.equations > 0 {
             notices.push(count(
                 self.equations,
-                "équation réduite à son texte",
-                "équations réduites à leur texte",
+                trn_noop!("equation reduced to its text", "equations reduced to their text"),
             ));
         }
         if self.comments > 0 && !options.comments {
-            notices.push(count(self.comments, "commentaire ignoré", "commentaires ignorés"));
+            notices.push(count(self.comments, trn_noop!("comment ignored", "comments ignored")));
         }
         let notes = self.footnotes + self.endnotes;
         if notes > 0 && options.notes == NotePlacement::Omit {
-            notices.push(count(notes, "note ignorée", "notes ignorées"));
+            notices.push(count(notes, trn_noop!("note ignored", "notes ignored")));
         }
         if self.has_headers_footers && !options.headers_footers {
-            notices.push("en-têtes et pieds de page ignorés".to_owned());
+            notices.push(tr!("headers and footers ignored").to_owned());
         }
         if self.has_macros {
-            notices.push("macros non comparées".to_owned());
+            notices.push(tr!("macros not compared").to_owned());
         }
         if self.pages > 0 && self.scanned_pages == self.pages {
-            notices.push("document scanné : texte non comparé".to_owned());
+            notices.push(tr!("scanned document: text not compared").to_owned());
         } else {
             if self.scanned_pages > 0 {
                 notices.push(count(
                     self.scanned_pages,
-                    "page scannée : texte non comparé",
-                    "pages scannées : texte non comparé",
+                    trn_noop!("scanned page: text not compared", "scanned pages: text not compared"),
                 ));
             }
             let blank = self.pages_without_text - self.scanned_pages;
             if blank > 0 {
-                notices.push(count(blank, "page sans texte", "pages sans texte"));
+                notices.push(count(blank, trn_noop!("page without text", "pages without text")));
             }
         }
         if self.illegible_pages > 0 {
             notices.push(count(
                 self.illegible_pages,
-                "page illisible (police sans correspondance de caractères)",
-                "pages illisibles (police sans correspondance de caractères)",
+                trn_noop!("unreadable page (font without character mapping)", "unreadable pages (font without character mapping)"),
             ));
         }
         if self.unread_pages > 0 {
             notices.push(count(
                 self.unread_pages,
-                "page non lue (endommagée, ou limite de temps atteinte)",
-                "pages non lues (endommagées, ou limite de temps atteinte)",
+                trn_noop!("page not read (damaged, or time limit reached)", "pages not read (damaged, or time limit reached)"),
             ));
         }
         if self.headers_footers_removed > 0 {
-            notices.push("en-têtes, pieds de page et numéros de page ignorés".to_owned());
+            notices.push(tr!("headers, footers and page numbers ignored").to_owned());
         }
         notices
     }
@@ -719,7 +711,7 @@ fn decode_xml(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>, XmlFailure> {
     let bytes = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
     std::str::from_utf8(bytes)
         .map(std::borrow::Cow::Borrowed)
-        .map_err(|_| XmlFailure::Malformed("UTF-8 invalide".to_owned()))
+        .map_err(|_| XmlFailure::Malformed(tr!("invalid UTF-8").to_owned()))
 }
 
 fn parse_xml(bytes: &[u8]) -> Result<Elem, XmlFailure> {
@@ -786,7 +778,7 @@ fn parse_xml(bytes: &[u8]) -> Result<Elem, XmlFailure> {
                     return Err(XmlFailure::TooLarge);
                 }
                 if stack.len() >= MAX_DEPTH {
-                    return Err(XmlFailure::Malformed("imbrication trop profonde".to_owned()));
+                    return Err(XmlFailure::Malformed(tr!("nested too deeply").to_owned()));
                 }
                 let before = scopes.len();
                 let elem = open(&start, &mut scopes)?;
@@ -804,7 +796,7 @@ fn parse_xml(bytes: &[u8]) -> Result<Elem, XmlFailure> {
             }
             Event::End(_) => {
                 let Some((elem, before)) = stack.pop() else {
-                    return Err(XmlFailure::Malformed("balise fermante en trop".to_owned()));
+                    return Err(XmlFailure::Malformed(tr!("unexpected closing tag").to_owned()));
                 };
                 scopes.truncate(before);
                 close(elem, &mut stack, &mut root);
@@ -824,9 +816,9 @@ fn parse_xml(bytes: &[u8]) -> Result<Elem, XmlFailure> {
         }
     }
     if !stack.is_empty() {
-        return Err(XmlFailure::Malformed("élément non fermé".to_owned()));
+        return Err(XmlFailure::Malformed(tr!("unclosed element").to_owned()));
     }
-    root.ok_or_else(|| XmlFailure::Malformed("aucun élément".to_owned()))
+    root.ok_or_else(|| XmlFailure::Malformed(tr!("no elements").to_owned()))
 }
 
 fn parse_part(path: &Path, part: &str, bytes: &[u8], limit: u64) -> Result<Elem, ExtractError> {
@@ -972,7 +964,7 @@ fn extract_from<R: Read + Seek>(
     // A flat OpenDocument file: the same XML as in the archive, in one document.
     let mut bytes = Vec::new();
     reader.take(MAX_FLAT_BYTES + 1).read_to_end(&mut bytes).map_err(io)?;
-    let part = "document XML";
+    let part = tr!("XML document");
     if bytes.len() as u64 > MAX_FLAT_BYTES {
         return Err(too_large(path, part, MAX_FLAT_BYTES));
     }
@@ -1242,9 +1234,9 @@ impl Collected {
     fn comment(&mut self, author: &str, text: &str) {
         let author = author.trim();
         self.comments.push(if author.is_empty() {
-            format!("[commentaire] {text}")
+            tr!("[comment] {text}")
         } else {
-            format!("[commentaire de {author}] {text}")
+            tr!("[comment by {author}] {text}")
         });
     }
 
@@ -1268,7 +1260,7 @@ impl Collected {
         }
         let alt = alt.map(|alt| alt.split_whitespace().collect::<Vec<_>>().join(" "));
         match alt.filter(|alt| !alt.is_empty()) {
-            Some(alt) => buf.push_str(&format!("[image: {alt}]")),
+            Some(alt) => buf.push_str(&tr!("[image: {alt}]")),
             None => buf.push_str("[image]"),
         }
     }
@@ -1868,8 +1860,8 @@ fn extract_docx<R: Read + Seek>(
     }
     for rel in rels.iter().filter(|rel| !rel.external) {
         let label = match rel.kind.as_str() {
-            "header" => "en-tête",
-            "footer" => "pied de page",
+            "header" => tr!("header"),
+            "footer" => tr!("footer"),
             _ => continue,
         };
         if let Some(part) = package.xml(&rel.target)? {
@@ -2281,9 +2273,9 @@ fn extract_odt(content: &Elem, styles: Option<&Elem>, options: &ExtractOptions) 
     for furniture in pages.flat_map(Elem::elems) {
         // Also the `-left` and `-first` variants.
         let label = if furniture.name.starts_with("style:header") {
-            "en-tête"
+            tr!("header")
         } else if furniture.name.starts_with("style:footer") {
-            "pied de page"
+            tr!("footer")
         } else {
             continue;
         };

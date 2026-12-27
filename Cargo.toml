@@ -1,13 +1,15 @@
 [workspace]
-members = ["crates/biomerge-core", "crates/biomerge-app", "crates/alacritty_terminal"]
+members = ["crates/biomerge-core", "crates/biomerge-app", "crates/alacritty_terminal", "crates/i18n", "crates/i18n-macros"]
 exclude = ["crates/eframe"]
 
 [package]
 name = "archcommander"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
+license = "MIT"
 
 [dependencies]
+i18n = { path = "crates/i18n" }
 biomerge-app = { path = "crates/biomerge-app" }
 eframe = { version = "*", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
 egui = "*"

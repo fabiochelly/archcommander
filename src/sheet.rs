@@ -5,6 +5,7 @@
 //! à l'écran en attendant. Très agrandie, seule la partie visible d'une page
 //! est rendue finement.
 
+use i18n::tr;
 use crate::theme::{mix, Theme};
 use egui::{pos2, vec2, Align2, Color32, ColorImage, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, TextureHandle, Ui, Vec2};
 use std::collections::HashMap;
@@ -129,11 +130,11 @@ pub fn pdf(path: &Path, ctx: &egui::Context) -> Result<Sheet, String> {
         .env("LC_ALL", "C.UTF-8")
         .stdin(Stdio::null())
         .output()
-        .map_err(|_| "pdfinfo est introuvable (paquet poppler)".to_string())?;
+        .map_err(|_| tr!("pdfinfo not found (package poppler)").to_string())?;
     let sizes = page_sizes(&String::from_utf8_lossy(&o.stdout));
     if sizes.is_empty() {
         let e = String::from_utf8_lossy(&o.stderr);
-        return Err(if e.contains("assword") { "PDF protégé par un mot de passe".into() } else { "PDF illisible".into() });
+        return Err(if e.contains("assword") { tr!("Password-protected PDF").into() } else { tr!("Unreadable PDF").into() });
     }
     Ok(Sheet::new(Source::Pdf(path.into()), sizes, ctx))
 }
@@ -539,7 +540,7 @@ impl Sheet {
                 }
             }
             if page.failed {
-                painter.text(r.center(), Align2::CENTER_CENTER, "Page illisible", FontId::proportional(size), Color32::DARK_GRAY);
+                painter.text(r.center(), Align2::CENTER_CENTER, tr!("Unreadable page"), FontId::proportional(size), Color32::DARK_GRAY);
             }
             if !self.is_image() {
                 painter.rect_stroke(r, 0.0, Stroke::new(1.0, mix(th.bg, th.text, 0.25)), StrokeKind::Outside);
@@ -557,12 +558,12 @@ impl Sheet {
 
         let middle = self.page_at(self.off.y + area.height() / 2.0, z);
         self.shown = (z, middle);
-        let pc = format!("{:.0} %", z / natural * 100.0);
+        let pc = tr!("{:.0}%", z / natural * 100.0);
         if self.is_image() {
             let s = self.shared.sizes[0];
             format!("{} × {}   {pc}", s.x, s.y)
         } else {
-            format!("Page {} / {}   {pc}", middle + 1, self.tops.len())
+            tr!("Page {} / {}   {pc}", middle + 1, self.tops.len())
         }
     }
 }
