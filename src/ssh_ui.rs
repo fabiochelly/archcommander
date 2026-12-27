@@ -4,10 +4,11 @@
 //! inconnues restent en place. `ssh` relit le résultat avant qu'il ne remplace
 //! le fichier.
 
-use crate::app::App;
-use crate::dialogs::{modal, Dialog};
+use crate::app::{App, Msg};
+use crate::dialogs::{modal, wipe, Dialog};
 use crate::flair;
 use crate::icons::Icon;
+use crate::net::{self, Login, Share};
 use crate::ssh::{self, words, Server};
 use crate::theme::Theme;
 use egui::{vec2, Align, Context, Key, Layout, RichText, Ui};
@@ -143,6 +144,36 @@ fn written(text: &str, old: Option<&str>, f: &Fields) -> Result<String, String> 
     Ok(lines.join("\n") + "\n")
 }
 
+/// Le fichier sans cette connexion, et les lignes qui en partent. `None` : elle
+/// n'y est pas.
+fn removed(text: &str, alias: &str) -> Option<(String, Vec<String>)> {
+    let mut lines: Vec<String> = text.lines().map(Into::into).collect();
+    let mut gone = vec![];
+    while let Some((at, end)) = block(&lines, alias) {
+        let names: Vec<String> = words(&lines[at])[1..].iter().filter(|h| *h != alias).cloned().collect();
+        if !names.is_empty() {
+            // Les autres noms de la même ligne gardent leur bloc.
+            let pad: String = lines[at].chars().take_while(|c| c.is_whitespace()).collect();
+            gone.push(lines[at].clone());
+            lines[at] = format!("{pad}Host {}", names.join(" "));
+            continue;
+        }
+        // Un commentaire collé au-dessus part avec ; ceux d'en dessous parlent du suivant.
+        let from = (0..at).rev().take_while(|&i| lines[i].trim_start().starts_with('#')).last().unwrap_or(at);
+        let mut to = (at..end).rev().find(|&i| !key_of(&lines[i]).is_empty()).map_or(at + 1, |i| i + 1);
+        gone.extend_from_slice(&lines[from..to]);
+        while (from == 0 || lines[from - 1].trim().is_empty()) && lines.get(to).is_some_and(|l| l.trim().is_empty()) {
+            to += 1;
+        }
+        lines.drain(from..to);
+    }
+    while lines.last().is_some_and(|l| l.trim().is_empty()) {
+        lines.pop();
+    }
+    let text = if lines.is_empty() { String::new() } else { lines.join("\n") + "\n" };
+    (!gone.is_empty()).then_some((text, gone))
+}
+
 /// `RemoteCommand` interdit sftp ; ces lignes le lèvent pour sftp seulement.
 fn unlocked(text: &str) -> bool {
     let mut on = false;
@@ -206,11 +237,41 @@ fn read(f: &Path) -> Result<String, String> {
     }
 }
 
+/// Mot de passe tapé : effacé de la mémoire dès qu'il ne sert plus.
+#[derive(Default)]
+struct Secret(String);
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        wipe(&mut self.0);
+    }
+}
+
+const PASS: &str = "ssh-passe";
+
+/// Suppression à confirmer.
+pub struct Gone {
+    alias: String,
+    file: PathBuf,
+    share: Share,
+    lines: Vec<String>,
+    note: String,
+}
+
+enum Did {
+    Nothing,
+    Save,
+    Cancel,
+    Delete,
+}
+
 pub struct Form {
     /// Alias modifié ; aucun : nouvelle connexion.
     old: Option<String>,
     file: PathBuf,
     v: Fields,
+    /// Va au trousseau du bureau, jamais dans le fichier. Vide : rien ne change.
+    pass: Secret,
     /// Autres noms du même bloc, changés avec lui.
     also: Vec<String>,
     /// Proposé si un `RemoteCommand` empêche d'ouvrir ses dossiers.
@@ -221,7 +282,7 @@ pub struct Form {
 
 impl Form {
     fn new(v: Fields) -> Form {
-        Form { old: None, file: ssh::dir().join("config"), v, also: vec![], unlock: None, fresh: true, note: String::new() }
+        Form { old: None, file: ssh::dir().join("config"), v, pass: Secret::default(), also: vec![], unlock: None, fresh: true, note: String::new() }
     }
 
     fn edit(s: &Server) -> Result<Form, String> {
@@ -266,14 +327,80 @@ impl App {
         self.dialog = Some(Dialog::Ssh(Box::new(Form::new(Fields::default()))));
     }
 
-    /// Modifie le serveur sous le curseur, ou celui du dossier affiché.
-    pub fn ssh_edit(&mut self) {
+    /// Serveur sous le curseur, ou celui du dossier affiché.
+    fn ssh_here(&self) -> Option<Share> {
         let t = self.tab();
         let share = match t.place() {
             Some(p) => if let crate::places::What::Share(s) = &p.what { Some(s.clone()) } else { None },
             None => crate::net::split(&t.dir).map(|x| x.0),
         };
-        let Some(s) = share.filter(|s| s.ssh) else { return self.warn("Se placer d'abord sur un serveur SSH") };
+        share.filter(|s| s.ssh)
+    }
+
+    /// Demande confirmation, lignes à l'appui.
+    pub fn ssh_delete(&mut self) {
+        let Some(share) = self.ssh_here() else { return self.warn("Se placer d'abord sur un serveur SSH") };
+        let all = ssh::configured(&ssh::dir());
+        let Some(s) = all.iter().find(|x| x.share().same(&share)) else {
+            return self.warn("Cette connexion n'est pas dans ~/.ssh/config : elle vient d'un favori, ou d'une adresse tapée");
+        };
+        match read(&s.file).map(|t| removed(&t, &s.alias)) {
+            Ok(Some((_, lines))) => self.dialog = Some(Dialog::SshDelete(Box::new(Gone { alias: s.alias.clone(), file: s.file.clone(), share, lines, note: String::new() }))),
+            Ok(None) => self.warn(format!("« {} » n'est plus dans {}", s.alias, crate::util::tilde(&s.file))),
+            Err(e) => self.warn(e),
+        }
+    }
+
+    pub fn ssh_delete_ui(&mut self, ctx: &Context, th: &Theme, g: &mut Gone) -> bool {
+        let (mut ok, mut no) = (false, false);
+        let close = modal(ctx, th, 560.0, "#ssh-supprimer", |ui| (ok, no) = confirm(ui, th, g));
+        if !ok {
+            return !(no || close);
+        }
+        // Relu maintenant : il a pu changer depuis l'ouverture.
+        let res = read(&g.file).and_then(|t| match removed(&t, &g.alias) {
+            Some((_, l)) if l != g.lines => Err("Le fichier vient de changer : fermer, puis recommencer".into()),
+            Some((t, _)) => save(&g.file, &t, &g.alias),
+            None => Ok(()),
+        });
+        if let Err(e) = res {
+            g.note = e;
+            ctx.request_repaint();
+            return true;
+        }
+        let account = g.share.account();
+        std::thread::spawn(move || net::forget(&account));
+        if g.share.mounted().is_some() {
+            self.leave_share(g.share.clone());
+        }
+        self.say(format!("{} : connexion supprimée", g.alias));
+        self.reload_places();
+        false
+    }
+
+    /// Range le mot de passe au trousseau, ou y suit un changement de nom.
+    fn ssh_secret(&self, old: Option<String>, alias: &str, pass: String) {
+        let Some(new) = ssh::configured(&ssh::dir()).iter().find(|s| s.alias == alias).map(|s| s.share().account()) else { return };
+        let old = old.filter(|o| *o != new);
+        if pass.is_empty() && old.is_none() {
+            return;
+        }
+        let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
+        std::thread::spawn(move || {
+            let l = if pass.is_empty() { old.as_deref().and_then(net::recall) } else { Some(Login { user: String::new(), pass }) };
+            let Some(l) = l else { return };
+            if net::store(&new, &l) {
+                old.iter().for_each(|o| net::forget(o));
+            } else {
+                let _ = tx.send(Msg::Toast("Le mot de passe n'a pas pu être gardé (trousseau fermé, ou paquet libsecret absent)".into(), true));
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    /// Modifie le serveur sous le curseur, ou celui du dossier affiché.
+    pub fn ssh_edit(&mut self) {
+        let Some(s) = self.ssh_here() else { return self.warn("Se placer d'abord sur un serveur SSH") };
         let f = match ssh::configured(&ssh::dir()).iter().find(|x| x.share().same(&s)) {
             Some(x) => Form::edit(x),
             // Ouvert par son adresse : de quoi lui donner un nom.
@@ -286,25 +413,60 @@ impl App {
     }
 
     pub fn ssh_ui(&mut self, ctx: &Context, th: &Theme, f: &mut Form) -> bool {
-        let (mut ok, mut no) = (false, false);
-        let close = modal(ctx, th, 560.0, "#ssh", |ui| (ok, no) = form(ui, th, f));
-        if ok {
-            match f.apply() {
-                Ok(n) => {
-                    self.say(format!("{n} : connexion enregistrée"));
-                    self.reload_places();
-                    return false;
+        let mut did = Did::Nothing;
+        let close = modal(ctx, th, 560.0, "#ssh", |ui| did = form(ui, th, f));
+        let keep = match did {
+            Did::Save => {
+                let was = f.old.as_ref().and_then(|o| ssh::configured(&ssh::dir()).iter().find(|s| s.alias == *o).map(|s| s.share().account()));
+                match f.apply() {
+                    Ok(n) => {
+                        self.ssh_secret(was, &n, std::mem::take(&mut f.pass.0));
+                        self.say(format!("{n} : connexion enregistrée"));
+                        self.reload_places();
+                        false
+                    }
+                    Err(e) => {
+                        f.note = e;
+                        ctx.request_repaint();
+                        true
+                    }
                 }
-                Err(e) => f.note = e,
             }
-            ctx.request_repaint();
-            return true;
+            Did::Delete => {
+                self.ssh_delete();
+                false
+            }
+            Did::Cancel => false,
+            Did::Nothing => !close,
+        };
+        if !keep {
+            // Efface aussi ce que le champ garde pour annuler une frappe.
+            ctx.data_mut(|d| d.remove::<egui::text_edit::TextEditState>(egui::Id::unique(PASS)));
         }
-        !(no || close)
+        keep
     }
 }
 
-fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> (bool, bool) {
+fn confirm(ui: &mut Ui, th: &Theme, g: &Gone) -> (bool, bool) {
+    flair::hero(ui, th, Icon::EmptyTrash, th.red, &format!("Supprimer {} ?", g.alias), &format!("Ces lignes quittent {}", crate::util::tilde(&g.file)));
+    egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+        ui.add(egui::Label::new(RichText::new(g.lines.join("\n")).monospace().color(th.text)).wrap());
+    });
+    ui.add_space(8.0);
+    ui.label(RichText::new("Son mot de passe gardé au trousseau est oublié aussi. Rien ne change sur le serveur, et les fichiers de clés restent.").color(th.dim).small());
+    if !g.note.is_empty() {
+        ui.label(RichText::new(&g.note).color(th.red));
+    }
+    ui.add_space(10.0);
+    let mut r = (false, false);
+    ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
+        r.0 = flair::primary(ui, th, "Supprimer", th.red, true).clicked() || ui.input(|i| i.key_pressed(Key::Enter));
+        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+    });
+    r
+}
+
+fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> Did {
     let title = f.old.as_deref().unwrap_or("Nouvelle connexion SSH");
     flair::hero(ui, th, Icon::Server, th.accent, title, &format!("Dans {}", crate::util::tilde(&f.file)));
     let w = ui.available_width();
@@ -318,6 +480,8 @@ fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> (bool, bool) {
     });
     flair::input(ui, th, w, "ssh-utilisateur", Icon::Person, "UTILISATEUR", &mut f.v.user, "le même qu'ici", None, th.accent);
     flair::input(ui, th, w, "ssh-cle", Icon::Lock, "CLÉ PRIVÉE", &mut f.v.key, "les clés habituelles de ~/.ssh", None, th.accent);
+    let hint = if f.old.is_some() { "vide : inchangé ; sinon, gardé au trousseau du bureau" } else { "vide : demandé s'il en faut un ; sinon, gardé au trousseau" };
+    flair::secret(ui, th, w, PASS, Icon::Lock, "MOT DE PASSE, OU PHRASE DE LA CLÉ", &mut f.pass.0, hint, th.accent);
     if let Some(on) = &mut f.unlock {
         ui.add_space(4.0);
         flair::switch(ui, th, on, "Permettre d'ouvrir ses dossiers", "Son RemoteCommand l'empêche. Le lève pour sftp seulement, sur tous les serveurs", th.accent);
@@ -330,12 +494,23 @@ fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> (bool, bool) {
     }
     ui.add_space(6.0);
     let ready = !f.v.alias.trim().is_empty() && !f.v.host.trim().is_empty();
-    let mut r = (false, false);
+    let mut did = Did::Nothing;
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
-        r.0 = flair::primary(ui, th, "Enregistrer", th.accent, ready).clicked() || (ready && ui.input(|i| i.key_pressed(Key::Enter)));
-        r.1 = flair::quiet(ui, th, "Annuler").clicked();
+        if flair::primary(ui, th, "Enregistrer", th.accent, ready).clicked() || (ready && ui.input(|i| i.key_pressed(Key::Enter))) {
+            did = Did::Save;
+        }
+        if flair::quiet(ui, th, "Annuler").clicked() {
+            did = Did::Cancel;
+        }
+        if f.old.is_some() {
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                if flair::quiet(ui, th, "Supprimer…").clicked() {
+                    did = Did::Delete;
+                }
+            });
+        }
     });
-    r
+    did
 }
 
 #[cfg(test)]
@@ -358,6 +533,22 @@ mod tests {
         assert_eq!(load(&t, "www").unwrap().key, "~/ma clé");
         assert!(written(T, Some("web"), &f("nas", "x", "", "", "")).is_err());
         assert!(written(T, Some("absent"), &f("absent", "x", "", "", "")).is_err());
+    }
+
+    #[test]
+    fn supprimer() {
+        let gone = |t: &str, a: &str| removed(t, a).unwrap();
+        assert_eq!(gone(T, "nas"), (T.replace("\nHost nas\n    HostName nas.lan\n", ""), vec!["Host nas".to_string(), "    HostName nas.lan".into()]));
+        // Un nom parmi d'autres : le bloc reste aux autres.
+        let (t, l) = gone(T, "web");
+        assert_eq!((t.as_str(), l), (T.replace("Host web base", "Host base").as_str(), vec!["Host web base".to_string()]));
+        // Seul : tout le bloc, et le commentaire collé au-dessus.
+        let (t, l) = gone(&t, "base");
+        assert_eq!((t.as_str(), l.len()), ("Host *\n    ServerAliveInterval 300\n\nHost nas\n    HostName nas.lan\n", 6));
+        // Celui du suivant reste, comme ce qui est écrit pour tous.
+        assert_eq!(gone("Host a\n  Port 1\n\n# b\nHost b\n  Port 2\n", "a").0, "# b\nHost b\n  Port 2\n");
+        assert_eq!(gone("Host a\n", "a").0, "");
+        assert!(removed(T, "absent").is_none() && removed(T, "Host").is_none());
     }
 
     #[test]

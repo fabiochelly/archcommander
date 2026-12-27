@@ -220,6 +220,15 @@ pub fn card(ui: &mut Ui, th: &Theme, size: egui::Vec2, title: &str, sub: &str, c
 /// `fresh` : à l'ouverture, ce qu'il faut présélectionner.
 /// `id` fixe : la frappe ne saute jamais, quoi qu'il bouge autour.
 pub fn input(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, fresh: Option<(usize, usize)>, c: Color32) {
+    entry(ui, th, width, id, icon, name, text, hint, fresh, c, false);
+}
+
+/// Le même, dont la frappe est masquée.
+pub fn secret(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, c: Color32) {
+    entry(ui, th, width, id, icon, name, text, hint, None, c, true);
+}
+
+fn entry(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, fresh: Option<(usize, usize)>, c: Color32, masked: bool) {
     let id = Id::unique(id);
     let (r, re) = ui.allocate_exact_size(vec2(width, 58.0), Sense::hover());
     // Le cadre ne prend pas le focus : Tab va droit au champ suivant.
@@ -234,7 +243,7 @@ pub fn input(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &s
     let hint = egui::RichText::new(hint).color(mix(th.bg, th.dim, 0.65));
     // Entrée valide la boîte sans faire perdre la main au champ.
     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(er));
-    let e = inner.add(egui::TextEdit::singleline(text).id(id).return_key(None).frame(egui::Frame::NONE).hint_text(hint).margin(egui::Margin::ZERO).desired_width(er.width()).align(Align2::LEFT_CENTER));
+    let e = inner.add(egui::TextEdit::singleline(text).id(id).return_key(None).password(masked).frame(egui::Frame::NONE).hint_text(hint).margin(egui::Margin::ZERO).desired_width(er.width()).align(Align2::LEFT_CENTER));
     if let Some((a, b)) = fresh {
         crate::panel::select_text(ui.ctx(), id, a, b);
     }

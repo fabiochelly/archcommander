@@ -1625,8 +1625,12 @@ impl App {
             if c == Eject {
                 return self.eject_place();
             }
-            if self.tab().in_servers() && matches!(c, Edit | Mkdir | Create) {
-                return if c == Edit { self.ssh_edit() } else { self.ssh_new() };
+            if self.tab().in_servers() && matches!(c, Edit | Mkdir | Create | Trash | Delete) {
+                return match c {
+                    Edit => self.ssh_edit(),
+                    Trash | Delete => self.ssh_delete(),
+                    _ => self.ssh_new(),
+                };
             }
             if crate::places::blocked(c) {
                 return self.warn("Ouvrir d'abord un disque ou un dossier");

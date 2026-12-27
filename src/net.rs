@@ -120,7 +120,7 @@ impl Share {
     }
 
     /// Sous quel nom garder ses identifiants au trousseau.
-    fn account(&self) -> String {
+    pub fn account(&self) -> String {
         if self.ssh { format!("ssh:{}", self.host()) } else { self.server.clone() }
     }
 }
@@ -470,7 +470,7 @@ pub fn recall(server: &str) -> Option<Login> {
     l
 }
 
-fn store(server: &str, l: &Login) -> bool {
+pub fn store(server: &str, l: &Login) -> bool {
     let c = Command::new("secret-tool").arg("store").arg(format!("--label=ArchCommander : {server}")).args(APP).arg(server.to_lowercase()).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     let Ok(mut c) = c else { return false };
     if let Some(mut i) = c.stdin.take() {
@@ -481,7 +481,7 @@ fn store(server: &str, l: &Login) -> bool {
     c.wait().is_ok_and(|s| s.success())
 }
 
-#[cfg(test)]
+/// Oublie les identifiants gardés pour ce serveur.
 pub fn forget(server: &str) {
     let _ = Command::new("secret-tool").arg("clear").args(APP).arg(server.to_lowercase()).stdin(Stdio::null()).output();
 }

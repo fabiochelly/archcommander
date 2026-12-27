@@ -811,7 +811,8 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
     } else if let Source::Places(_) = &tab.src {
         if tab.in_servers() {
             v.push((Icon::Add, "Nouvelle…".into(), "Ajoute une connexion à ~/.ssh/config (F7)", th.accent, true, Cmd::SshNew));
-            v.push((Icon::Pencil, "Modifier…".into(), "Nom, adresse, utilisateur, port et clé de cette connexion (F4)", th.accent, true, Cmd::SshEdit));
+            v.push((Icon::Pencil, "Modifier…".into(), "Nom, adresse, utilisateur, port, clé et mot de passe de cette connexion (F4)", th.accent, true, Cmd::SshEdit));
+            v.push((Icon::EmptyTrash, "Supprimer…".into(), "Retire cette connexion de ~/.ssh/config, après confirmation (Suppr)", th.red, true, Cmd::Trash));
         } else {
             v.push((Icon::Network, "Réseau…".into(), "Appareils et partages à proximité, ou une adresse à taper", th.accent, true, Cmd::Network));
         }

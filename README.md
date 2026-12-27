@@ -251,8 +251,10 @@ trousseau du bureau si « Se souvenir » est coché. Un clic sur un appareil cop
   « Ordinateur », sous « Serveurs SSH ». Entrée ouvre le dossier personnel du serveur, puis tout s'y fait comme ailleurs. `ssh` fait la connexion : clés, agent, ports et
   rebonds de la configuration s'appliquent. Une empreinte inconnue est montrée avant d'être acceptée ; une empreinte qui a changé est refusée.
   `sftp://nom@serveur:port/dossier` s'écrit aussi dans Ctrl+L. gvfs n'y crée pas de liens symboliques.
-- Dans « Serveurs SSH », F7 crée une connexion et F4 modifie celle du curseur : nom, adresse, port, utilisateur et clé. Tout va dans
-  `~/.ssh/config`, donc `ssh` en profite aussi ; le reste du fichier n'est pas touché, et `ssh` le relit avant qu'il soit remplacé.
+- Dans « Serveurs SSH », F7 crée une connexion, F4 modifie celle du curseur (nom, adresse, port, utilisateur, clé, mot de passe) et Suppr
+  la retire, après avoir montré les lignes qui partent. Tout va dans `~/.ssh/config`, donc `ssh` en profite aussi ; le reste du fichier n'est pas touché, et `ssh` le relit avant qu'il soit remplacé.
+- Pas besoin de clé : un mot de passe convient, s'il est accepté par le serveur. Il va au trousseau du bureau, jamais dans `~/.ssh/config`, que
+  `ssh` interdit d'ailleurs pour cela : dans un terminal, `ssh` le demandera donc encore.
 - Un `RemoteCommand` empêche d'ouvrir les dossiers d'un serveur. À la première connexion, trois lignes ajoutées en tête de `~/.ssh/config` le lèvent
   pour eux seuls (OpenSSH 10 ou plus), et un message le dit : `ssh` dans un terminal garde sa commande.
   S'il commence par « cd /dossier », c'est là qu'on arrive ; sinon, dans le dossier personnel.
