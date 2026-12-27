@@ -908,6 +908,11 @@ msgstr ""
 msgid "default"
 msgstr ""
 
+#: src/card.rs:580
+#, rust-format
+msgid "{} fps"
+msgstr ""
+
 #: src/card.rs:592
 msgid "Video"
 msgstr ""

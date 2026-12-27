@@ -7,7 +7,7 @@
 **The two-panel file manager for Linux:**
 **the moves of Total Commander, the keys of yazi, and a lot more.**
 
-![A list of photos on the left, the image preview on the right](docs/images/apercu.webp)
+![Two panels side by side: a project on the left, photos on the right](docs/images/panneaux.webp)
 
 </div>
 

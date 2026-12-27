@@ -577,7 +577,7 @@ fn media_from(p: &Path, v: &Value) -> Option<Card> {
         };
         c.work = Work::Video { long, size: [even(w), even(h)], hdr: !hdr.is_empty() };
         let fps = text(s, "avg_frame_rate").split_once('/').and_then(|(a, b)| Some(a.parse::<f64>().ok()? / b.parse::<f64>().ok()?)).filter(|x| x.is_finite() && *x > 0.0);
-        let fps = fps.map_or(String::new(), |x| format!("{} i/s", comma(x, 3)));
+        let fps = fps.map_or(String::new(), |x| tr!("{} fps", comma(x, 3)));
         c.tag(if long > 0.0 { clock(long) } else { String::new() });
         c.tag(definition(w.round() as u32, h.round() as u32));
         c.tag(codec(s));

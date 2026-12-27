@@ -7,7 +7,7 @@
 **El gestor de archivos de dos paneles para Linux:**
 **los gestos de Total Commander, las teclas de yazi y mucho más.**
 
-![Una lista de fotos a la izquierda, la vista previa de la imagen a la derecha](docs/images/apercu.webp)
+![Dos paneles lado a lado: un proyecto a la izquierda, fotos a la derecha](docs/images/panneaux.webp)
 
 </div>
 

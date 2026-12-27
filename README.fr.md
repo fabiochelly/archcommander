@@ -7,7 +7,7 @@
 **Le gestionnaire de fichiers à deux panneaux pour Linux :**
 **les gestes de Total Commander, les touches de yazi, et beaucoup de choses en plus.**
 
-![Une liste de photos à gauche, l'aperçu de l'image à droite](docs/images/apercu.webp)
+![Deux panneaux côte à côte : un projet à gauche, des photos à droite](docs/images/panneaux.webp)
 
 </div>
 
