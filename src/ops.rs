@@ -1117,7 +1117,7 @@ impl<'a> Runner<'a> {
                     let mut c = Command::new("bsdtar");
                     c.arg("-caf").arg(&next);
                     #[cfg(target_os = "macos")]
-                    c.args(crate::mac::archive::container(&name)).args(crate::mac::archive::NO_PASSWORD).env("COPYFILE_DISABLE", "1");
+                    crate::mac::archive::apart(&mut c).args(crate::mac::archive::container(&name)).env("COPYFILE_DISABLE", "1");
                     if half && !cfg!(target_os = "macos") {
                         c.arg("--options=zstd:compression-level=1");
                     }

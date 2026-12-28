@@ -353,7 +353,7 @@ fn mtree(file: &Path) -> Result<(std::process::Output, Members), String> {
     arg.push(file);
     let mut c = Command::new("bsdtar");
     #[cfg(target_os = "macos")]
-    c.args(crate::mac::archive::NO_PASSWORD);
+    crate::mac::archive::apart(&mut c);
     let o = c
         .args(["-c", "-f", "-", "--format=mtree", "--options=!all,type,size,time"])
         .arg(arg)
@@ -680,6 +680,21 @@ mod tests {
             assert!(verify(&cut).is_err(), "{name} coupée");
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Refusée tout de suite, sans question dans un terminal.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn zip_chiffre() {
+        let d = std::env::temp_dir().join(format!("ac-chiffre-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("a"), "secret").unwrap();
+        assert!(Command::new("zip").args(["-qP", "clef", "x.zip", "a"]).current_dir(&d).status().unwrap().success());
+        let f = d.join("x.zip");
+        assert_eq!(tar(&f).unwrap_err(), tr!("encrypted archive"));
+        assert_eq!(wait(crate::ops::Kind::UnpackAll(vec![(f, None)])).len(), 1);
+        assert!(!d.join("x").exists());
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

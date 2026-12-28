@@ -11,6 +11,19 @@ use std::process::Command;
 /// Rien n'est demandé dans un terminal : une archive chiffrée échoue tout de suite.
 pub const NO_PASSWORD: [&str; 2] = ["--passphrase", "-"];
 
+/// La même chose pour `-c`, où cette option fait échouer le bsdtar d'Apple :
+/// sans terminal, il n'a personne à qui demander.
+pub fn apart(c: &mut Command) -> &mut Command {
+    use std::os::unix::process::CommandExt;
+    // SAFETY : simple appel système, permis entre `fork` et `exec`.
+    unsafe {
+        c.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        })
+    }
+}
+
 /// Création par `bsdtar` de ce que d'autres outils font sous Linux.
 pub fn compression(f: Format, out: &Path, names: &[OsString], level: u8) -> Option<Command> {
     let (format, filter, options) = match f {
