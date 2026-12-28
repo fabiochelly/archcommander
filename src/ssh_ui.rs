@@ -576,6 +576,8 @@ mod tests {
         assert!(v.check().is_ok());
     }
 
+    /// SSH n'est pas proposé sous macOS.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn relu_par_ssh() {
         use std::os::unix::fs::PermissionsExt;

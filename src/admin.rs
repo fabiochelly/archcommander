@@ -93,7 +93,9 @@ impl Step {
             }
             Step::Erase(v) => {
                 crate::ops::no_mounts(v)?;
-                let o = std::process::Command::new("rm").args(["-rf", "--one-file-system", "--"]).args(v).env("LC_ALL", "C").stdin(Stdio::null()).output()?;
+                // Ne pas déborder sur un autre disque.
+                let stay = if cfg!(target_os = "macos") { "-x" } else { "--one-file-system" };
+                let o = std::process::Command::new("rm").args(["-rf", stay, "--"]).args(v).env("LC_ALL", "C").stdin(Stdio::null()).output()?;
                 if o.status.success() { Ok(()) } else { Err(io::Error::other(String::from_utf8_lossy(&o.stderr).lines().next().unwrap_or(tr!("failed")).to_string())) }
             }
         }
@@ -557,11 +559,11 @@ mod tests {
         assert!(needed(&src, &d.join("à/créer"), false, true).is_empty());
         assert_eq!(needed(&src, Path::new("/etc"), false, false), [PathBuf::from("/etc")]);
         assert_eq!(needed(&src, Path::new("/etc/nouveau/dossier"), false, false).len(), 1);
-        assert_eq!(needed(&["/etc/fstab".into()], &d, false, true), [PathBuf::from("/etc/fstab")]);
-        assert!(needed(&["/etc/fstab".into()], &d, false, false).is_empty());
+        assert_eq!(needed(&["/etc/passwd".into()], &d, false, true), [PathBuf::from("/etc/passwd")]);
+        assert!(needed(&["/etc/passwd".into()], &d, false, false).is_empty());
         fs::set_permissions(d.join("a/b/c"), fs::Permissions::from_mode(0)).unwrap();
         assert_eq!(needed(&src, &d, false, false), src);
-        assert!(fixed(Path::new("/etc/fstab")) && !hidden(Path::new("/etc/fstab")) && !hidden(&d.join("absent")));
+        assert!(fixed(Path::new("/etc/passwd")) && !hidden(Path::new("/etc/passwd")) && !hidden(&d.join("absent")));
         fs::remove_dir_all(d).unwrap();
     }
 }

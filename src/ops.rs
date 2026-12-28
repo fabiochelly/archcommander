@@ -2088,6 +2088,9 @@ pub mod tests {
     #[test]
     fn chacun_son_tour() {
         let shm = Path::new("/dev/shm"); // vu comme lent, car sous /dev
+        if !shm.is_dir() {
+            return;
+        }
         let Some(key) = crate::special::slow_disk(shm) else { return };
         let t = tmp("tour");
         let d = shm.join(format!("ac-tour-{}", std::process::id()));

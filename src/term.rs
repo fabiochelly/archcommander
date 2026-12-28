@@ -1744,6 +1744,8 @@ mod tests {
     fn copier_coller() {
         use rustix::pty::OpenptFlags;
         let pty = rustix::pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        #[cfg(target_os = "macos")]
+        rustix::pty::grantpt(&pty).unwrap();
         rustix::pty::unlockpt(&pty).unwrap();
         #[cfg(not(target_os = "macos"))]
         let user = rustix::pty::ioctl_tiocgptpeer(&pty, OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();

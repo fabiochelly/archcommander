@@ -481,6 +481,8 @@ pub fn row(p: &Painter, th: &Theme, r: Rect, x: f32, place: &Place, size: f32, s
 mod tests {
     use super::*;
 
+    /// Lignes de `lsblk`, que macOS n'a pas.
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn volumes_lus() {
         let v = volume(r#"NAME="/dev/sda1" LABEL="MA CLE" SIZE="14,9G" FSTYPE="vfat" MOUNTPOINT="/run/media/f/MA CLE" TYPE="part""#, "/dev/x").unwrap();
