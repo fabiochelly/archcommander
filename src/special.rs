@@ -255,6 +255,7 @@ fn disk_of(dev: &Path) -> Option<(PathBuf, bool)> {
 mod tests {
     use super::*;
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn corbeilles_reconnues() {
         let r = |p: &'static str| trash_root(Path::new(p)).map(|p| p.to_str().unwrap());
@@ -267,6 +268,7 @@ mod tests {
         assert_eq!(info_of(Path::new("/t/Trash/files/d/x")), None);
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn volumes_montes() {
         let v = parse(b"36 25 8:1 / /run/media/f/MA\\040CLE rw - vfat /dev/sda1 rw\n40 25 0:50 / /proc rw shared:1 - proc proc rw\n41 25 8:2 / /run/media/f/B rw shared:2 - ext4 /dev/sda2 rw\n");

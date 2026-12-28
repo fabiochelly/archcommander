@@ -2152,6 +2152,7 @@ pub mod tests {
         assert_eq!(j.errors.lock().unwrap().len(), 3);
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn points_de_montage() {
         let t = b"30 1 0:26 /@ / rw - btrfs /dev/r rw\n40 30 8:1 / /run/media/f/MA\\040CL\\303\\211 rw - vfat /dev/sda1 rw\n";
@@ -2251,6 +2252,7 @@ pub mod tests {
         lie.join("précieux").exists()
     }
 
+    #[cfg(not(target_os = "macos"))]
     #[test]
     fn corbeille_restaurer_vider() {
         use std::os::unix::fs::PermissionsExt;
@@ -2340,6 +2342,7 @@ pub mod tests {
     pub static FILS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
     /// AC_SOURCE=dossier AC_CIBLE=dossier1:dossier2 cargo test mesure_fils -- --ignored --nocapture
+    #[cfg(not(target_os = "macos"))]
     #[test]
     #[ignore]
     fn mesure_fils() {

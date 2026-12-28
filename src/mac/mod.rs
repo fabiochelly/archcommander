@@ -370,8 +370,10 @@ mod tests {
         assert!(!f.exists());
         let t = in_trash(&f, ino).expect("retrouvé");
         assert_eq!(crate::special::origin(&t).unwrap(), f);
-        fs::rename(&t, &f).unwrap();
-        fs::remove_file(note_of(&t)).unwrap();
+        let j = crate::ops::Job::start(crate::ops::Kind::Restore(vec![t.clone()]), || ());
+        until("restauration", || j.finished.load(std::sync::atomic::Ordering::Relaxed));
+        assert!(j.errors.lock().unwrap().is_empty(), "{:?}", j.errors.lock().unwrap());
+        assert!(f.exists() && !t.exists() && !note_of(&t).exists());
         fs::remove_dir_all(f.parent().unwrap()).unwrap();
     }
 
@@ -394,5 +396,76 @@ mod tests {
         assert_eq!(shown("Ctrl+Tab · ]"), "Ctrl+Tab · ]");
         assert_eq!(shown("F · Ctrl+S"), "F · Cmd+S");
         assert_eq!(shown("q · Ctrl+Q"), "q · Ctrl+Q");
+    }
+
+    fn until(what: &str, mut f: impl FnMut() -> bool) {
+        let end = Instant::now() + Duration::from_secs(20);
+        while !f() {
+            assert!(Instant::now() < end, "{what} : trop long");
+            std::thread::sleep(Duration::from_millis(30));
+        }
+    }
+
+    #[test]
+    fn terminal_reel() {
+        let (d, sub) = (dir("terminal"), "sous dossier");
+        fs::create_dir(d.join(sub)).unwrap();
+        let mut s = crate::term::Shell::open(&egui::Context::default(), &d, 100, &crate::theme::Theme::load()).unwrap();
+        s.paste(&format!("cd '{sub}' && pwd > vu; sleep 30\r"));
+        let vu = d.join(sub).join("vu");
+        until("commande", || fs::read_to_string(&vu).is_ok_and(|t| t.trim_end() == d.join(sub).to_str().unwrap()));
+        until("dossier", || s.cwd() == Some(d.join(sub)));
+        until("programme", || s.busy().as_deref() == Some("sleep"));
+        assert!(!s.exited());
+        s.paste("\x03");
+        until("interruption", || s.busy().is_none());
+        s.paste("exit\r");
+        until("fin", || s.exited());
+        fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn surveillance() {
+        let (a, b) = (dir("vue-a"), dir("vue-b"));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let mut w = Watcher::start(tx, Default::default()).unwrap();
+        w.set(&[a.clone(), b.clone()]);
+        std::thread::sleep(Duration::from_millis(500));
+        while rx.try_recv().is_ok() {}
+        fs::write(b.join("neuf"), "x").unwrap();
+        until("changement", || matches!(rx.try_recv(), Ok(crate::app::Msg::Changed([_, true]))));
+        [a, b].iter().for_each(|d| fs::remove_dir_all(d).unwrap());
+    }
+
+    /// Vers un disque FAT, sans clone ni attributs, puis dans l'autre sens, puis éjection.
+    #[test]
+    fn cle_usb() {
+        use crate::ops::{Job, Kind};
+        use std::sync::atomic::Ordering::Relaxed;
+        let d = dir("cle");
+        let img = d.join("cle.dmg");
+        let o = Command::new("hdiutil").args(["create", "-size", "40m", "-fs", "MS-DOS", "-volname", "ACESSAI", "-attach"]).arg(&img).output().unwrap();
+        assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+        let m = media().into_iter().find(|m| m.at.ends_with("ACESSAI")).expect("montée");
+        fs::create_dir(d.join("src")).unwrap();
+        fs::write(d.join("src/gros"), vec![7u8; 5 << 20]).unwrap();
+        let go = |from: PathBuf, to: &Path, mv| {
+            let j = Job::start(Kind::Copy { src: vec![from], dest: to.into(), exact: false, mv, clobber: false }, || ());
+            until("copie", || j.finished.load(Relaxed));
+            assert!(j.errors.lock().unwrap().is_empty(), "{:?}", j.errors.lock().unwrap());
+        };
+        let same = |p: PathBuf| assert_eq!(fs::read(p).unwrap(), vec![7u8; 5 << 20]);
+        go(d.join("src"), &m.at, true);
+        assert!(!d.join("src").exists());
+        same(m.at.join("src/gros"));
+        go(m.at.join("src"), &d, false);
+        same(d.join("src/gros"));
+        // Sur le même disque : un clone.
+        fs::create_dir(d.join("autre")).unwrap();
+        go(d.join("src"), &d.join("autre"), false);
+        same(d.join("autre/src/gros"));
+        eject(&m).unwrap();
+        assert!(!m.at.exists());
+        fs::remove_dir_all(d).unwrap();
     }
 }

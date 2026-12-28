@@ -301,6 +301,8 @@ mod tests {
         fs::write(dst.join("src/a.txt"), "retouché").unwrap();
         assert_eq!(back(&j), Vec::<String>::new());
         assert!(!dst.join("src").exists() && src.join("a.txt").exists());
+        #[cfg(target_os = "macos")]
+        let bins = |_: &Path| vec![crate::app::home_trash()];
         let kept = bins(&t.0).iter().any(|b| fs::read_to_string(b.join("src/a.txt")).is_ok_and(|s| s == "retouché"));
         assert!(kept, "la copie modifiée est récupérable");
         // Remplacer ne s'annule pas, et se dit.
@@ -324,7 +326,12 @@ mod tests {
     #[test]
     fn corbeille_annulee() {
         let t = tmp("corbeille-a");
-        let o = Command::new(std::env::current_exe().unwrap()).args(["--ignored", "--exact", "ops::undo::tests::corbeille_a_part"]).env("XDG_DATA_HOME", t.0.join("data")).env("HOME", &t.0).output().unwrap();
+        let mut c = Command::new(std::env::current_exe().unwrap());
+        c.args(["--ignored", "--exact", "ops::undo::tests::corbeille_a_part"]).env("XDG_DATA_HOME", t.0.join("data"));
+        // La corbeille du Finder ne suit pas HOME.
+        #[cfg(not(target_os = "macos"))]
+        c.env("HOME", &t.0);
+        let o = c.output().unwrap();
         assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stdout));
         assert!(String::from_utf8_lossy(&o.stdout).contains("1 passed"));
     }

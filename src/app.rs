@@ -36,7 +36,7 @@ pub struct Nav {
     pub kind: NavKind,
 }
 
-fn home_trash() -> PathBuf {
+pub fn home_trash() -> PathBuf {
     #[cfg(target_os = "macos")]
     return home().join(".Trash");
     #[cfg(not(target_os = "macos"))]

@@ -76,6 +76,16 @@ Download the archive for your machine (`x86_64` or `aarch64`) from the [releases
 It needs glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36, Arch…) and a Wayland or X11 session with OpenGL.
 ArchCommander opens a window: it needs a computer with a desktop.
 
+### macOS (preview)
+
+A simpler version, for Apple Silicon and Intel, from macOS 11: `./packaging/macos/bundle.sh` makes the `.dmg`, on a Mac.
+It has **no system memory window, no SSH and no network shares**, and terminals end with the application.
+
+- It is not signed by Apple. The first launch is refused: allow it in System Settings → Privacy & Security → **Open Anyway**.
+- `Cmd` replaces `Ctrl` in the shortcuts, except `Ctrl+Tab` and `Ctrl+Q`. For F1 to F12, hold `fn`.
+- To see the trash and protected folders, give it Full Disk Access in the same settings.
+- Only what ArchCommander put in the trash can be restored from it.
+
 ### From the sources
 
 Rust is required.

@@ -76,6 +76,16 @@ Télécharger l'archive de sa machine (`x86_64` ou `aarch64`) sur la [page des v
 Il faut la glibc 2.35 ou plus (Ubuntu 22.04, Debian 12, Fedora 36, Arch…) et une session Wayland ou X11 avec OpenGL.
 ArchCommander ouvre une fenêtre : il lui faut un ordinateur avec un bureau.
 
+### macOS (aperçu)
+
+Une version plus simple, pour puces Apple et Intel, à partir de macOS 11 : `./packaging/macos/bundle.sh` fabrique le `.dmg`, sur un Mac.
+Elle n'a **ni fenêtre mémoire, ni SSH, ni partages réseau**, et les terminaux s'arrêtent avec l'application.
+
+- Elle n'est pas signée par Apple. Le premier lancement est refusé : l'autoriser dans Réglages Système → Confidentialité et sécurité → **Ouvrir quand même**.
+- `Cmd` remplace `Ctrl` dans les raccourcis, sauf `Ctrl+Tab` et `Ctrl+Q`. Pour F1 à F12, tenir `fn`.
+- Pour voir la corbeille et les dossiers protégés, lui donner l'accès complet au disque dans les mêmes réglages.
+- Seul ce qu'ArchCommander a mis à la corbeille peut en être restauré.
+
 ### Depuis les sources
 
 Il faut Rust.

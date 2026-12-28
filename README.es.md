@@ -76,6 +76,16 @@ Descarga el archivo para tu máquina (`x86_64` o `aarch64`) desde la [página de
 Requiere glibc 2.35 o posterior (Ubuntu 22.04, Debian 12, Fedora 36, Arch…) y una sesión Wayland o X11 con OpenGL.
 ArchCommander abre una ventana: necesita un ordenador con escritorio.
 
+### macOS (versión preliminar)
+
+Una versión más sencilla, para chips de Apple e Intel, desde macOS 11: `./packaging/macos/bundle.sh` crea el `.dmg`, en un Mac.
+**No tiene ventana de memoria, ni SSH, ni recursos de red**, y los terminales terminan con la aplicación.
+
+- No está firmada por Apple. El primer inicio se rechaza: permítelo en Ajustes del Sistema → Privacidad y seguridad → **Abrir igualmente**.
+- `Cmd` sustituye a `Ctrl` en los atajos, salvo `Ctrl+Tab` y `Ctrl+Q`. Para F1 a F12, mantén `fn`.
+- Para ver la papelera y las carpetas protegidas, dale acceso total al disco en los mismos ajustes.
+- Solo se puede restaurar lo que ArchCommander puso en la papelera.
+
 ### Desde las fuentes
 
 Se necesita Rust.

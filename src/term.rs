@@ -1745,7 +1745,10 @@ mod tests {
         use rustix::pty::OpenptFlags;
         let pty = rustix::pty::openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
         rustix::pty::unlockpt(&pty).unwrap();
+        #[cfg(not(target_os = "macos"))]
         let user = rustix::pty::ioctl_tiocgptpeer(&pty, OpenptFlags::RDWR | OpenptFlags::NOCTTY).unwrap();
+        #[cfg(target_os = "macos")]
+        let user = crate::mac::pty_user(&pty).unwrap();
         let mut t = rustix::termios::tcgetattr(&user).unwrap();
         t.make_raw();
         rustix::termios::tcsetattr(&user, rustix::termios::OptionalActions::Now, &t).unwrap();
