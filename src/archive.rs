@@ -316,7 +316,8 @@ fn read(file: &Path, name: &str) -> Result<(Members, Engine), String> {
     // décompresserait tout le contenu.
     if is_seven(&head) {
         if let Ok(m) = seven(file) {
-            return Ok((m, Engine::Seven));
+            // Sur un Mac, 7-Zip ne retrouve pas toujours un nom accentué.
+            return Ok((m, if cfg!(target_os = "macos") { Engine::Tar } else { Engine::Seven }));
         }
     }
     tar(file).map(|m| (m, Engine::Tar)).or_else(|e| seven(file).map(|m| (m, Engine::Seven)).map_err(|_| e))
