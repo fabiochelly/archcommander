@@ -4,7 +4,7 @@ exclude = ["crates/eframe"]
 
 [package]
 name = "archcommander"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 license = "MIT"
 
@@ -13,6 +13,7 @@ i18n = { path = "crates/i18n" }
 biomerge-app = { path = "crates/biomerge-app" }
 eframe = { version = "*", default-features = false, features = ["glow", "wayland", "x11", "default_fonts"] }
 egui = "*"
+rfd = "0.17.2"
 rustix = { version = "1", features = ["fs", "process", "thread", "event", "termios", "mm", "net", "pty"] }
 rayon = "1"
 rustc-hash = "2"

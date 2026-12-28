@@ -6,7 +6,9 @@
 use i18n::{tr, trn};
 use crate::app::App;
 use crate::config::{self, Config, Key, Kind, KEYS};
+use crate::dialogs::Dialog;
 use crate::flair;
+use crate::pick::{Target, What};
 use crate::icons::Icon;
 use crate::theme::{mix, Theme};
 use egui::{vec2, Align, Color32, Context, FontId, Layout, RichText, Stroke, TextEdit, Ui};
@@ -26,6 +28,10 @@ pub struct Prefs {
     broken: Option<String>,
     /// Les langues trouvées en ouvrant.
     langs: Vec<(String, String)>,
+    /// « Parcourir » cliqué : réglage, si c'est une police, texte du champ.
+    browse: Option<(&'static str, bool, String)>,
+    /// L'éditeur du système, par son nom.
+    editor: Option<String>,
 }
 
 impl App {
@@ -76,6 +82,27 @@ impl App {
         }
     }
 
+    /// Fichier choisi pour une police ou un programme.
+    pub fn set_picked(&mut self, key: &'static str, p: &std::path::Path) {
+        let Some(k) = KEYS.iter().find(|k| k.key == key) else { return };
+        let font = matches!(k.kind, Kind::Font(_));
+        let s = match p.to_str() {
+            // Une commande passe par bash.
+            Some(s) if !font && !s.chars().all(|c| c.is_alphanumeric() || "/._-+".contains(c)) => crate::util::quote(p).to_string_lossy().replace('%', "%%"),
+            Some(s) => s.into(),
+            None => return self.warn(tr!("This path is not valid text")),
+        };
+        if font && !crate::theme::is_font(p) {
+            return self.warn(tr!("This file is not a usable font"));
+        }
+        if let Some(Dialog::Settings(p)) = &mut self.dialog {
+            p.typing.remove(key);
+        }
+        k.set(&mut self.doc, Some(s.into()));
+        self.adopt();
+        self.doc_at = Some(Instant::now());
+    }
+
     pub fn prefs_ui(&mut self, ctx: &Context, th: &Theme, p: &mut Prefs) -> bool {
         // Le fichier a pu devenir illisible, ou être réparé, depuis l'ouverture.
         if self.doc_at.is_none() {
@@ -98,6 +125,7 @@ impl App {
             flair::hero(ui, th, Icon::Lines, th.accent, tr!("Settings"), &sub);
             let r = ui.add(TextEdit::singleline(&mut p.search).hint_text(tr!("Search for a setting…")).desired_width(f32::INFINITY).margin(vec2(10.0, 7.0)));
             if !std::mem::replace(&mut p.opened, true) {
+                p.editor = crate::desktop::editor().map(|o| tr!("{}, the system's", o.desc));
                 r.request_focus();
             }
             if let Some(e) = &p.broken {
@@ -144,6 +172,12 @@ impl App {
             k.set(&mut self.doc, v);
             self.adopt();
             self.doc_at = Some(Instant::now() + Duration::from_millis(400));
+        }
+        if let Some((key, font, s)) = p.browse.take() {
+            // Un programme : son premier mot, s'il est donné par son chemin.
+            let at = crate::util::expand_tilde(if font { &s } else { s.split_whitespace().next().unwrap_or_default().trim_matches('\'') });
+            let (what, rest) = if font { (What::Font, "/usr/share/fonts") } else { (What::File, "/usr/bin") };
+            self.browse(Target::Setting(key), what, if at.is_absolute() { at } else { rest.into() });
         }
         if file {
             self.save_settings(true);
@@ -242,17 +276,20 @@ fn row(ui: &mut Ui, th: &Theme, k: &'static Key, old: Option<&Value>, p: &mut Pr
                 });
             }
             Kind::Text(empty) | Kind::Font(empty) => {
-                let empty = i18n::tr(empty);
+                let empty = p.editor.as_deref().filter(|_| k.key == "editeur").unwrap_or(i18n::tr(empty)).to_string();
                 ui.label(hint(i18n::tr(k.doc)));
                 let set = old.and_then(Value::as_str).unwrap_or_default();
                 let mut s = p.typing.get(k.key).cloned().unwrap_or_else(|| set.to_string());
                 let font = matches!(k.kind, Kind::Font(_));
                 let bad = font && !s.trim().is_empty() && !crate::theme::is_font(&crate::util::expand_tilde(s.trim()));
                 let ink: Color32 = if bad { th.red } else { th.text };
-                let r = ui.add(
+                let (r, look) = flair::beside(ui, th, |ui| ui.add(
                     TextEdit::singleline(&mut s).id(egui::Id::unique("reglage").with(k.key)).font(FontId::monospace(12.0)).text_color(ink)
                         .hint_text(tr!("Default: {empty}")).desired_width(f32::INFINITY).margin(vec2(8.0, 5.0)),
-                );
+                ));
+                if look {
+                    p.browse = Some((k.key, font, s.trim().into()));
+                }
                 if bad {
                     ui.label(RichText::new(tr!("No font at this location")).size(11.5).color(th.red));
                 }

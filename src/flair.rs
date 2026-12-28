@@ -4,6 +4,7 @@
 
 use crate::icons::Icon;
 use crate::theme::{alpha, mix, Theme};
+use i18n::tr;
 use egui::epaint::{RectShape, Shadow};
 use egui::{pos2, vec2, Align2, Color32, ColorImage, CornerRadius, FontFamily, FontId, Id, Painter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, TextureHandle, TextureOptions, Ui};
 use std::collections::HashMap;
@@ -220,15 +221,44 @@ pub fn card(ui: &mut Ui, th: &Theme, size: egui::Vec2, title: &str, sub: &str, c
 /// `fresh` : à l'ouverture, ce qu'il faut présélectionner.
 /// `id` fixe : la frappe ne saute jamais, quoi qu'il bouge autour.
 pub fn input(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, fresh: Option<(usize, usize)>, c: Color32) {
-    entry(ui, th, width, id, icon, name, text, hint, fresh, c, false);
+    entry(ui, th, width, id, icon, name, text, hint, fresh, c, false, false);
+}
+
+/// Le même pour un chemin, avec « Parcourir » : rend vrai quand on y clique.
+pub fn path(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, fresh: Option<(usize, usize)>, c: Color32) -> bool {
+    entry(ui, th, width, id, icon, name, text, hint, fresh, c, false, true)
+}
+
+/// Petit bouton « Parcourir », calé à droite de `r`. Tab passe son chemin.
+fn browse_in(ui: &Ui, th: &Theme, id: Id, r: Rect) -> (Rect, bool) {
+    let g = ui.painter().layout_no_wrap(tr!("Browse…").into(), FontId::proportional(12.5), th.text);
+    let b = Rect::from_min_max(pos2(r.right() - g.size().x - 24.0, r.top()), r.max);
+    let re = ui.interact(b, id.with("parcourir"), Sense::CLICK);
+    let k = ui.ctx().animate_bool_with_time(re.id.with("survol"), re.hovered(), FAST);
+    ui.painter().rect(b, 7.0, mix(th.bg, th.text, 0.08 + 0.09 * k), Stroke::new(1.0, mix(th.bg, th.text, 0.16)), StrokeKind::Inside);
+    ui.painter().galley(b.center() - g.size() / 2.0, g, th.text);
+    (b, re.clicked())
+}
+
+/// Champ simple suivi de « Parcourir ».
+pub fn beside(ui: &mut Ui, th: &Theme, field: impl FnOnce(&mut Ui) -> Response) -> (Response, bool) {
+    let all = ui.available_rect_before_wrap();
+    let w = ui.painter().layout_no_wrap(tr!("Browse…").into(), FontId::proportional(12.5), th.text).size().x + 24.0;
+    let re = ui.scope(|ui| {
+        ui.set_max_width(all.width() - w - NEAR);
+        field(ui)
+    }).inner;
+    let at = re.rect;
+    let (_, go) = browse_in(ui, th, re.id, Rect::from_min_max(at.min, pos2(all.right(), at.bottom())));
+    (re, go)
 }
 
 /// Le même, dont la frappe est masquée.
 pub fn secret(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, c: Color32) {
-    entry(ui, th, width, id, icon, name, text, hint, None, c, true);
+    entry(ui, th, width, id, icon, name, text, hint, None, c, true, false);
 }
 
-fn entry(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, fresh: Option<(usize, usize)>, c: Color32, masked: bool) {
+fn entry(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, text: &mut String, hint: &str, fresh: Option<(usize, usize)>, c: Color32, masked: bool, browse: bool) -> bool {
     let id = Id::unique(id);
     let (r, re) = ui.allocate_exact_size(vec2(width, 58.0), Sense::hover());
     // Le cadre ne prend pas le focus : Tab va droit au champ suivant.
@@ -239,7 +269,13 @@ fn entry(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, 
     p.rect(r, 11.0, mix(th.deep, c, 0.05 * k), Stroke::new(1.0 + 0.4 * k, mix(mix(th.bg, th.text, 0.16), c, k)), StrokeKind::Inside);
     symbol(p, pos2(r.left() + 23.0, r.center().y), icon, 19.0, if k > 0.5 || !text.is_empty() { c } else { th.dim });
     p.text(pos2(r.left() + 44.0, r.top() + 17.0), Align2::LEFT_CENTER, name, FontId::proportional(11.0), mix(th.dim, c, k));
-    let er = Rect::from_min_max(pos2(r.left() + 44.0, r.top() + 26.0), pos2(r.right() - 14.0, r.bottom() - 8.0));
+    let (end, go) = if browse {
+        let (b, go) = browse_in(ui, th, id, Rect::from_center_size(r.center(), vec2(r.width() - 24.0, 30.0)));
+        (b.left(), go)
+    } else {
+        (r.right(), false)
+    };
+    let er = Rect::from_min_max(pos2(r.left() + 44.0, r.top() + 26.0), pos2(end - 14.0, r.bottom() - 8.0));
     let hint = egui::RichText::new(hint).color(mix(th.bg, th.dim, 0.65));
     // Entrée valide la boîte sans faire perdre la main au champ.
     let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(er));
@@ -247,9 +283,10 @@ fn entry(ui: &mut Ui, th: &Theme, width: f32, id: &str, icon: Icon, name: &str, 
     if let Some((a, b)) = fresh {
         crate::panel::select_text(ui.ctx(), id, a, b);
     }
-    if fresh.is_some() || (pressed && !e.has_focus()) {
+    if fresh.is_some() || (pressed && !go && !e.has_focus()) {
         e.request_focus();
     }
+    go
 }
 
 /// Option à bascule, en pastille.

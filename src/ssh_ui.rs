@@ -264,6 +264,7 @@ enum Did {
     Save,
     Cancel,
     Delete,
+    Browse,
 }
 
 pub struct Form {
@@ -282,6 +283,10 @@ pub struct Form {
 }
 
 impl Form {
+    pub fn set_key(&mut self, key: String) {
+        self.v.key = key;
+    }
+
     fn new(v: Fields) -> Form {
         Form { old: None, file: ssh::dir().join("config"), v, pass: Secret::default(), also: vec![], unlock: None, fresh: true, note: String::new() }
     }
@@ -437,6 +442,12 @@ impl App {
                 self.ssh_delete();
                 false
             }
+            Did::Browse => {
+                let k = f.v.key.trim();
+                let at = if k.is_empty() { ssh::dir() } else { crate::util::expand_tilde(k) };
+                self.browse(crate::pick::Target::SshKey, crate::pick::What::File, at);
+                true
+            }
             Did::Cancel => false,
             Did::Nothing => !close,
         };
@@ -480,7 +491,7 @@ fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> Did {
         flair::input(ui, th, 130.0, "ssh-port", Icon::Network, tr!("PORT"), &mut f.v.port, "22", None, th.accent);
     });
     flair::input(ui, th, w, "ssh-utilisateur", Icon::Person, tr!("USER"), &mut f.v.user, tr!("same as here"), None, th.accent);
-    flair::input(ui, th, w, "ssh-cle", Icon::Lock, tr!("PRIVATE KEY"), &mut f.v.key, tr!("the usual keys in ~/.ssh"), None, th.accent);
+    let look = flair::path(ui, th, w, "ssh-cle", Icon::Lock, tr!("PRIVATE KEY"), &mut f.v.key, tr!("the usual keys in ~/.ssh"), None, th.accent);
     let hint = if f.old.is_some() { tr!("empty: unchanged; otherwise, kept in the desktop keyring") } else { tr!("empty: asked if one is needed; otherwise, kept in the keyring") };
     flair::secret(ui, th, w, PASS, Icon::Lock, tr!("PASSWORD, OR KEY PASSPHRASE"), &mut f.pass.0, hint, th.accent);
     if let Some(on) = &mut f.unlock {
@@ -495,7 +506,7 @@ fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> Did {
     }
     ui.add_space(6.0);
     let ready = !f.v.alias.trim().is_empty() && !f.v.host.trim().is_empty();
-    let mut did = Did::Nothing;
+    let mut did = if look { Did::Browse } else { Did::Nothing };
     ui.allocate_ui_with_layout(vec2(ui.available_width(), 34.0), Layout::right_to_left(Align::Center), |ui| {
         if flair::primary(ui, th, tr!("Save"), th.accent, ready).clicked() || (ready && ui.input(|i| i.key_pressed(Key::Enter))) {
             did = Did::Save;

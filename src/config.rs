@@ -115,8 +115,8 @@ pub const KEYS: &[Key] = &[
     key(tr_noop!("Terminal"), "opacite_terminal", tr_noop!("Background opacity"), tr_noop!("1: opaque. Below that, it is see-through."), Number(0.0, 1.0, 0.05, "")),
     key(tr_noop!("Terminal"), "historique_terminal", tr_noop!("History"), tr_noop!("Lines kept. Applies to terminals opened afterwards."), Number(0.0, 100_000.0, 1000.0, tr_noop!("lines"))),
     key(tr_noop!("Terminal"), "lecture_claude", tr_noop!("Claude: answer read after"), tr_noop!("Time on screen before the green icon turns orange again."), Number(0.0, 30.0, 0.5, "s")),
-    key(tr_noop!("Programs"), "editeur", tr_noop!("Editor (F4)"), tr_noop!("%s: the chosen files."), Text(tr_noop!("the one from yazi.toml"))),
-    key(tr_noop!("Programs"), "editeur_terminal", tr_noop!("Terminal editor (Shift+F4)"), tr_noop!("%s: the chosen files."), Text(tr_noop!("micro from yazi.toml, otherwise $EDITOR"))),
+    key(tr_noop!("Programs"), "editeur", tr_noop!("Editor (F4)"), tr_noop!("%s: the chosen files."), Text(tr_noop!("the system's"))),
+    key(tr_noop!("Programs"), "editeur_terminal", tr_noop!("Terminal editor (Shift+F4)"), tr_noop!("%s: the chosen files."), Text("$VISUAL, $EDITOR")),
     key(tr_noop!("Programs"), "comparer", tr_noop!("Compare (=)"), tr_noop!("%s: the two files."), Text(tr_noop!("built-in comparison"))),
     key(tr_noop!("Programs"), "terminal", tr_noop!("External terminal"), tr_noop!("To open a terminal in its own window."), Text("xdg-terminal-exec")),
 ];

@@ -302,7 +302,8 @@ search, explanation and return to the default value. Each change applies at once
 written to `~/.config/archcommander/settings.json`, which only contains what has been changed. The
 file can also be edited by hand: it is read again as soon as it is saved. An old
 `config.toml` is taken over on first launch. Colors follow the
-Omarchy theme; openers come from `yazi.toml`. Tools used if they are
+Omarchy theme; openers come from `yazi.toml`, and the
+editor is the system's. Tools used if they are
 there: 7z, bsdtar, wl-copy, zoxide, rsync, udisksctl.
 
 ## Language

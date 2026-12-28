@@ -11,6 +11,7 @@ use crate::ops::{Answer, Edit, Job, Kind, Need};
 use crate::panel::{elide, name_of, select_text, Source};
 use crate::rename_ui::Multi;
 use crate::theme::Theme;
+use crate::pick::{Target, What};
 use crate::util::{date, expand_tilde, human, thousands, tilde};
 use crate::viewer::Viewer;
 use egui::{pos2, vec2, Align, Align2, Color32, Context, FontId, Key, Layout, Rect, RichText, Sense, Stroke, TextEdit, Ui};
@@ -93,6 +94,11 @@ fn feel(name: &str, level: usize) -> (f32, f32) {
 impl Pack {
     fn split(&self) -> (&str, &str) {
         self.text.rfind('/').map_or(("", &self.text), |i| self.text.split_at(i + 1))
+    }
+
+    /// Change le dossier où créer l'archive ; `dir` finit par « / ».
+    pub fn set_dir(&mut self, dir: &str) {
+        self.text = format!("{dir}{}", self.split().1);
     }
 
     fn each(&self) -> bool {
@@ -260,6 +266,7 @@ pub fn plural(n: usize) -> String {
 
 impl App {
     pub fn dialogs(&mut self) {
+        self.picker_ui();
         let Some(mut d) = self.dialog.take() else { return };
         let ctx = self.ctx.clone();
         let th = self.th.clone();
@@ -573,7 +580,7 @@ impl App {
         } else {
             0
         };
-        let (mut ok, mut no, mut keep) = (false, false, false);
+        let (mut ok, mut no, mut keep, mut look) = (false, false, false, false);
         let copying = matches!(mode, Mode::Copy);
         let icon = match mode {
             Mode::Copy => Icon::CopyTo,
@@ -592,7 +599,7 @@ impl App {
                     ui.label(RichText::new(tr!("{} already in the archive: will be replaced", plural(clash))).color(th.yellow));
                 }
             } else {
-                field(ui, "cible", dest, tr!("destination folder"), fresh, None);
+                look = flair::beside(ui, th, |ui| field(ui, "cible", dest, tr!("destination folder"), fresh, None)).1;
             }
             match mode {
                 Mode::Copy | Mode::Move if src.len() == 1 => {
@@ -606,6 +613,10 @@ impl App {
             let (a, b, c) = buttons_and(ui, th, ok_l, !dest.trim().is_empty(), clash > 0, copying.then_some(tr!("Just copy to memory  ·  Ctrl+Y")));
             (ok, no, keep) = (a || enter(ui), b, c || yank);
         });
+        if look {
+            let d = crate::util::normalize(&self.tab().dir.join(expand_tilde(dest.trim())));
+            self.browse(Target::Transfer, What::Folder, d);
+        }
         if keep {
             self.keep(std::mem::take(src), false);
             return false;
@@ -665,7 +676,7 @@ impl App {
     }
 
     fn pack_form(&mut self, ctx: &Context, th: &Theme, p: &mut Pack) -> bool {
-        let (mut ok, mut no) = (false, false);
+        let (mut ok, mut no, mut look) = (false, false, false);
         let n = p.names.len();
         let what = if n == 1 { tr!("“{}”", p.own()) } else { plural(n) };
         if p.seen.as_ref().is_none_or(|s| s.0 != p.text) {
@@ -706,7 +717,7 @@ impl App {
             ui.spacing_mut().item_spacing.y = 0.0;
             let w = ui.available_width();
             let fresh = std::mem::take(&mut p.fresh).then_some(sel).flatten();
-            flair::input(ui, th, w, "archive", Icon::Compress, tr!("ARCHIVE NAME"), &mut p.text, tr!("archive name"), fresh, hue);
+            look = flair::path(ui, th, w, "archive", Icon::Compress, tr!("ARCHIVE NAME"), &mut p.text, tr!("archive name"), fresh, hue);
             ui.add_space(flair::gap(ui));
             flair::section(ui, th, tr!("FORMAT"));
 
@@ -764,6 +775,9 @@ impl App {
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| ui.add(egui::Label::new(RichText::new(msg).color(color).small()).truncate()));
             });
         });
+        if look {
+            self.browse(Target::Pack, What::Folder, crate::util::normalize(&p.base.join(expand_tilde(p.split().0))));
+        }
         if ok && let Ok((list, _)) = p.plan() {
             self.st.level = p.level;
             self.tab_mut().marks.clear();
@@ -1060,6 +1074,11 @@ pub struct FindUi {
 }
 
 impl FindUi {
+    pub fn set_root(&mut self, dir: String) {
+        self.q.root = dir;
+        self.fresh = true;
+    }
+
     pub fn open(&mut self, dir: String, text: bool) {
         self.q.root = dir;
         self.fresh = true;
@@ -1080,7 +1099,7 @@ impl App {
     fn find_ui(&mut self, ctx: &Context, th: &Theme) -> bool {
         let mut keep = true;
         let scr = ctx.content_rect();
-        let (mut go, mut view, mut edit, mut feed, mut start) = (None, None, None, false, false);
+        let (mut go, mut view, mut edit, mut feed, mut start, mut look) = (None, None, None, false, false, false);
         let f = &mut self.find;
         let close = modal(ctx, th, (scr.width() * 0.86).min(1080.0), "#rechercher", |ui| {
             // Par nom ou dans le texte : la couleur de la boîte le dit.
@@ -1109,7 +1128,7 @@ impl App {
             });
             ui.add_space(flair::NEAR);
             let w = ui.available_width();
-            flair::input(ui, th, w, "f-dossier", Icon::Place, tr!("IN"), &mut f.q.root, "", None, th.accent);
+            look = flair::path(ui, th, w, "f-dossier", Icon::Place, tr!("IN"), &mut f.q.root, "", None, th.accent);
             ui.add_space(14.0);
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 7.0;
@@ -1274,13 +1293,16 @@ impl App {
                 }
             }
         });
+        if look {
+            self.browse(Target::Find, What::Folder, expand_tilde(self.find.q.root.trim()));
+        }
         if let Some(p) = view.filter(|p| p.is_file()) {
             // Expression régulière : la visionneuse cherche du texte brut.
             let t = if self.find.q.regex { String::new() } else { self.find.q.text.clone() };
             self.viewer = Some(Viewer::open(&p, &t, ctx));
         }
         if let Some(p) = edit {
-            let o = Opener { run: self.editor(false), desc: String::new(), block: false };
+            let o = self.editor(false);
             self.run_opener(&o, &[p]);
         }
         let stop = |a: &App| {

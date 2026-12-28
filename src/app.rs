@@ -126,6 +126,10 @@ pub enum Msg {
     /// Réponse des droits administrateur, et ce qu'on voulait en faire.
     Admin(crate::admin_ui::Want, Result<(), String>),
     Did(crate::admin_ui::Did),
+    /// Chemin choisi dans la boîte du système ; `None` : abandon.
+    Picked(crate::pick::Target, Option<PathBuf>),
+    /// Le système n'a pas de boîte de choix : ouvrir la nôtre.
+    PickHere(crate::pick::Target, crate::pick::What, PathBuf),
     /// Partage réseau ouvert, ou non.
     Net(Box<crate::net_ui::Opened>),
     Paste { src: Option<Vec<PathBuf>>, slot: usize, dir: PathBuf, clobber: bool },
@@ -309,6 +313,9 @@ pub struct App {
     keys: Vec<Event>,
     pub dialog: Option<Dialog>,
     pub find: FindUi,
+    /// Choix d'un chemin pour un champ, et si une boîte est ouverte.
+    pub picker: Option<(crate::pick::Target, Box<crate::pick::Picker>)>,
+    pub picking: bool,
     pub viewer: Option<Viewer>,
     diff: Option<Box<crate::diff::Diff>>,
     quick: bool,
@@ -486,6 +493,8 @@ impl App {
             loaded_at: [t0; 2],
             keys: vec![],
             dialog: None,
+            picker: None,
+            picking: false,
             find: FindUi::default(),
             viewer: None,
             diff: None,
@@ -1073,6 +1082,8 @@ impl App {
             Msg::Settings => self.read_settings(),
             Msg::Toast(s, bad) => self.toast = Some((s, Instant::now(), bad)),
             Msg::Go(s, p) => self.go(s, p, None),
+            Msg::Picked(to, p) => self.picked(to, p),
+            Msg::PickHere(to, what, start) => self.pick_here(to, what, &start),
             Msg::Net(o) => self.joined(*o),
             Msg::Admin(w, r) => self.admin_answer(w, r),
             Msg::Did(d) => self.admin_did(d),
@@ -1208,7 +1219,7 @@ impl App {
             return self.launch(&[file]);
         }
         let term = matches!(then, Then::EditTerm);
-        let o = Opener { run: self.editor(term), desc: String::new(), block: term };
+        let o = self.editor(term);
         self.run_opener(&o, &[file]);
     }
 
@@ -1561,15 +1572,19 @@ impl App {
         self.dialog = Some(Dialog::Prompt(Prompt { kind, title: title.into(), hint: hint.into(), text, fresh: true }));
     }
 
-    pub fn editor(&self, terminal: bool) -> String {
-        let (cfg, name) = if terminal { (&self.cfg.editeur_terminal, "micro") } else { (&self.cfg.editeur, "edit") };
-        if !cfg.is_empty() {
-            return if cfg.contains('%') { cfg.clone() } else { format!("{cfg} %s") };
+    /// L'éditeur : le réglage, sinon celui du système, sinon celui de yazi.
+    pub fn editor(&self, terminal: bool) -> Opener {
+        let own = if terminal { &self.cfg.editeur_terminal } else { &self.cfg.editeur };
+        let with = |c: &str| Opener { run: if c.contains('%') { c.into() } else { format!("{c} %s") }, desc: String::new(), block: terminal };
+        if !own.is_empty() {
+            return with(own);
         }
-        if let Some(o) = self.openers.named(name) {
-            return o.run.clone();
+        if terminal {
+            let set = ["VISUAL", "EDITOR"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.trim().is_empty()));
+            let yazi = || self.openers.named("micro").map(|o| Opener { block: true, ..o.clone() });
+            return set.map(|v| with(&v)).or_else(yazi).unwrap_or_else(|| with("nano"));
         }
-        if terminal { format!("{} %s", std::env::var("EDITOR").unwrap_or("nano".into())) } else { "xdg-open %s1".into() }
+        crate::desktop::editor().or_else(|| self.openers.named("edit").cloned()).unwrap_or_else(|| with("xdg-open %s1"))
     }
 
     fn sort(&mut self, s: Sort, rev: Option<bool>) {
@@ -1683,7 +1698,7 @@ impl App {
                 }
             }
             Edit | EditTerm if need(&targets) => {
-                let o = Opener { run: self.editor(c == EditTerm), desc: String::new(), block: c == EditTerm };
+                let o = self.editor(c == EditTerm);
                 self.run_opener(&o, &targets);
             }
             Copy | Move => {
@@ -1961,7 +1976,7 @@ impl App {
             Settings => self.dialog = Some(Dialog::Settings(Default::default())),
             EditConfig => match crate::config::ensure_config() {
                 Ok(p) => {
-                    let o = Opener { run: self.editor(false), desc: String::new(), block: false };
+                    let o = self.editor(false);
                     self.run_opener(&o, &[p]);
                 }
                 Err(e) => self.warn(explain(&e)),

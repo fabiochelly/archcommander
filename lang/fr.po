@@ -23,7 +23,7 @@ msgstr "1,2"
 msgid "1,234"
 msgstr "1 234"
 
-#: src/admin.rs:63 src/app.rs:2259 src/rename_ui.rs:712
+#: src/admin.rs:63 src/app.rs:2274 src/rename_ui.rs:712
 #, rust-format
 msgid "{e} ({} renamed before stopping)"
 msgid_plural "{e} ({} renamed before stopping)"
@@ -86,33 +86,34 @@ msgstr "Supprimer ceci les demande"
 msgid "{}: permission denied"
 msgstr "{} : permission refusée"
 
-#: src/admin_ui.rs:106 src/admin_ui.rs:120 src/app.rs:776 src/dialogs.rs:627
-#: src/dialogs.rs:1042 src/openers.rs:180 src/ops.rs:646 src/ram.rs:1007
+#: src/admin_ui.rs:106 src/admin_ui.rs:120 src/app.rs:785 src/dialogs.rs:638
+#: src/dialogs.rs:1056 src/openers.rs:180 src/ops.rs:646 src/ram.rs:1007
 #: src/rename.rs:443
 #, rust-format
 msgid "{}: {}"
 msgstr "{} : {}"
 
-#: src/admin_ui.rs:161 src/app.rs:2260 src/rename_ui.rs:713
+#: src/admin_ui.rs:161 src/app.rs:2275 src/rename_ui.rs:713
 #, rust-format
 msgid "{} renamed"
 msgid_plural "{} renamed"
 msgstr[0] "{} renommé"
 msgstr[1] "{} renommés"
 
-#: src/admin_ui.rs:185 src/dialogs.rs:864 src/ram_ui.rs:456
+#: src/admin_ui.rs:185 src/dialogs.rs:878 src/ram_ui.rs:456
 msgid "Administrator rights required"
 msgstr "Droits administrateur nécessaires"
 
-#: src/admin_ui.rs:192 src/dialogs.rs:881
+#: src/admin_ui.rs:192 src/dialogs.rs:895
 msgid "Continue"
 msgstr "Continuer"
 
-#: src/admin_ui.rs:193 src/app.rs:3709 src/dialogs.rs:228 src/dialogs.rs:763
-#: src/dialogs.rs:885 src/net_ui.rs:344 src/net_ui.rs:361 src/ram_ui.rs:472
-#: src/ssh_ui.rs:465 src/ssh_ui.rs:503 crates/biomerge-app/src/app.rs:1415
-#: crates/biomerge-app/src/app.rs:1642 crates/biomerge-app/src/app.rs:2816
-#: crates/biomerge-app/src/app.rs:2917 crates/biomerge-app/src/app.rs:3057
+#: src/admin_ui.rs:193 src/app.rs:3724 src/dialogs.rs:234 src/dialogs.rs:774
+#: src/dialogs.rs:899 src/net_ui.rs:344 src/net_ui.rs:361 src/pick.rs:339
+#: src/ram_ui.rs:472 src/ssh_ui.rs:476 src/ssh_ui.rs:514
+#: crates/biomerge-app/src/app.rs:1415 crates/biomerge-app/src/app.rs:1642
+#: crates/biomerge-app/src/app.rs:2816 crates/biomerge-app/src/app.rs:2917
+#: crates/biomerge-app/src/app.rs:3057
 #: crates/biomerge-app/src/folder_view.rs:1083
 #: crates/biomerge-app/src/folder_view.rs:1147
 #: crates/biomerge-app/src/folder_view.rs:1525
@@ -129,513 +130,513 @@ msgstr "Vérification du mot de passe…"
 msgid "administrator rights have expired, try again"
 msgstr "les droits administrateur ont expiré, recommencer"
 
-#: src/app.rs:1037
+#: src/app.rs:1046
 msgid "Paste abandoned: the folder changed in the meantime"
 msgstr "Collage abandonné : le dossier a changé entre-temps"
 
-#: src/app.rs:1083
+#: src/app.rs:1094
 #, rust-format
 msgid "{} images rotated"
 msgstr "{} images pivotées"
 
-#: src/app.rs:1086
+#: src/app.rs:1097
 #, rust-format
 msgid "{} images not rotated, including {one}"
 msgstr "{} images non pivotées, dont {one}"
 
-#: src/app.rs:1279
+#: src/app.rs:1290
 #, rust-format
 msgid "Cannot extract {name} (encrypted archive?)"
 msgstr "Extraction de {name} impossible (archive chiffrée ?)"
 
-#: src/app.rs:1326
+#: src/app.rs:1337
 #, rust-format
 msgid "Terminal: {}"
 msgstr "Terminal : {}"
 
-#: src/app.rs:1416
+#: src/app.rs:1427
 #, rust-format
 msgid "Ejecting “{}”…"
 msgstr "Éjection de « {} »…"
 
-#: src/app.rs:1449
+#: src/app.rs:1460
 msgid "Undo: wait for the current task to finish, or stop it"
 msgstr "Annuler : attendre la fin de la tâche en cours, ou l'arrêter"
 
-#: src/app.rs:1451
+#: src/app.rs:1462
 msgid "Nothing to undo"
 msgstr "Rien à annuler"
 
-#: src/app.rs:1460
+#: src/app.rs:1471
 #, rust-format
 msgid "Undone: {}"
 msgstr "Annulé : {}"
 
-#: src/app.rs:1464
+#: src/app.rs:1475
 #, rust-format
 msgid "Cannot be undone: {}"
 msgstr "Ne peut pas être annulé : {}"
 
-#: src/app.rs:1466
+#: src/app.rs:1477
 #, rust-format
 msgid "{} (only partly)"
 msgstr "{} (en partie seulement)"
 
-#: src/app.rs:1490 src/app.rs:1511
+#: src/app.rs:1501 src/app.rs:1522
 msgid "Undo: "
 msgstr "Annulation : "
 
-#: src/app.rs:1510
+#: src/app.rs:1521
 #, rust-format
 msgid "Cancelled: {}"
 msgstr "Annulé : {}"
 
-#: src/app.rs:1512
+#: src/app.rs:1523
 #, rust-format
 msgid "Undone: {t}"
 msgstr "Annulé : {t}"
 
-#: src/app.rs:1514
+#: src/app.rs:1525
 #, rust-format
 msgid "Done: {}"
 msgstr "Terminé : {}"
 
-#: src/app.rs:1525
+#: src/app.rs:1536
 msgid "Pasting is only possible in a real folder"
 msgstr "Coller n'est possible que dans un vrai dossier"
 
-#: src/app.rs:1537
+#: src/app.rs:1548
 msgid "Nothing to paste"
 msgstr "Rien à coller"
 
-#: src/app.rs:1585
+#: src/app.rs:1600
 msgid "A folder cannot be compared with a file"
 msgstr "Un dossier ne se compare pas à un fichier"
 
-#: src/app.rs:1588
+#: src/app.rs:1603
 #, rust-format
 msgid "{} items marked: exactly two are needed"
 msgstr "{} éléments cochés : il en faut deux"
 
-#: src/app.rs:1589
+#: src/app.rs:1604
 msgid "Nothing to compare under the cursor"
 msgstr "Rien à comparer sous le curseur"
 
-#: src/app.rs:1593
+#: src/app.rs:1608
 msgid "The other panel shows an archive: press F5 to extract it first"
 msgstr "L'autre panneau montre une archive : F5 pour extraire d'abord"
 
-#: src/app.rs:1597
+#: src/app.rs:1612
 #, rust-format
 msgid "{} items marked in the other panel: exactly one is needed"
 msgstr "{} éléments cochés en face : il en faut un"
 
-#: src/app.rs:1599
+#: src/app.rs:1614
 msgid "Nothing to compare under the other panel's cursor"
 msgstr "Rien à comparer sous le curseur de l'autre panneau"
 
-#: src/app.rs:1601
+#: src/app.rs:1616
 msgid "Both panels point to the same item"
 msgstr "Les deux panneaux désignent le même élément"
 
-#: src/app.rs:1623
+#: src/app.rs:1638
 msgid "The other panel shows “Computer”: open a folder there first"
 msgstr "L'autre panneau montre « Ordinateur » : y ouvrir d'abord un dossier"
 
-#: src/app.rs:1637
+#: src/app.rs:1652
 msgid "Open a disk or a folder first"
 msgstr "Ouvrir d'abord un disque ou un dossier"
 
-#: src/app.rs:1642
+#: src/app.rs:1657
 msgid "Not inside an archive: press F5 to extract first"
 msgstr "Pas dans une archive : F5 pour extraire d'abord"
 
-#: src/app.rs:1702
+#: src/app.rs:1717
 msgid "From archive to archive: go through a folder"
 msgstr "D'archive à archive : passer par un dossier"
 
-#: src/app.rs:1724
+#: src/app.rs:1739
 msgid "New folder"
 msgstr "Nouveau dossier"
 
-#: src/app.rs:1724
+#: src/app.rs:1739
 msgid "name, or a/b/c"
 msgstr "nom, ou a/b/c"
 
-#: src/app.rs:1725
+#: src/app.rs:1740
 msgid "Create"
 msgstr "Créer"
 
-#: src/app.rs:1725
+#: src/app.rs:1740
 msgid "file.txt, or folder/"
 msgstr "fichier.txt, ou dossier/"
 
-#: src/app.rs:1745
+#: src/app.rs:1760
 msgid "The trash is empty"
 msgstr "La corbeille est vide"
 
-#: src/app.rs:1753
+#: src/app.rs:1768
 msgid "Move to an item in the trash (T)"
 msgstr "Se placer sur un élément de la corbeille (T)"
 
-#: src/app.rs:1782
+#: src/app.rs:1797
 msgid "In a results list, use Ctrl+M"
 msgstr "Dans une liste de résultats, utilise Ctrl+M"
 
-#: src/app.rs:1788
+#: src/app.rs:1803
 msgid "Rotation: JPEG and PNG only"
 msgstr "Rotation : pour des JPEG et des PNG seulement"
 
-#: src/app.rs:1795 src/main.rs:87 src/net_ui.rs:184 src/ssh_ui.rs:209
+#: src/app.rs:1810 src/main.rs:89 src/net_ui.rs:184 src/ssh_ui.rs:209
 #: src/ssh_ui.rs:237
 #, rust-format
 msgid "{}: {e}"
 msgstr "{} : {e}"
 
-#: src/app.rs:1812 src/app.rs:1823
+#: src/app.rs:1827 src/app.rs:1838
 msgid "No archive selected"
 msgstr "Aucune archive sélectionnée"
 
-#: src/app.rs:1832
+#: src/app.rs:1847
 msgid "Link created"
 msgstr "Lien créé"
 
-#: src/app.rs:1858
+#: src/app.rs:1873
 msgid "Select"
 msgstr "Sélectionner"
 
-#: src/app.rs:1859
+#: src/app.rs:1874
 msgid "Deselect"
 msgstr "Désélectionner"
 
-#: src/app.rs:1874
+#: src/app.rs:1889
 msgid "Identical files (name, size, date)"
 msgstr "Fichiers identiques (nom, taille, date)"
 
-#: src/app.rs:1874
+#: src/app.rs:1889
 #, rust-format
 msgid "{n} on the left, {m} on the right: missing or newer files"
 msgstr "À gauche {n}, à droite {m} fichier(s) absents ou plus récents"
 
-#: src/app.rs:1891
+#: src/app.rs:1906
 #, rust-format
 msgid "Copied: {}"
 msgstr "Copié : {}"
 
-#: src/app.rs:1901
+#: src/app.rs:1916
 msgid "Go to…"
 msgstr "Aller à…"
 
-#: src/app.rs:1904 src/dialogs.rs:476
+#: src/app.rs:1919 src/dialogs.rs:483
 msgid "Filter…"
 msgstr "Filtrer…"
 
-#: src/app.rs:1920
+#: src/app.rs:1935
 msgid "Put the cursor on a file tracked by git"
 msgstr "Mettre le curseur sur un fichier suivi par git"
 
-#: src/app.rs:1930
+#: src/app.rs:1945
 msgid "Tab name"
 msgstr "Nom de l'onglet"
 
-#: src/app.rs:1930
+#: src/app.rs:1945
 msgid "Empty: back to the automatic title"
 msgstr "Vide : revenir au titre automatique"
 
-#: src/app.rs:1932
+#: src/app.rs:1947
 msgid "Only terminal tabs can be renamed"
 msgstr "Seuls les onglets terminal se renomment"
 
-#: src/app.rs:1940
+#: src/app.rs:1955
 msgid "Command (terminal)"
 msgstr "Commande (terminal)"
 
-#: src/app.rs:1940 src/app.rs:1941
+#: src/app.rs:1955 src/app.rs:1956
 msgid "%s = selection, %h = under the cursor"
 msgstr "%s = sélection, %h = sous le curseur"
 
-#: src/app.rs:1941
+#: src/app.rs:1956
 msgid "Command (background)"
 msgstr "Commande (arrière-plan)"
 
-#: src/app.rs:1949
+#: src/app.rs:1964
 msgid "No administrator rights in use"
 msgstr "Aucun droit administrateur en cours"
 
-#: src/app.rs:1957
+#: src/app.rs:1972
 msgid "Administrator rights given up"
 msgstr "Droits administrateur rendus"
 
-#: src/app.rs:2048
+#: src/app.rs:2063
 msgid "zoxide jump"
 msgstr "Saut zoxide"
 
-#: src/app.rs:2048
+#: src/app.rs:2063
 msgid "parts of the path"
 msgstr "fragments du chemin"
 
-#: src/app.rs:2053
+#: src/app.rs:2068
 msgid "Add to favorites"
 msgstr "Ajouter aux favoris"
 
-#: src/app.rs:2053
+#: src/app.rs:2068
 msgid "key, space, name"
 msgstr "touche, espace, nom"
 
-#: src/app.rs:2073 src/app.rs:2273
+#: src/app.rs:2088 src/app.rs:2288
 msgid "Invalid name"
 msgstr "Nom invalide"
 
-#: src/app.rs:2077
+#: src/app.rs:2092
 #, rust-format
 msgid "{n} already exists"
 msgstr "{n} existe déjà"
 
-#: src/app.rs:2112
+#: src/app.rs:2127
 msgid "— press any key to close —"
 msgstr "— une touche pour fermer —"
 
-#: src/app.rs:2123
+#: src/app.rs:2138
 msgid "zoxide knows nothing similar"
 msgstr "zoxide ne connaît rien d'approchant"
 
-#: src/app.rs:2124
+#: src/app.rs:2139
 msgid "zoxide is not installed"
 msgstr "zoxide n'est pas installé"
 
-#: src/app.rs:2140
+#: src/app.rs:2155
 msgid "Expected form: a key, a space, then the name"
 msgstr "Forme attendue : une touche, un espace, puis le nom"
 
-#: src/app.rs:2143 src/app.rs:3301
+#: src/app.rs:2158 src/app.rs:3316
 msgid "Only a real folder can become a favorite"
 msgstr "Seul un vrai dossier peut devenir un favori"
 
-#: src/app.rs:2146
+#: src/app.rs:2161
 #, rust-format
 msgid "The {k} key already belongs to “{}”"
 msgstr "La touche {k} est déjà celle de « {} »"
 
-#: src/app.rs:2151
+#: src/app.rs:2166
 #, rust-format
 msgid "★ “{rest}” added to favorites: g then {k}"
 msgstr "★ « {rest} » ajouté aux favoris : g puis {k}"
 
-#: src/app.rs:2224
+#: src/app.rs:2239
 msgid "Rename abandoned: some names had errors"
 msgstr "Renommage abandonné : des noms étaient en erreur"
 
-#: src/app.rs:2226
+#: src/app.rs:2241
 #, rust-format
 msgid "{} name to fix, nothing was renamed"
 msgid_plural "{} names to fix, nothing was renamed"
 msgstr[0] "{} nom à corriger, rien n'a été renommé"
 msgstr[1] "{} noms à corriger, rien n'a été renommé"
 
-#: src/app.rs:2276
+#: src/app.rs:2291
 #, rust-format
 msgid "{new} already exists"
 msgstr "{new} existe déjà"
 
-#: src/app.rs:2295
+#: src/app.rs:2310
 #, rust-format
 msgid "{new}: {}"
 msgstr "{new} : {}"
 
-#: src/app.rs:2304 src/dialogs.rs:555
+#: src/app.rs:2319 src/dialogs.rs:562
 #: crates/biomerge-app/src/folder_view.rs:1517
 msgid "Copy"
 msgstr "Copier"
 
-#: src/app.rs:2308
+#: src/app.rs:2323
 msgid "Sort"
 msgstr "Trier"
 
-#: src/app.rs:2310
+#: src/app.rs:2325
 msgid "Name, 2 before 10"
 msgstr "Nom, 2 avant 10"
 
-#: src/app.rs:2311
+#: src/app.rs:2326
 msgid "Name, reversed"
 msgstr "Nom, inversé"
 
-#: src/app.rs:2312
+#: src/app.rs:2327
 msgid "Size: smallest first"
 msgstr "Taille : petits d'abord"
 
-#: src/app.rs:2313
+#: src/app.rs:2328
 msgid "Size: largest first"
 msgstr "Taille : gros d'abord"
 
-#: src/app.rs:2314
+#: src/app.rs:2329
 msgid "Modified: oldest first"
 msgstr "Modif. : anciens d'abord"
 
-#: src/app.rs:2315
+#: src/app.rs:2330
 msgid "Modified: newest first"
 msgstr "Modif. : récents d'abord"
 
-#: src/app.rs:2316
+#: src/app.rs:2331
 msgid "Created: oldest first"
 msgstr "Créat. : anciens d'abord"
 
-#: src/app.rs:2317
+#: src/app.rs:2332
 msgid "Created: newest first"
 msgstr "Créat. : récents d'abord"
 
-#: src/app.rs:2318
+#: src/app.rs:2333
 msgid "Extension A→Z, then name"
 msgstr "Extension A→Z, puis nom"
 
-#: src/app.rs:2319
+#: src/app.rs:2334
 msgid "Extension Z→A, then name"
 msgstr "Extension Z→A, puis nom"
 
-#: src/app.rs:2320
+#: src/app.rs:2335
 msgid "Type, then extension"
 msgstr "Type, puis extension"
 
-#: src/app.rs:2321
+#: src/app.rs:2336
 msgid "Number of files: fewest first"
 msgstr "Nombre de fichiers : peu d'abord"
 
-#: src/app.rs:2322
+#: src/app.rs:2337
 msgid "Number of files: most first"
 msgstr "Nombre de fichiers : beaucoup d'abord"
 
-#: src/app.rs:2323
+#: src/app.rs:2338
 msgid "Random"
 msgstr "Aléatoire"
 
-#: src/app.rs:2333
+#: src/app.rs:2348
 #, rust-format
 msgid "Remove “{}” from favorites"
 msgstr "Retirer « {} » des favoris"
 
-#: src/app.rs:2334
+#: src/app.rs:2349
 #, rust-format
 msgid "Add “{}” to favorites"
 msgstr "Ajouter « {} » aux favoris"
 
-#: src/app.rs:2340
+#: src/app.rs:2355
 msgid "Delete a favorite"
 msgstr "Supprimer un favori"
 
-#: src/app.rs:2340 src/app.rs:2343 src/palette.rs:253
+#: src/app.rs:2355 src/app.rs:2358 src/palette.rs:253
 msgid "Favorite folders"
 msgstr "Dossiers favoris"
 
-#: src/app.rs:2344
+#: src/app.rs:2359
 msgid "Go…"
 msgstr "Aller…"
 
-#: src/app.rs:2344
+#: src/app.rs:2359
 msgid "Add this folder…"
 msgstr "Ajouter ce dossier…"
 
-#: src/app.rs:2344
+#: src/app.rs:2359
 msgid "Manage…"
 msgstr "Gérer…"
 
-#: src/app.rs:2344 src/panel.rs:816 src/ssh_ui.rs:508
+#: src/app.rs:2359 src/panel.rs:816 src/ssh_ui.rs:519
 msgid "Delete…"
 msgstr "Supprimer…"
 
-#: src/app.rs:2347
+#: src/app.rs:2362
 msgid "Synchronize to the other panel"
 msgstr "Synchroniser vers l'autre panneau"
 
-#: src/app.rs:2349
+#: src/app.rs:2364
 msgid "What is missing or newer"
 msgstr "Ce qui manque ou est plus récent"
 
-#: src/app.rs:2350
+#: src/app.rs:2365
 msgid "Only what is missing"
 msgstr "Uniquement ce qui manque"
 
-#: src/app.rs:2351
+#: src/app.rs:2366
 msgid "Dry run of the mirror (writes nothing)"
 msgstr "Simulation du miroir (n'écrit rien)"
 
-#: src/app.rs:2352
+#: src/app.rs:2367
 msgid "Mirror: deletes on the other side what is no longer here"
 msgstr "Miroir : supprime en face ce qui n'est plus ici"
 
-#: src/app.rs:2376
+#: src/app.rs:2391
 #, rust-format
 msgid "“{}” removed from favorites"
 msgstr "« {} » retiré des favoris"
 
-#: src/app.rs:2380
+#: src/app.rs:2395
 msgid "Synchronize (rsync)"
 msgstr "Synchroniser (rsync)"
 
-#: src/app.rs:2397
+#: src/app.rs:2412
 #, rust-format
 msgid "Slot {0} is free: hold {0} to store this folder there"
 msgstr "Emplacement {0} libre : maintenir {0} pour y mémoriser ce dossier"
 
-#: src/app.rs:2428
+#: src/app.rs:2443
 #, rust-format
 msgid "Slot {n} → {}"
 msgstr "Emplacement {n} → {}"
 
-#: src/app.rs:2667
+#: src/app.rs:2682
 msgid "Last tab of the panel: it stays open"
 msgstr "Dernier onglet du panneau : il reste ouvert"
 
-#: src/app.rs:2692
+#: src/app.rs:2707
 #, rust-format
 msgid "{n} item to move"
 msgid_plural "{n} items to move"
 msgstr[0] "{n} élément à déplacer"
 msgstr[1] "{n} éléments à déplacer"
 
-#: src/app.rs:2692
+#: src/app.rs:2707
 #, rust-format
 msgid "{n} item copied to memory: p to paste"
 msgid_plural "{n} items copied to memory: p to paste"
 msgstr[0] "{n} élément copié en mémoire : p pour coller"
 msgstr[1] "{n} éléments copiés en mémoire : p pour coller"
 
-#: src/app.rs:2768
+#: src/app.rs:2783
 msgid "Press Esc once more to quit"
 msgstr "Échap encore une fois pour quitter"
 
-#: src/app.rs:2900
+#: src/app.rs:2915
 #, rust-format
 msgid "frame {}: {ms:.1} ms"
 msgstr "image {} : {ms:.1} ms"
 
-#: src/app.rs:3158
+#: src/app.rs:3173
 #, rust-format
 msgid "{n} items"
 msgstr "{n} éléments"
 
-#: src/app.rs:3242
+#: src/app.rs:3257
 msgid "No favorites. “B” adds the current folder."
 msgstr "Aucun favori. « B » ajoute le dossier affiché."
 
-#: src/app.rs:3304
+#: src/app.rs:3319
 #, rust-format
 msgid ": g then {k}"
 msgstr " : g puis {k}"
 
-#: src/app.rs:3306
+#: src/app.rs:3321
 #, rust-format
 msgid "“{}” is already in favorites{}"
 msgstr "« {} » est déjà dans les favoris{}"
 
-#: src/app.rs:3309
+#: src/app.rs:3324
 #, rust-format
 msgid "★ “{name}” added to favorites{}"
 msgstr "★ « {name} » ajouté aux favoris{}"
 
-#: src/app.rs:3409 src/palette.rs:301
+#: src/app.rs:3424 src/palette.rs:301
 msgid "No favorites yet"
 msgstr "Aucun favori pour l'instant"
 
-#: src/app.rs:3556
+#: src/app.rs:3571
 msgid ""
 "Menu  (all commands: F1)\n"
 "Checking sizes in the background"
@@ -643,82 +644,82 @@ msgstr ""
 "Menu  (toutes les commandes : F1)\n"
 "Vérification des tailles en arrière-plan"
 
-#: src/app.rs:3556
+#: src/app.rs:3571
 msgid "Menu  (all commands: F1)"
 msgstr "Menu  (toutes les commandes : F1)"
 
-#: src/app.rs:3611
+#: src/app.rs:3626
 msgid "Archive folder"
 msgstr "Dossier de l'archive"
 
-#: src/app.rs:3612
+#: src/app.rs:3627
 msgid "Too large for an automatic preview: F3 to open it"
 msgstr "Trop gros pour un aperçu automatique : F3 pour l'ouvrir"
 
-#: src/app.rs:3613
+#: src/app.rs:3628
 msgid "Cannot preview (encrypted archive?)"
 msgstr "Aperçu impossible (archive chiffrée ?)"
 
-#: src/app.rs:3615
+#: src/app.rs:3630
 msgid "Extracting…"
 msgstr "Extraction…"
 
-#: src/app.rs:3633
+#: src/app.rs:3648
 msgid "The map shows a folder on disk: open one first"
 msgstr "La carte montre un dossier du disque : en ouvrir un d'abord"
 
-#: src/app.rs:3637 src/rings.rs:277
+#: src/app.rs:3652 src/rings.rs:277
 msgid "Sizes are not computed on a network share"
 msgstr "Les tailles ne sont pas calculées sur un partage"
 
-#: src/app.rs:3649 src/app.rs:3680
+#: src/app.rs:3664 src/app.rs:3695
 msgid "Hidden file: press “.” to show hidden files"
 msgstr "Fichier caché : « . » pour voir les fichiers cachés"
 
-#: src/app.rs:3713
+#: src/app.rs:3728
 msgid "Resume"
 msgstr "Reprendre"
 
-#: src/app.rs:3713
+#: src/app.rs:3728
 msgid "Pause"
 msgstr "Pause"
 
-#: src/app.rs:3728
+#: src/app.rs:3743
 #, rust-format
 msgid "{} of {}   {}/s   {eta} left"
 msgstr "{} sur {}   {}/s   reste {eta}"
 
-#: src/app.rs:3730
+#: src/app.rs:3745
 #, rust-format
 msgid "{done} of {total}"
 msgstr "{done} sur {total}"
 
-#: src/app.rs:3902
+#: src/app.rs:3917
 #, rust-format
 msgid "Map of {}"
 msgstr "Carte de {}"
 
-#: src/app.rs:4040
+#: src/app.rs:4055
 #, rust-format
 msgid "focus lost at frame {}: {old:?} → {f:?}"
 msgstr "focus perdu à l'image {} : {old:?} → {f:?}"
 
-#: src/app.rs:4045
+#: src/app.rs:4060
 #, rust-format
 msgid "second frame at {:?}, {} folders in cache"
 msgstr "deuxième image à {:?}, {} dossiers en cache"
 
-#: src/app.rs:4055
+#: src/app.rs:4070
 #, rust-format
 msgid "{} frames, {} of them identical to the previous one"
 msgstr "{} images, dont {} identiques à la précédente"
 
-#: src/app.rs:4061
+#: src/app.rs:4076
 #, rust-format
 msgid "{} frames, {} over 8.3 ms, worst: {:.1} ms"
 msgstr "{} images, {} au-delà de 8,3 ms, pire : {:.1} ms"
 
-#: src/archive.rs:95 src/dialogs.rs:506
+#: src/archive.rs:95 src/dialogs.rs:513
 msgid "None"
 msgstr "Aucune"
 
@@ -792,7 +793,7 @@ msgstr "fichier compressé illisible"
 msgid "Binary file"
 msgstr "Fichier binaire"
 
-#: src/card.rs:218 src/card.rs:743 src/card.rs:764 src/dialogs.rs:405
+#: src/card.rs:218 src/card.rs:743 src/card.rs:764 src/dialogs.rs:412
 msgid "Contents"
 msgstr "Contenu"
 
@@ -1466,7 +1467,7 @@ msgstr "Propriétés"
 msgid "Alt+Enter · i"
 msgstr "Alt+Entrée · i"
 
-#: src/cmd.rs:39 src/dialogs.rs:530 crates/biomerge-app/src/app.rs:1574
+#: src/cmd.rs:39 src/dialogs.rs:537 crates/biomerge-app/src/app.rs:1574
 #: crates/biomerge-app/src/app.rs:1714
 msgid "Quit"
 msgstr "Quitter"
@@ -1636,7 +1637,7 @@ msgstr "Mémoire du système…"
 msgid "Ctrl+Shift+M"
 msgstr "Ctrl+Maj+M"
 
-#: src/cmd.rs:76 src/dialogs.rs:504
+#: src/cmd.rs:76 src/dialogs.rs:511
 msgid "Running tasks"
 msgstr "Tâches en cours"
 
@@ -1656,7 +1657,7 @@ msgstr "Aperçu rapide"
 msgid "Disk map"
 msgstr "Carte du disque"
 
-#: src/cmd.rs:82
+#: src/cmd.rs:82 src/pick.rs:343
 msgid "Hidden files"
 msgstr "Fichiers cachés"
 
@@ -1765,7 +1766,7 @@ msgstr "Dossier personnel"
 msgid "Root"
 msgstr "Racine"
 
-#: src/cmd.rs:108 src/cmd.rs:155 src/dialogs.rs:279 src/places.rs:204
+#: src/cmd.rs:108 src/cmd.rs:155 src/dialogs.rs:286 src/places.rs:204
 msgid "Trash"
 msgstr "Corbeille"
 
@@ -1821,7 +1822,7 @@ msgstr "Supprimer un favori…"
 msgid "Command palette…"
 msgstr "Palette de commandes…"
 
-#: src/cmd.rs:122 src/dialogs.rs:475
+#: src/cmd.rs:122 src/dialogs.rs:482
 msgid "Keyboard shortcuts"
 msgstr "Raccourcis clavier"
 
@@ -1856,7 +1857,7 @@ msgstr "Rechercher, comparer"
 msgid "Go"
 msgstr "Aller"
 
-#: src/cmd.rs:191
+#: src/cmd.rs:191 src/pick.rs:360
 msgid "Favorites"
 msgstr "Favoris"
 
@@ -2010,16 +2011,12 @@ msgid "%s: the chosen files."
 msgstr "%s : les fichiers choisis."
 
 #: src/config.rs:118
-msgid "the one from yazi.toml"
-msgstr "celui de yazi.toml"
+msgid "the system's"
+msgstr "celui du système"
 
 #: src/config.rs:119
 msgid "Terminal editor (Shift+F4)"
 msgstr "Éditeur en terminal (Maj+F4)"
-
-#: src/config.rs:119
-msgid "micro from yazi.toml, otherwise $EDITOR"
-msgstr "micro de yazi.toml, sinon $EDITOR"
 
 #: src/config.rs:120
 msgid "Compare (=)"
@@ -2056,125 +2053,125 @@ msgstr "settings.json : {e}"
 msgid "settings.json, value ignored: {}"
 msgstr "settings.json, valeur ignorée : {}"
 
-#: src/dialogs.rs:78
+#: src/dialogs.rs:79
 msgid "The smallest"
 msgstr "Le plus petit"
 
-#: src/dialogs.rs:78
+#: src/dialogs.rs:79
 msgid "Opens everywhere"
 msgstr "S'ouvre partout"
 
-#: src/dialogs.rs:78
+#: src/dialogs.rs:79
 msgid "The fastest"
 msgstr "Le plus rapide"
 
-#: src/dialogs.rs:78
+#: src/dialogs.rs:79
 msgid "The classic"
 msgstr "Le classique"
 
-#: src/dialogs.rs:78
+#: src/dialogs.rs:79
 msgid "Very compact"
 msgstr "Très compact"
 
-#: src/dialogs.rs:78
+#: src/dialogs.rs:79
 msgid "No compression"
 msgstr "Sans compresser"
 
-#: src/dialogs.rs:128
+#: src/dialogs.rs:134
 msgid "Unknown extension: .7z .zip .tar.zst .tar.gz .tar.xz .tar…"
 msgstr "Extension inconnue : .7z .zip .tar.zst .tar.gz .tar.xz .tar…"
 
-#: src/dialogs.rs:131
+#: src/dialogs.rs:137
 #, rust-format
 msgid "A .{0} holds only one file: choose .tar.{0}"
 msgstr "Un .{0} ne contient qu'un fichier : choisir .tar.{0}"
 
-#: src/dialogs.rs:134
+#: src/dialogs.rs:140
 msgid "A name is missing"
 msgstr "Il manque un nom"
 
-#: src/dialogs.rs:138
+#: src/dialogs.rs:144
 #, rust-format
 msgid "{} does not exist"
 msgstr "{} n'existe pas"
 
-#: src/dialogs.rs:253 src/dialogs.rs:869 src/ram.rs:669 src/ram_ui.rs:111
+#: src/dialogs.rs:259 src/dialogs.rs:883 src/ram.rs:669 src/ram_ui.rs:111
 #, rust-format
 msgid "… and {} more"
 msgstr "… et {} autres"
 
-#: src/dialogs.rs:258
+#: src/dialogs.rs:264
 #, rust-format
 msgid "{} item"
 msgid_plural "{} items"
 msgstr[0] "{} élément"
 msgstr[1] "{} éléments"
 
-#: src/dialogs.rs:271
+#: src/dialogs.rs:278
 #, rust-format
 msgid "Delete {} from {}?"
 msgstr "Supprimer {} de {} ?"
 
-#: src/dialogs.rs:272
+#: src/dialogs.rs:279
 #, rust-format
 msgid "Permanently delete {}?"
 msgstr "Supprimer définitivement {} ?"
 
-#: src/dialogs.rs:273
+#: src/dialogs.rs:280
 #, rust-format
 msgid "Move {} to the trash?"
 msgstr "Mettre {} à la corbeille ?"
 
-#: src/dialogs.rs:276
+#: src/dialogs.rs:283
 msgid "They will not go through the trash"
 msgstr "Ils ne passeront pas par la corbeille"
 
-#: src/dialogs.rs:276
+#: src/dialogs.rs:283
 msgid "They can be restored"
 msgstr "Ils pourront être restaurés"
 
-#: src/dialogs.rs:279 src/dialogs.rs:881 src/ram_ui.rs:113 src/ram_ui.rs:116
-#: src/ram_ui.rs:158 src/ssh_ui.rs:464
+#: src/dialogs.rs:286 src/dialogs.rs:895 src/ram_ui.rs:113 src/ram_ui.rs:116
+#: src/ram_ui.rs:158 src/ssh_ui.rs:475
 msgid "Delete"
 msgstr "Supprimer"
 
-#: src/dialogs.rs:295
+#: src/dialogs.rs:302
 msgid "Empty the trash?"
 msgstr "Vider la corbeille ?"
 
-#: src/dialogs.rs:295
+#: src/dialogs.rs:302
 msgid "This cannot be undone"
 msgstr "Sans retour possible"
 
-#: src/dialogs.rs:297
+#: src/dialogs.rs:304
 #, rust-format
 msgid "{}{size} will be permanently deleted."
 msgid_plural "{}{size} will be permanently deleted."
 msgstr[0] "{}{size} sera supprimé définitivement."
 msgstr[1] "{}{size} seront supprimés définitivement."
 
-#: src/dialogs.rs:298 src/ram_ui.rs:103 src/ram_ui.rs:104 src/ram_ui.rs:156
+#: src/dialogs.rs:305 src/ram_ui.rs:103 src/ram_ui.rs:104 src/ram_ui.rs:156
 msgid "Empty"
 msgstr "Vider"
 
-#: src/dialogs.rs:308
+#: src/dialogs.rs:315
 msgid "Update the archive?"
 msgstr "Mettre à jour l'archive ?"
 
-#: src/dialogs.rs:308
+#: src/dialogs.rs:315
 msgid "Save as administrator?"
 msgstr "Enregistrer en administrateur ?"
 
-#: src/dialogs.rs:309
+#: src/dialogs.rs:316
 #, rust-format
 msgid "“{}” has been modified."
 msgstr "« {} » a été modifié."
 
-#: src/dialogs.rs:311
+#: src/dialogs.rs:318
 msgid "Update"
 msgstr "Mettre à jour"
 
-#: src/dialogs.rs:311 src/ssh_ui.rs:500 crates/biomerge-app/src/app.rs:1412
+#: src/dialogs.rs:318 src/ssh_ui.rs:511 crates/biomerge-app/src/app.rs:1412
 #: crates/biomerge-app/src/app.rs:1635 crates/biomerge-app/src/app.rs:3051
 #: crates/biomerge-app/src/widgets.rs:449
 #: crates/biomerge-app/src/widgets.rs:639
@@ -2182,99 +2179,99 @@ msgstr "Mettre à jour"
 msgid "Save"
 msgstr "Enregistrer"
 
-#: src/dialogs.rs:321
+#: src/dialogs.rs:328
 #, rust-format
 msgid "“{}” saved"
 msgstr "« {} » enregistré"
 
-#: src/dialogs.rs:345
+#: src/dialogs.rs:352
 msgid "OK"
 msgstr "OK"
 
-#: src/dialogs.rs:398 src/rename_ui.rs:380
+#: src/dialogs.rs:405 src/rename_ui.rs:380
 msgid "Folder"
 msgstr "Dossier"
 
-#: src/dialogs.rs:400
+#: src/dialogs.rs:407
 msgid "Link to"
 msgstr "Lien vers"
 
-#: src/dialogs.rs:403 src/panel.rs:1430 crates/biomerge-app/src/app.rs:2981
+#: src/dialogs.rs:410 src/panel.rs:1430 crates/biomerge-app/src/app.rs:2981
 msgid "Size"
 msgstr "Taille"
 
-#: src/dialogs.rs:403
+#: src/dialogs.rs:410
 #, rust-format
 msgid "{}  ({} bytes)"
 msgstr "{}  ({} octets)"
 
-#: src/dialogs.rs:405
+#: src/dialogs.rs:412
 #, rust-format
 msgid "{} files, {} folders{}"
 msgstr "{} fichiers, {} dossiers{}"
 
-#: src/dialogs.rs:405
+#: src/dialogs.rs:412
 #, rust-format
 msgid ", {x} unreadable"
 msgstr ", {x} illisibles"
 
-#: src/dialogs.rs:409
+#: src/dialogs.rs:416
 msgid "On disk"
 msgstr "Sur disque"
 
-#: src/dialogs.rs:411 src/panel.rs:1433
+#: src/dialogs.rs:418 src/panel.rs:1433
 msgid "Modified"
 msgstr "Modifié"
 
-#: src/dialogs.rs:412 src/panel.rs:1433
+#: src/dialogs.rs:419 src/panel.rs:1433
 msgid "Created"
 msgstr "Créé"
 
-#: src/dialogs.rs:413 src/dialogs.rs:418
+#: src/dialogs.rs:420 src/dialogs.rs:425
 msgid "Owner"
 msgstr "Propriétaire"
 
-#: src/dialogs.rs:414
+#: src/dialogs.rs:421
 msgid "Permissions"
 msgstr "Droits"
 
-#: src/dialogs.rs:418
+#: src/dialogs.rs:425
 msgid "Group"
 msgstr "Groupe"
 
-#: src/dialogs.rs:418 src/map.rs:40
+#: src/dialogs.rs:425 src/map.rs:40
 msgid "Others"
 msgstr "Autres"
 
-#: src/dialogs.rs:420
+#: src/dialogs.rs:427
 msgid "read"
 msgstr "lecture"
 
-#: src/dialogs.rs:420
+#: src/dialogs.rs:427
 msgid "write"
 msgstr "écriture"
 
-#: src/dialogs.rs:420
+#: src/dialogs.rs:427
 msgid "execute"
 msgstr "exécution"
 
-#: src/dialogs.rs:430
+#: src/dialogs.rs:437
 msgid "Apply"
 msgstr "Appliquer"
 
-#: src/dialogs.rs:435 src/dialogs.rs:437
+#: src/dialogs.rs:442 src/dialogs.rs:444
 msgid "Permissions changed"
 msgstr "Droits modifiés"
 
-#: src/dialogs.rs:448
+#: src/dialogs.rs:455
 #, rust-format
 msgid "{} error"
 msgid_plural "{} errors"
 msgstr[0] "{} erreur"
 msgstr[1] "{} erreurs"
 
-#: src/dialogs.rs:456 src/dialogs.rs:497 src/dialogs.rs:518 src/map.rs:805
-#: src/net_ui.rs:588 src/prefs.rs:139 src/ram_ui.rs:96 src/ram_ui.rs:153
+#: src/dialogs.rs:463 src/dialogs.rs:504 src/dialogs.rs:525 src/map.rs:805
+#: src/net_ui.rs:588 src/prefs.rs:167 src/ram_ui.rs:96 src/ram_ui.rs:153
 #: src/ram_ui.rs:415 crates/biomerge-app/src/app.rs:3021
 #: crates/biomerge-app/src/folder_view.rs:1123
 #: crates/biomerge-app/src/folder_view.rs:1509
@@ -2283,434 +2280,434 @@ msgstr[1] "{} erreurs"
 msgid "Close"
 msgstr "Fermer"
 
-#: src/dialogs.rs:458
+#: src/dialogs.rs:465
 #, rust-format
 msgid "Permanently delete as administrator ({})…"
 msgstr "Supprimer définitivement en administrateur ({})…"
 
-#: src/dialogs.rs:491 crates/biomerge-app/src/app.rs:2589
+#: src/dialogs.rs:498 crates/biomerge-app/src/app.rs:2589
 #, rust-format
 msgid "Version {}"
 msgstr "Version {}"
 
-#: src/dialogs.rs:493
+#: src/dialogs.rs:500
 msgid "Dual panels in the Total Commander tradition, always-on recursive sizes, yazi keys, terminals in tabs."
 msgstr "Double panneau à la Total Commander, tailles récursives permanentes, touches de yazi, terminaux dans les onglets."
 
-#: src/dialogs.rs:495
+#: src/dialogs.rs:502
 #, rust-format
 msgid "{} measured folders in cache"
 msgstr "{} dossiers mesurés en cache"
 
-#: src/dialogs.rs:516
+#: src/dialogs.rs:523
 msgid "Close this terminal?"
 msgstr "Fermer ce terminal ?"
 
-#: src/dialogs.rs:517
+#: src/dialogs.rs:524
 #, rust-format
 msgid "“{what}” is still running in it and will be stopped."
 msgstr "« {what} » y tourne encore et sera arrêté."
 
-#: src/dialogs.rs:528
+#: src/dialogs.rs:535
 msgid "Tasks are running"
 msgstr "Des tâches sont en cours"
 
-#: src/dialogs.rs:529
+#: src/dialogs.rs:536
 msgid "Interrupt them and quit? No file will be left half-written."
 msgstr "Les interrompre et quitter ? Aucun fichier ne restera à moitié écrit."
 
-#: src/dialogs.rs:553
+#: src/dialogs.rs:560
 #, rust-format
 msgid "“{one}”"
 msgstr "« {one} »"
 
-#: src/dialogs.rs:556 src/dialogs.rs:558 src/dialogs.rs:559
+#: src/dialogs.rs:563 src/dialogs.rs:565 src/dialogs.rs:566
 msgid "Move"
 msgstr "Déplacer"
 
-#: src/dialogs.rs:557 src/dialogs.rs:558
+#: src/dialogs.rs:564 src/dialogs.rs:565
 msgid "Extract"
 msgstr "Extraire"
 
-#: src/dialogs.rs:558
+#: src/dialogs.rs:565
 msgid "Move out of the archive"
 msgstr "Sortir de l'archive"
 
-#: src/dialogs.rs:559
+#: src/dialogs.rs:566
 msgid "Move into the archive"
 msgstr "Déplacer dans l'archive"
 
-#: src/dialogs.rs:559
+#: src/dialogs.rs:566
 msgid "Add to the archive"
 msgstr "Ajouter à l'archive"
 
-#: src/dialogs.rs:559
+#: src/dialogs.rs:566
 msgid "Add"
 msgstr "Ajouter"
 
-#: src/dialogs.rs:588
+#: src/dialogs.rs:595
 #, rust-format
 msgid "From {from}"
 msgstr "Depuis {from}"
 
-#: src/dialogs.rs:592
+#: src/dialogs.rs:599
 #, rust-format
 msgid "{} already in the archive: will be replaced"
 msgstr "{} déjà dans l'archive : sera remplacé"
 
-#: src/dialogs.rs:595
+#: src/dialogs.rs:602
 msgid "destination folder"
 msgstr "dossier de destination"
 
-#: src/dialogs.rs:599
+#: src/dialogs.rs:606
 msgid "A name without a final “/” renames along the way"
 msgstr "Un nom sans « / » final renomme au passage"
 
-#: src/dialogs.rs:602
+#: src/dialogs.rs:609
 msgid "A separate folder for each archive"
 msgstr "Un dossier distinct par archive"
 
-#: src/dialogs.rs:606
+#: src/dialogs.rs:613
 msgid "Just copy to memory  ·  Ctrl+Y"
 msgstr "Juste copier en mémoire  ·  Ctrl+Y"
 
-#: src/dialogs.rs:670 src/ops.rs:190
+#: src/dialogs.rs:681 src/ops.rs:190
 #, rust-format
 msgid "“{}”"
 msgstr "« {} »"
 
-#: src/dialogs.rs:676
+#: src/dialogs.rs:687
 #, rust-format
 msgid "{} to compress, in {}"
 msgstr "{} à compresser, dans {}"
 
-#: src/dialogs.rs:677 src/ssh_ui.rs:472
+#: src/dialogs.rs:688 src/ssh_ui.rs:483
 #: crates/biomerge-app/src/folder_view.rs:1358
 #, rust-format
 msgid "In {}"
 msgstr "Dans {}"
 
-#: src/dialogs.rs:700
+#: src/dialogs.rs:711
 #, rust-format
 msgid "Compress {what}"
 msgstr "Compresser {what}"
 
-#: src/dialogs.rs:709
+#: src/dialogs.rs:720
 msgid "ARCHIVE NAME"
 msgstr "NOM DE L'ARCHIVE"
 
-#: src/dialogs.rs:709
+#: src/dialogs.rs:720
 msgid "archive name"
 msgstr "nom de l'archive"
 
-#: src/dialogs.rs:711
+#: src/dialogs.rs:722
 msgid "FORMAT"
 msgstr "FORMAT"
 
-#: src/dialogs.rs:725
+#: src/dialogs.rs:736
 msgid "LEVEL"
 msgstr "NIVEAU"
 
-#: src/dialogs.rs:739
+#: src/dialogs.rs:750
 msgid "Speed"
 msgstr "Vitesse"
 
-#: src/dialogs.rs:740
+#: src/dialogs.rs:751
 msgid "Compactness"
 msgstr "Compacité"
 
-#: src/dialogs.rs:745
+#: src/dialogs.rs:756
 msgid "One archive per item"
 msgstr "Une archive par élément"
 
-#: src/dialogs.rs:745
+#: src/dialogs.rs:756
 #, rust-format
 msgid "{n} archives instead of one"
 msgstr "{n} archives au lieu d'une seule"
 
-#: src/dialogs.rs:751
+#: src/dialogs.rs:762
 msgid "Originals to the trash"
 msgstr "Originaux à la corbeille"
 
-#: src/dialogs.rs:751
+#: src/dialogs.rs:762
 msgid "Once the archive is finished and verified"
 msgstr "Une fois l'archive terminée et vérifiée"
 
-#: src/dialogs.rs:754
+#: src/dialogs.rs:765
 msgid "Alt + ← → : format     ↑ ↓ : level"
 msgstr "Alt + ← → : format     ↑ ↓ : niveau"
 
-#: src/dialogs.rs:755
+#: src/dialogs.rs:766
 msgid "An archive with this name exists: it will be replaced"
 msgstr "Une archive de ce nom existe : elle sera remplacée"
 
-#: src/dialogs.rs:756
+#: src/dialogs.rs:767
 #, rust-format
 msgid "{n} archives already exist: they will be replaced"
 msgstr "{n} archives existent déjà : elles seront remplacées"
 
-#: src/dialogs.rs:762 src/dialogs.rs:957
+#: src/dialogs.rs:773 src/dialogs.rs:971
 msgid "Replace"
 msgstr "Remplacer"
 
-#: src/dialogs.rs:762
+#: src/dialogs.rs:773
 msgid "Compress"
 msgstr "Compresser"
 
-#: src/dialogs.rs:841 src/net_ui.rs:306 src/ram_ui.rs:460
+#: src/dialogs.rs:855 src/net_ui.rs:306 src/ram_ui.rs:460
 #: crates/biomerge-app/src/text_view.rs:2870
 msgid "Password"
 msgstr "Mot de passe"
 
-#: src/dialogs.rs:845
+#: src/dialogs.rs:859
 #, rust-format
 msgid "{more}The password is not kept; the rights end after 5 minutes without use."
 msgstr "{more}Le mot de passe n'est pas gardé ; les droits s'arrêtent après 5 minutes sans servir."
 
-#: src/dialogs.rs:860
+#: src/dialogs.rs:874
 msgid "Reading or writing here requires them"
 msgstr "Lire ou écrire ici les demande"
 
-#: src/dialogs.rs:861
+#: src/dialogs.rs:875
 #, rust-format
 msgid "{} are protected against deletion"
 msgstr "{} sont protégés contre la suppression"
 
-#: src/dialogs.rs:862
+#: src/dialogs.rs:876
 msgid "One item is protected against deletion"
 msgstr "Un élément est protégé contre la suppression"
 
-#: src/dialogs.rs:872
+#: src/dialogs.rs:886
 msgid "The trash cannot take them: they will be permanently deleted."
 msgstr "La corbeille ne peut pas les recevoir : ils seront supprimés définitivement."
 
-#: src/dialogs.rs:876
+#: src/dialogs.rs:890
 msgid "Nothing has been touched yet. "
 msgstr "Rien n'a encore été touché. "
 
-#: src/dialogs.rs:888
+#: src/dialogs.rs:902
 msgid "Leave them"
 msgstr "Les laisser"
 
-#: src/dialogs.rs:888
+#: src/dialogs.rs:902
 msgid "Leave it"
 msgstr "Le laisser"
 
-#: src/dialogs.rs:889
+#: src/dialogs.rs:903
 msgid "Cancel everything"
 msgstr "Tout annuler"
 
-#: src/dialogs.rs:918
+#: src/dialogs.rs:932
 msgid "Not enough space"
 msgstr "Place insuffisante"
 
-#: src/dialogs.rs:921
+#: src/dialogs.rs:935
 #, rust-format
 msgid "{} to copy, {} free: {} short."
 msgstr "{} à copier, {} libres : il manque {}."
 
-#: src/dialogs.rs:922
+#: src/dialogs.rs:936
 msgid "Files already there, skipped or replaced, would need less. If the disk fills up, the copy will stop and keep what is finished."
 msgstr "Des fichiers déjà présents, ignorés ou remplacés, en demanderaient moins. Si le disque se remplit, la copie s'arrêtera en gardant ce qui est terminé."
 
-#: src/dialogs.rs:923
+#: src/dialogs.rs:937
 msgid "Copy anyway"
 msgstr "Copier quand même"
 
-#: src/dialogs.rs:938
+#: src/dialogs.rs:952
 msgid "This name already exists"
 msgstr "Ce nom existe déjà"
 
-#: src/dialogs.rs:940
+#: src/dialogs.rs:954
 msgid "New"
 msgstr "Nouveau"
 
-#: src/dialogs.rs:940
+#: src/dialogs.rs:954
 msgid "Existing"
 msgstr "En place"
 
-#: src/dialogs.rs:948
+#: src/dialogs.rs:962
 msgid "  (newer)"
 msgstr "  (plus récent)"
 
-#: src/dialogs.rs:953
+#: src/dialogs.rs:967
 msgid "Apply to the next conflicts"
 msgstr "Appliquer aux conflits suivants"
 
-#: src/dialogs.rs:958
+#: src/dialogs.rs:972
 msgid "If newer"
 msgstr "Si plus récent"
 
-#: src/dialogs.rs:959
+#: src/dialogs.rs:973
 msgid "Skip"
 msgstr "Ignorer"
 
-#: src/dialogs.rs:960
+#: src/dialogs.rs:974
 msgid "Keep both"
 msgstr "Garder les deux"
 
-#: src/dialogs.rs:961
+#: src/dialogs.rs:975
 msgid "Stop everything"
 msgstr "Tout arrêter"
 
-#: src/dialogs.rs:982
+#: src/dialogs.rs:996
 msgid "Switch panel"
 msgstr "Changer de panneau"
 
-#: src/dialogs.rs:983
+#: src/dialogs.rs:997
 msgid "Mark and move down"
 msgstr "Cocher et descendre"
 
-#: src/dialogs.rs:983
+#: src/dialogs.rs:997
 msgid "Space · Ins"
 msgstr "Espace · Inser"
 
-#: src/dialogs.rs:984
+#: src/dialogs.rs:998
 msgid "Extend the selection"
 msgstr "Étendre la sélection"
 
-#: src/dialogs.rs:984
+#: src/dialogs.rs:998
 msgid "Shift+↑ · Shift+↓"
 msgstr "Maj+↑ · Maj+↓"
 
-#: src/dialogs.rs:985
+#: src/dialogs.rs:999
 msgid "Up / down"
 msgstr "Haut / bas"
 
-#: src/dialogs.rs:986
+#: src/dialogs.rs:1000
 msgid "Next / previous match"
 msgstr "Occurrence suivante / précédente"
 
-#: src/dialogs.rs:987
+#: src/dialogs.rs:1001
 msgid "Sort…"
 msgstr "Trier…"
 
-#: src/dialogs.rs:988
+#: src/dialogs.rs:1002
 msgid "Slots: go there"
 msgstr "Emplacements : y aller"
 
-#: src/dialogs.rs:988
+#: src/dialogs.rs:1002
 msgid "1 to 9"
 msgstr "1 à 9"
 
-#: src/dialogs.rs:989
+#: src/dialogs.rs:1003
 msgid "Slots: store"
 msgstr "Emplacements : mémoriser"
 
-#: src/dialogs.rs:989
+#: src/dialogs.rs:1003
 msgid "hold 1 to 9 · Alt+1 to 9"
 msgstr "1 à 9 maintenu · Alt+1 à 9"
 
-#: src/dialogs.rs:990
+#: src/dialogs.rs:1004
 msgid "Forget the clipboard"
 msgstr "Oublier le presse-papiers"
 
-#: src/dialogs.rs:990
+#: src/dialogs.rs:1004
 msgid "Y · Esc"
 msgstr "Y · Échap"
 
-#: src/dialogs.rs:992
+#: src/dialogs.rs:1006
 msgid "Keyboard"
 msgstr "Clavier"
 
-#: src/dialogs.rs:1092
+#: src/dialogs.rs:1111
 msgid "Part of a name, a pattern, or text to find in files"
 msgstr "Un morceau de nom, un motif, ou un texte à trouver dans les fichiers"
 
-#: src/dialogs.rs:1096
+#: src/dialogs.rs:1115
 #, rust-format
 msgid "{}{more} found among {} scanned{}"
 msgid_plural "{}{more} found among {} scanned{}"
 msgstr[0] "{}{more} trouvé sur {} parcourus{}"
 msgstr[1] "{}{more} trouvés sur {} parcourus{}"
 
-#: src/dialogs.rs:1099
+#: src/dialogs.rs:1118
 msgid "Search"
 msgstr "Rechercher"
 
-#: src/dialogs.rs:1107 src/ssh_ui.rs:476
+#: src/dialogs.rs:1126 src/ssh_ui.rs:487
 msgid "NAME"
 msgstr "NOM"
 
-#: src/dialogs.rs:1107
+#: src/dialogs.rs:1126
 msgid "invoice, or *.rs;*.toml|target*"
 msgstr "facture, ou *.rs;*.toml|cible*"
 
-#: src/dialogs.rs:1108
+#: src/dialogs.rs:1127
 msgid "CONTENT"
 msgstr "CONTENU"
 
-#: src/dialogs.rs:1108
+#: src/dialogs.rs:1127
 msgid "text in the files"
 msgstr "texte dans les fichiers"
 
-#: src/dialogs.rs:1112
+#: src/dialogs.rs:1131
 msgid "IN"
 msgstr "DANS"
 
-#: src/dialogs.rs:1117
+#: src/dialogs.rs:1136
 msgid "Hidden"
 msgstr "Cachés"
 
-#: src/dialogs.rs:1118 crates/biomerge-app/src/app.rs:1471
+#: src/dialogs.rs:1137 crates/biomerge-app/src/app.rs:1471
 #: crates/biomerge-app/src/app.rs:1649
 msgid "Respect .gitignore"
 msgstr "Respecter .gitignore"
 
-#: src/dialogs.rs:1120 crates/biomerge-app/src/app.rs:2482
+#: src/dialogs.rs:1139 crates/biomerge-app/src/app.rs:2482
 msgid "Case"
 msgstr "Casse"
 
-#: src/dialogs.rs:1121
+#: src/dialogs.rs:1140
 msgid "Whole word"
 msgstr "Mot entier"
 
-#: src/dialogs.rs:1122 crates/biomerge-app/src/app.rs:1987
+#: src/dialogs.rs:1141 crates/biomerge-app/src/app.rs:1987
 msgid "Regular expression"
 msgstr "Expression régulière"
 
-#: src/dialogs.rs:1158
+#: src/dialogs.rs:1177
 msgid "Searching…"
 msgstr "Recherche…"
 
-#: src/dialogs.rs:1158
+#: src/dialogs.rs:1177
 msgid "Nothing found"
 msgstr "Rien trouvé"
 
-#: src/dialogs.rs:1158
+#: src/dialogs.rs:1177
 msgid "Enter to start"
 msgstr "Entrée pour lancer"
 
-#: src/dialogs.rs:1233 src/ram_ui.rs:94 src/ram_ui.rs:101 src/ram_ui.rs:102
+#: src/dialogs.rs:1252 src/ram_ui.rs:94 src/ram_ui.rs:101 src/ram_ui.rs:102
 #: src/ram_ui.rs:155
 msgid "Stop"
 msgstr "Arrêter"
 
-#: src/dialogs.rs:1233
+#: src/dialogs.rs:1252
 msgid "Find"
 msgstr "Chercher"
 
-#: src/dialogs.rs:1235
+#: src/dialogs.rs:1254
 msgid "To the panel"
 msgstr "Vers le panneau"
 
-#: src/dialogs.rs:1235
+#: src/dialogs.rs:1254
 msgid "Work on the results as if they were a folder"
 msgstr "Travailler sur les résultats comme sur un dossier"
 
-#: src/dialogs.rs:1237
+#: src/dialogs.rs:1256
 msgid "Edit  F4"
 msgstr "Éditer  F4"
 
-#: src/dialogs.rs:1240
+#: src/dialogs.rs:1259
 msgid "View  F3"
 msgstr "Voir  F3"
 
-#: src/dialogs.rs:1243
+#: src/dialogs.rs:1262
 msgid "Go there  Enter"
 msgstr "Y aller  Entrée"
 
-#: src/dialogs.rs:1298
+#: src/dialogs.rs:1320
 #, rust-format
 msgid "Results ({})"
 msgstr "Résultats ({})"
@@ -2723,7 +2720,11 @@ msgstr "dossier de départ introuvable"
 msgid "invalid regular expression"
 msgstr "expression régulière invalide"
 
-#: src/main.rs:53
+#: src/flair.rs:234 src/flair.rs:246
+msgid "Browse…"
+msgstr "Parcourir…"
+
+#: src/main.rs:55
 msgid ""
 "archcommander [LEFT_FOLDER] [RIGHT_FOLDER]\n"
 "  --lang en|fr|es  interface language for this run\n"
@@ -2741,7 +2742,7 @@ msgstr ""
 "  --delays         note dans un fichier où une frappe perd du temps (durées seulement)\n"
 "  --probe          mesure le temps de démarrage, puis quitte"
 
-#: src/main.rs:84
+#: src/main.rs:86
 #, rust-format
 msgid "Delays recorded in {}"
 msgstr "Retards notés dans {}"
@@ -3674,6 +3675,38 @@ msgstr "{n} curseurs  ·  /1 ou /001 : compteur  ·  Entrée valide, Échap annu
 msgid "{} free"
 msgstr "{} libres"
 
+#: src/pick.rs:48
+msgid "Choose a folder"
+msgstr "Choisir un dossier"
+
+#: src/pick.rs:49
+msgid "Choose a file"
+msgstr "Choisir un fichier"
+
+#: src/pick.rs:50
+msgid "Choose a font"
+msgstr "Choisir une police"
+
+#: src/pick.rs:80
+msgid "Fonts"
+msgstr "Polices"
+
+#: src/pick.rs:309
+msgid "↑↓ choose · → ← expand, collapse · Tab completes the path"
+msgstr "↑↓ choisir · → ← dérouler, replier · Tab complète le chemin"
+
+#: src/pick.rs:336
+msgid "Choose"
+msgstr "Choisir"
+
+#: src/pick.rs:355
+msgid "Home"
+msgstr "Dossier personnel"
+
+#: src/pick.rs:432
+msgid "Nothing to choose here"
+msgstr "Rien à choisir ici"
+
 #: src/places.rs:84
 msgid "Mount"
 msgstr "Monter"
@@ -3781,31 +3814,44 @@ msgstr "« {} » n'est pas monté"
 msgid "Nothing to eject here: choose a removable volume or a share"
 msgstr "Rien à éjecter ici : choisir un volume amovible ou un partage"
 
-#: src/prefs.rs:75
+#: src/prefs.rs:81
 #, rust-format
 msgid "Settings not saved: {e}"
 msgstr "Réglages non enregistrés : {e}"
 
-#: src/prefs.rs:95
+#: src/prefs.rs:93
+msgid "This path is not valid text"
+msgstr "Ce chemin n'est pas un texte valide"
+
+#: src/prefs.rs:96
+msgid "This file is not a usable font"
+msgstr "Ce fichier n'est pas une police utilisable"
+
+#: src/prefs.rs:122
 msgid "Everything is at its default"
 msgstr "Tout est par défaut"
 
-#: src/prefs.rs:96
+#: src/prefs.rs:123
 #, rust-format
 msgid "{n} setting changed"
 msgid_plural "{n} settings changed"
 msgstr[0] "{n} réglage modifié"
 msgstr[1] "{n} réglages modifiés"
 
-#: src/prefs.rs:98
+#: src/prefs.rs:125
 msgid "Settings"
 msgstr "Réglages"
 
-#: src/prefs.rs:99
+#: src/prefs.rs:126
 msgid "Search for a setting…"
 msgstr "Chercher un réglage…"
 
-#: src/prefs.rs:105
+#: src/prefs.rs:128
+#, rust-format
+msgid "{}, the system's"
+msgstr "{}, celui du système"
+
+#: src/prefs.rs:133
 #, rust-format
 msgid ""
 "{e}\n"
@@ -3814,41 +3860,41 @@ msgstr ""
 "{e}\n"
 "Corrige le fichier pour modifier les réglages ici."
 
-#: src/prefs.rs:120
+#: src/prefs.rs:148
 msgid "No matching setting"
 msgstr "Aucun réglage ne correspond"
 
-#: src/prefs.rs:140
+#: src/prefs.rs:168
 msgid "Open settings.json"
 msgstr "Ouvrir settings.json"
 
-#: src/prefs.rs:182 crates/biomerge-app/src/app.rs:3001
+#: src/prefs.rs:216 crates/biomerge-app/src/app.rs:3001
 msgid "Default"
 msgstr "Par défaut"
 
-#: src/prefs.rs:183
+#: src/prefs.rs:217
 msgid "Removes this setting from the file"
 msgstr "Retire ce réglage du fichier"
 
-#: src/prefs.rs:197
+#: src/prefs.rs:231
 #, rust-format
 msgid "{} Default: {}{}{unit}"
 msgstr "{} Par défaut : {}{}{unit}"
 
-#: src/prefs.rs:223
+#: src/prefs.rs:257
 msgid "Yes"
 msgstr "Oui"
 
-#: src/prefs.rs:223
+#: src/prefs.rs:257
 msgid "No"
 msgstr "Non"
 
-#: src/prefs.rs:254
+#: src/prefs.rs:288
 #, rust-format
 msgid "Default: {empty}"
 msgstr "Par défaut : {empty}"
 
-#: src/prefs.rs:257
+#: src/prefs.rs:294
 msgid "No font at this location"
 msgstr "Aucune police à cet endroit"
 
@@ -4891,7 +4937,7 @@ msgstr "Port : un nombre de 1 à 65535"
 msgid "Key: a path without quotes"
 msgstr "Clé : un chemin sans guillemet"
 
-#: src/ssh_ui.rs:88 src/ssh_ui.rs:310
+#: src/ssh_ui.rs:88 src/ssh_ui.rs:315
 #, rust-format
 msgid "“{}” already exists"
 msgstr "« {} » existe déjà"
@@ -4914,112 +4960,112 @@ msgstr "ssh est introuvable (paquet openssh)"
 msgid "ssh rejects this file, nothing is changed: {}"
 msgstr "ssh refuse ce fichier, rien n'est changé : {}"
 
-#: src/ssh_ui.rs:291 src/ssh_ui.rs:350
+#: src/ssh_ui.rs:296 src/ssh_ui.rs:355
 #, rust-format
 msgid "“{}” is no longer in {}"
 msgstr "« {} » n'est plus dans {}"
 
-#: src/ssh_ui.rs:306
+#: src/ssh_ui.rs:311
 msgid "Key: this file does not exist (full path, or from “~/”)"
 msgstr "Clé : ce fichier n'existe pas (chemin complet, ou depuis « ~/ »)"
 
-#: src/ssh_ui.rs:343 src/ssh_ui.rs:404
+#: src/ssh_ui.rs:348 src/ssh_ui.rs:409
 msgid "Move to an SSH server first"
 msgstr "Se placer d'abord sur un serveur SSH"
 
-#: src/ssh_ui.rs:346
+#: src/ssh_ui.rs:351
 msgid "This connection is not in ~/.ssh/config: it comes from a favorite, or from a typed address"
 msgstr "Cette connexion n'est pas dans ~/.ssh/config : elle vient d'un favori, ou d'une adresse tapée"
 
-#: src/ssh_ui.rs:363
+#: src/ssh_ui.rs:368
 msgid "The file has just changed: close, then start again"
 msgstr "Le fichier vient de changer : fermer, puis recommencer"
 
-#: src/ssh_ui.rs:377
+#: src/ssh_ui.rs:382
 #, rust-format
 msgid "{}: connection deleted"
 msgstr "{} : connexion supprimée"
 
-#: src/ssh_ui.rs:396
+#: src/ssh_ui.rs:401
 msgid "The password could not be kept (keyring locked, or package libsecret missing)"
 msgstr "Le mot de passe n'a pas pu être gardé (trousseau fermé, ou paquet libsecret absent)"
 
-#: src/ssh_ui.rs:425
+#: src/ssh_ui.rs:430
 #, rust-format
 msgid "{n}: connection saved"
 msgstr "{n} : connexion enregistrée"
 
-#: src/ssh_ui.rs:452
+#: src/ssh_ui.rs:463
 #, rust-format
 msgid "Delete {}?"
 msgstr "Supprimer {} ?"
 
-#: src/ssh_ui.rs:452
+#: src/ssh_ui.rs:463
 #, rust-format
 msgid "These lines leave {}"
 msgstr "Ces lignes quittent {}"
 
-#: src/ssh_ui.rs:457
+#: src/ssh_ui.rs:468
 msgid "Its password kept in the keyring is forgotten too. Nothing changes on the server, and the key files stay."
 msgstr "Son mot de passe gardé au trousseau est oublié aussi. Rien ne change sur le serveur, et les fichiers de clés restent."
 
-#: src/ssh_ui.rs:471
+#: src/ssh_ui.rs:482
 msgid "New SSH connection"
 msgstr "Nouvelle connexion SSH"
 
-#: src/ssh_ui.rs:476
+#: src/ssh_ui.rs:487
 msgid "the one to type after “ssh”"
 msgstr "celui à taper après « ssh »"
 
-#: src/ssh_ui.rs:479
+#: src/ssh_ui.rs:490
 msgid "ADDRESS"
 msgstr "ADRESSE"
 
-#: src/ssh_ui.rs:479
+#: src/ssh_ui.rs:490
 msgid "example.com or 10.0.0.2"
 msgstr "exemple.fr ou 10.0.0.2"
 
-#: src/ssh_ui.rs:480
+#: src/ssh_ui.rs:491
 msgid "PORT"
 msgstr "PORT"
 
-#: src/ssh_ui.rs:482
+#: src/ssh_ui.rs:493
 msgid "USER"
 msgstr "UTILISATEUR"
 
-#: src/ssh_ui.rs:482
+#: src/ssh_ui.rs:493
 msgid "same as here"
 msgstr "le même qu'ici"
 
-#: src/ssh_ui.rs:483
+#: src/ssh_ui.rs:494
 msgid "PRIVATE KEY"
 msgstr "CLÉ PRIVÉE"
 
-#: src/ssh_ui.rs:483
+#: src/ssh_ui.rs:494
 msgid "the usual keys in ~/.ssh"
 msgstr "les clés habituelles de ~/.ssh"
 
-#: src/ssh_ui.rs:484
+#: src/ssh_ui.rs:495
 msgid "empty: unchanged; otherwise, kept in the desktop keyring"
 msgstr "vide : inchangé ; sinon, gardé au trousseau du bureau"
 
-#: src/ssh_ui.rs:484
+#: src/ssh_ui.rs:495
 msgid "empty: asked if one is needed; otherwise, kept in the keyring"
 msgstr "vide : demandé s'il en faut un ; sinon, gardé au trousseau"
 
-#: src/ssh_ui.rs:485
+#: src/ssh_ui.rs:496
 msgid "PASSWORD, OR KEY PASSPHRASE"
 msgstr "MOT DE PASSE, OU PHRASE DE LA CLÉ"
 
-#: src/ssh_ui.rs:488
+#: src/ssh_ui.rs:499
 msgid "Allow opening its folders"
 msgstr "Permettre d'ouvrir ses dossiers"
 
-#: src/ssh_ui.rs:488
+#: src/ssh_ui.rs:499
 msgid "Its RemoteCommand prevents it. Lifts it for sftp only, on all servers"
 msgstr "Son RemoteCommand l'empêche. Le lève pour sftp seulement, sur tous les serveurs"
 
-#: src/ssh_ui.rs:491
+#: src/ssh_ui.rs:502
 #, rust-format
 msgid "Also changes: {}"
 msgstr "Change aussi : {}"
@@ -7618,3 +7664,8 @@ msgid_plural "{count} unresolved conflicts: save refused"
 msgstr[0] "{count} conflit non résolu : enregistrement refusé"
 msgstr[1] "{count} conflits non résolus : enregistrement refusé"
 
+#~ msgid "the one from yazi.toml"
+#~ msgstr "celui de yazi.toml"
+
+#~ msgid "micro from yazi.toml, otherwise $EDITOR"
+#~ msgstr "micro de yazi.toml, sinon $EDITOR"
