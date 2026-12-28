@@ -1297,8 +1297,15 @@ mod tests {
 
     #[test]
     fn programme_et_binaire() {
-        let c = Card::open(&std::env::current_exe().unwrap()).unwrap();
-        assert!(c.ready() && c.sub == "Programme" && c.tags.contains(&"64 bits".to_string()), "{} {:?}", c.sub, c.tags);
+        let me = std::env::current_exe().unwrap();
+        // Pas de `readelf` sur un Mac : ses programmes ont la fiche générale.
+        if cfg!(target_os = "macos") {
+            let c = Card::plain(&me);
+            assert!(Card::open(&me).is_none() && c.sub.starts_with("Mach-O"), "{}", c.sub);
+        } else {
+            let c = Card::open(&me).unwrap();
+            assert!(c.ready() && c.sub == "Programme" && c.tags.contains(&"64 bits".to_string()), "{} {:?}", c.sub, c.tags);
+        }
         let f = std::env::temp_dir().join(format!("ac-fiche-{}.bin", std::process::id()));
         std::fs::write(&f, b"\0\x01ABC\xff").unwrap();
         assert!(Card::open(&f).is_none());
