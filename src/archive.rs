@@ -368,7 +368,7 @@ fn tar(file: &Path) -> Result<Members, String> {
     let (o, m) = mtree(file)?;
     // Lue sans 7-Zip, une archive chiffrée s'arrête à son premier fichier.
     #[cfg(target_os = "macos")]
-    if !o.status.success() && String::from_utf8_lossy(&o.stderr).contains("assphrase") {
+    if !o.status.success() && ["assphrase", "encrypted"].iter().any(|k| String::from_utf8_lossy(&o.stderr).contains(k)) {
         return Err(tr!("encrypted archive").into());
     }
     if m.is_empty() && !o.status.success() {
