@@ -37,6 +37,9 @@ pub struct Nav {
 }
 
 fn home_trash() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    return home().join(".Trash");
+    #[cfg(not(target_os = "macos"))]
     std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".local/share")).join("Trash")
 }
 
@@ -316,6 +319,9 @@ pub struct App {
     /// Choix d'un chemin pour un champ, et si une boîte est ouverte.
     pub picker: Option<(crate::pick::Target, Box<crate::pick::Picker>)>,
     pub picking: bool,
+    /// Prévenu qu'un programme tourne encore dans un terminal.
+    #[cfg(target_os = "macos")]
+    warned: bool,
     pub viewer: Option<Viewer>,
     diff: Option<Box<crate::diff::Diff>>,
     quick: bool,
@@ -495,6 +501,8 @@ impl App {
             dialog: None,
             picker: None,
             picking: false,
+            #[cfg(target_os = "macos")]
+            warned: false,
             find: FindUi::default(),
             viewer: None,
             diff: None,
@@ -1631,6 +1639,9 @@ impl App {
     }
 
     pub fn run(&mut self, c: Cmd) {
+        if !c.here() {
+            return;
+        }
         let s = self.focus;
         let in_archive = matches!(self.tab().src, Source::Archive(_));
         use Cmd::*;
@@ -1755,7 +1766,7 @@ impl App {
             EmptyTrash => {
                 let t = self.tab();
                 let root = crate::special::trash_root(&t.dir).map_or_else(home_trash, Path::to_path_buf);
-                let v = listing::read(&root.join("files")).unwrap_or_default();
+                let v = listing::read(&crate::special::files(&root)).unwrap_or_default();
                 if v.is_empty() {
                     return self.say(tr!("The trash is empty"));
                 }
@@ -2051,7 +2062,7 @@ impl App {
             GoPath => self.panels[s].path_edit = Some((crate::net::shown(&self.tab().dir).unwrap_or_else(|| self.tab().dir.display().to_string()), true)),
             GoHome => self.cd(home()),
             GoRoot => self.cd("/".into()),
-            GoTrash => self.cd(home_trash().join("files")),
+            GoTrash => self.cd(crate::special::files(&home_trash())),
             FollowLink => {
                 if let Some(p) = self.tab().current_path() {
                     match std::fs::canonicalize(&p) {
@@ -2893,6 +2904,11 @@ impl App {
     }
 
     fn quit(&mut self) {
+        // Sans gardien, un programme lancé dans un terminal s'arrêterait avec nous.
+        #[cfg(target_os = "macos")]
+        if !self.quitting && !std::mem::replace(&mut self.warned, true) && let Some(p) = self.panels.iter().flat_map(|p| &p.tabs).filter_map(|t| t.term()).find_map(|t| t.busy()) {
+            return self.warn(tr!("{p} is still running in a terminal: quit again to end it"));
+        }
         if self.running() && !self.quitting {
             self.dialog = Some(Dialog::Quit);
         } else {
@@ -3759,6 +3775,11 @@ const PLANK: usize = 2048;
 
 impl eframe::App for App {
     fn raw_input_hook(&mut self, ctx: &Context, raw: &mut egui::RawInput) {
+        #[cfg(target_os = "macos")]
+        {
+            let grab = self.grab();
+            crate::mac::keys(raw, grab && self.viewer.is_none() && self.map.is_none() && self.tab().term().is_some(), !grab);
+        }
         // La planche de lettres d'egui prend toute la largeur permise par la
         // carte, soit 8 Mo de vide : 2048 suffit. La vraie limite, utile aux
         // images, est remise dès le début de `ui`.
@@ -4110,12 +4131,17 @@ fn around(p: &egui::Painter, r: Rect, holes: [Option<Rect>; 2], c: egui::Color32
 }
 
 // ----------------------------------------------------------- surveillance
+#[cfg(target_os = "macos")]
+use crate::mac::Watcher;
+
 /// inotify sur les deux dossiers affichés, le thème et les réglages, rien de plus.
+#[cfg(not(target_os = "macos"))]
 struct Watcher {
     w: inotify::Watches,
     map: Arc<Mutex<Vec<(inotify::WatchDescriptor, PathBuf, [bool; 2])>>>,
 }
 
+#[cfg(not(target_os = "macos"))]
 impl Watcher {
     fn start(tx: Sender<Msg>, ctx: Context) -> Option<Watcher> {
         let mut ino = inotify::Inotify::init().ok()?;

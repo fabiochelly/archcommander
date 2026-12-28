@@ -111,6 +111,7 @@ fn unmake_far(at: &Path, of: Option<&Path>) -> Res {
     if ok { fs::remove_file(at) } else { Err(kept()) }
 }
 
+#[cfg(not(target_os = "macos"))]
 /// Corbeilles où ce chemin a pu aller : celle du compte, et celles des volumes.
 fn bins(at: &Path) -> Vec<PathBuf> {
     let me = rustix::process::getuid().as_raw();
@@ -121,8 +122,13 @@ fn bins(at: &Path) -> Vec<PathBuf> {
 
 /// L'élément de la corbeille qui était en `at`.
 fn in_trash(at: &Path, ino: u64) -> Option<PathBuf> {
+    #[cfg(target_os = "macos")]
+    return crate::mac::in_trash(at, ino);
+    #[cfg(not(target_os = "macos"))]
+    {
     use std::os::unix::fs::DirEntryExt;
     bins(at).iter().flat_map(|b| fs::read_dir(b).into_iter().flatten().flatten()).filter(|e| e.ino() == ino).map(|e| e.path()).find(|p| crate::special::origin(p).is_ok_and(|o| o == at))
+    }
 }
 
 impl Runner<'_> {
@@ -196,7 +202,7 @@ impl Runner<'_> {
                 if m.is_dir() && fs::remove_dir(at).is_ok() || m.is_file() && m.len() == 0 && fs::remove_file(at).is_ok() {
                     return Ok(());
                 }
-                trash::delete(at).map_err(|e| other(e.to_string()))
+                crate::special::throw(at).map_err(other)
             }
             Trace::Trashed { at, ino } => {
                 let p = in_trash(at, *ino).ok_or_else(|| other(tr!("no longer in the trash")))?;

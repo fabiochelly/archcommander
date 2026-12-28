@@ -146,6 +146,10 @@ fn threads(k: &Kind) -> usize {
     if let n @ 1.. = tests::FILS.load(Relaxed) {
         return n;
     }
+    // Un Mac n'a guère que des SSD : quatre fils partout.
+    if cfg!(target_os = "macos") {
+        return crate::util::cores().clamp(1, 4);
+    }
     const BTRFS: i64 = 0x9123_683e;
     let far = if let Kind::Copy { dest, .. } = k {
         // La cible peut ne pas exister encore.
@@ -325,11 +329,16 @@ impl Drop for Turn {
 
 /// Même disque, dont les copies partagent les données au lieu d'occuper de la place.
 fn shared(a: &Path, b: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    return rustix::fs::statfs(a).is_ok_and(|s| s.f_fstypename.iter().map(|c| *c as u8).take(5).eq(*b"apfs\0")) && fs::metadata(a).ok().zip(fs::metadata(b).ok()).is_some_and(|(a, b)| a.dev() == b.dev());
+    #[cfg(not(target_os = "macos"))]
+    {
     const CLONE: [i64; 2] = [0x9123_683e, 0x5846_5342]; // btrfs, xfs
     match (rustix::fs::statfs(a), rustix::fs::statfs(b)) {
         // Les sous-volumes ont chacun leur numéro : comparer le disque lui-même.
         (Ok(a), Ok(b)) => CLONE.contains(&(a.f_type as i64)) && (a.f_type, a.f_blocks) == (b.f_type, b.f_blocks),
         _ => false,
+    }
     }
 }
 
@@ -376,11 +385,14 @@ impl Drop for Secret {
     }
 }
 
+/// Ce que répond un disque qui ne sait pas renommer sans écraser.
+const NO_EXCL: rustix::io::Errno = if cfg!(target_os = "macos") { rustix::io::Errno::NOTSUP } else { rustix::io::Errno::NOSYS };
+
 pub fn rename_noreplace(a: &Path, b: &Path) -> Res {
     match rustix::fs::renameat_with(CWD, a, CWD, b, RenameFlags::NOREPLACE) {
         Ok(()) => Ok(()),
         // Système de fichiers sans RENAME_NOREPLACE (réseau, vieux FUSE).
-        Err(rustix::io::Errno::INVAL | rustix::io::Errno::NOSYS) => {
+        Err(e) if matches!(e, rustix::io::Errno::INVAL | rustix::io::Errno::NOSYS) || e == NO_EXCL => {
             match fs::symlink_metadata(b) {
                 Ok(_) => Err(io::ErrorKind::AlreadyExists.into()),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => fs::rename(a, b),
@@ -432,9 +444,13 @@ impl<'a> Runner<'a> {
         *self.j.current.lock().unwrap() = tr!("writing to disk…").into();
         (self.wake)();
         for (_, f) in &disks {
-            if let Err(e) = rustix::fs::syncfs(f) {
+            #[cfg(not(target_os = "macos"))]
+            let r = rustix::fs::syncfs(f).map_err(io::Error::from);
+            #[cfg(target_os = "macos")]
+            let r = crate::mac::flush(f);
+            if let Err(e) = r {
                 // Même après une annulation, cela doit se savoir.
-                self.j.errors.lock().unwrap().push(tr!("The destination disk did not confirm the write, the originals are kept: {}", explain(&e.into())));
+                self.j.errors.lock().unwrap().push(tr!("The destination disk did not confirm the write, the originals are kept: {}", explain(&e)));
                 return;
             }
         }
@@ -715,10 +731,10 @@ impl<'a> Runner<'a> {
                     }
                     self.label(&p);
                     let ino = fs::symlink_metadata(&p).map_or(0, |m| m.ino());
-                    match trash::delete(&p) {
+                    match crate::special::throw(&p) {
                         Err(e) => {
                             let k = if parent_writable(&p) { io::ErrorKind::Other } else { io::ErrorKind::PermissionDenied };
-                            self.fail(&p, &io::Error::new(k, e.to_string()));
+                            self.fail(&p, &io::Error::new(k, e));
                         }
                         Ok(()) => self.note(undo::Trace::Trashed { at: p, ino }),
                     }
@@ -742,8 +758,8 @@ impl<'a> Runner<'a> {
                 }
             }
             Kind::EmptyTrash(root) => {
-                let list = |d: &str| -> Vec<PathBuf> { fs::read_dir(root.join(d)).into_iter().flatten().flatten().map(|e| e.path()).collect() };
-                let v = list("files");
+                let list = |d: PathBuf| -> Vec<PathBuf> { fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect() };
+                let v = list(crate::special::files(&root));
                 self.j.fixed.store(true, Relaxed);
                 self.j.total.store(v.len() as u64, Relaxed);
                 for p in self.as_root(v, false) {
@@ -758,7 +774,7 @@ impl<'a> Runner<'a> {
                     self.j.done.fetch_add(1, Relaxed);
                 }
                 // Fiches dont l'élément n'existe plus.
-                for i in list("info") {
+                for i in list(root.join("info")) {
                     let gone = i.file_stem().is_some_and(|n| fs::symlink_metadata(root.join("files").join(n)).is_err());
                     if gone && i.extension().is_some_and(|x| x == "trashinfo") {
                         let _ = fs::remove_file(i);
@@ -1489,9 +1505,9 @@ impl<'a> Runner<'a> {
         }
     }
 
-    fn data(&self, s: &Path, tmp: &Path, sm: &fs::Metadata) -> Res {
-        let mut i = File::open(s)?;
-        let mut o = OpenOptions::new().write(true).create_new(true).mode(0o600).open(tmp)?;
+    /// Laisse le noyau copier. Faux : il ne l'a pas fait, tout reste à lire et à écrire.
+    #[cfg(not(target_os = "macos"))]
+    fn kernel_copy(&self, i: &File, o: &File, sm: &fs::Metadata) -> Res<bool> {
         // btrfs / xfs : clone instantané, sans dupliquer les données.
         let pair = (sm.dev(), o.metadata()?.dev());
         // Un disque qui refuse une fois refuse toujours : ne pas redemander.
@@ -1505,13 +1521,15 @@ impl<'a> Runner<'a> {
                 }
             }
         };
-        if !skip(0) && rustix::fs::ioctl_ficlone(&o, &i).map_err(|e| note(0, e)).is_ok() {
+        if !skip(0) && rustix::fs::ioctl_ficlone(o, i).map_err(|e| note(0, e)).is_ok() {
             self.j.done.fetch_add(sm.len(), Relaxed);
-        } else {
+            return Ok(true);
+        }
+        {
             let mut copied = 0u64;
             while !skip(1) {
                 self.check()?;
-                match rustix::fs::copy_file_range(&i, None, &o, None, 8 << 20) {
+                match rustix::fs::copy_file_range(i, None, o, None, 8 << 20) {
                     Ok(0) => break,
                     Ok(n) => {
                         copied += n as u64;
@@ -1525,24 +1543,40 @@ impl<'a> Runner<'a> {
                     }
                 }
             }
-            // Repli lecture/écriture : disques différents, ou fichiers virtuels
-            // pour lesquels copy_file_range rend 0.
-            if copied == 0 {
-                // Un tampon par fil, gardé d'un fichier à l'autre.
-                thread_local!(static BUF: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(vec![]) });
-                BUF.with_borrow_mut(|b| -> Res {
-                    b.resize(1 << 20, 0);
-                    loop {
-                        self.check()?;
-                        let n = i.read(b)?;
-                        if n == 0 {
-                            return Ok(());
-                        }
-                        o.write_all(&b[..n])?;
-                        self.j.done.fetch_add(n as u64, Relaxed);
+            Ok(copied > 0)
+        }
+    }
+
+    fn data(&self, s: &Path, tmp: &Path, sm: &fs::Metadata) -> Res {
+        let mut i = File::open(s)?;
+        #[cfg(target_os = "macos")]
+        if crate::mac::clone(&i, tmp) {
+            self.j.done.fetch_add(sm.len(), Relaxed);
+            crate::admin::adopt(tmp);
+            return Ok(());
+        }
+        let mut o = OpenOptions::new().write(true).create_new(true).mode(0o600).open(tmp)?;
+        #[cfg(not(target_os = "macos"))]
+        let copied = self.kernel_copy(&i, &o, sm)?;
+        #[cfg(target_os = "macos")]
+        let copied = false;
+        // Repli lecture/écriture : disques différents, ou fichiers virtuels
+        // pour lesquels copy_file_range rend 0.
+        if !copied {
+            // Un tampon par fil, gardé d'un fichier à l'autre.
+            thread_local!(static BUF: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(vec![]) });
+            BUF.with_borrow_mut(|b| -> Res {
+                b.resize(1 << 20, 0);
+                loop {
+                    self.check()?;
+                    let n = i.read(b)?;
+                    if n == 0 {
+                        return Ok(());
                     }
-                })?;
-            }
+                    o.write_all(&b[..n])?;
+                    self.j.done.fetch_add(n as u64, Relaxed);
+                }
+            })?;
         }
         copy_xattrs(&i, &o);
         crate::admin::adopt(tmp);
@@ -1577,8 +1611,11 @@ fn close(o: File) -> Res {
     use std::os::fd::IntoRawFd;
     const FUSE: i64 = 0x6573_5546;
     // `syncfs` ne va pas jusqu'au programme qui tient un tel montage (gvfs, sshfs).
-    if rustix::fs::fstatfs(&o).is_ok_and(|s| s.f_type as i64 == FUSE) {
+    // macOS : par précaution pour tous, voir `mac::flush`.
+    if cfg!(target_os = "macos") || rustix::fs::fstatfs(&o).is_ok_and(|s| s.f_type as i64 == FUSE) {
         match o.sync_all() {
+            #[cfg(target_os = "macos")]
+            Err(e) if e.raw_os_error() == Some(libc::ENOTSUP) => {}
             Err(e) if !matches!(e.raw_os_error(), Some(libc::EOPNOTSUPP | libc::ENOSYS | libc::EINVAL)) => return Err(e),
             _ => {}
         }
@@ -1592,9 +1629,13 @@ fn close(o: File) -> Res {
 
 /// Tous les points de montage.
 fn mounts() -> Res<Vec<PathBuf>> {
+    #[cfg(target_os = "macos")]
+    return Ok(crate::mac::volumes().into_iter().map(|v| v.at).collect());
+    #[cfg(not(target_os = "macos"))]
     Ok(mount_points(&fs::read("/proc/self/mountinfo")?))
 }
 
+#[cfg(not(target_os = "macos"))]
 fn mount_points(table: &[u8]) -> Vec<PathBuf> {
     use std::os::unix::ffi::OsStringExt;
     // Espaces et autres y sont écrits en octal : « \040 ».
@@ -1642,6 +1683,10 @@ fn stamp(f: &File, m: &fs::Metadata) {
 }
 
 pub fn copy_xattrs(i: &File, o: &File) {
+    #[cfg(target_os = "macos")]
+    return crate::mac::copy_attributes(i, o);
+    #[cfg(not(target_os = "macos"))]
+    {
     let mut names = [0u8; 4096];
     let Ok(n) = rustix::fs::flistxattr(i, &mut names[..]) else { return };
     for name in names[..n].split(|b| *b == 0).filter(|n| n.starts_with(b"user.")) {
@@ -1650,11 +1695,18 @@ pub fn copy_xattrs(i: &File, o: &File) {
             let _ = rustix::fs::fsetxattr(o, name, &v[..k], rustix::fs::XattrFlags::empty());
         }
     }
+    }
 }
 
 /// Attend la fin du programme, au plus `ms` millisecondes.
 pub fn wait_exit(c: &std::process::Child, ms: i32) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = c;
+        std::thread::sleep(Duration::from_millis(ms.clamp(1, 5) as u64));
+    }
     // SAFETY : simples appels système ; le descripteur est refermé ici.
+    #[cfg(not(target_os = "macos"))]
     unsafe {
         let fd = libc::syscall(libc::SYS_pidfd_open, c.id() as libc::pid_t, 0) as libc::c_int;
         if fd < 0 {

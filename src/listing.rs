@@ -2,7 +2,9 @@
 
 use crate::index::{child_key, path_key, Dir, Key};
 use crate::util::{natural, split_ext};
-use rustix::fs::{statx, AtFlags, FileType, StatxFlags};
+use rustix::fs::{AtFlags, FileType};
+#[cfg(not(target_os = "macos"))]
+use rustix::fs::{statx, StatxFlags};
 use rayon::prelude::*;
 use std::cmp::Ordering;
 use std::ffi::{OsStr, OsString};
@@ -53,6 +55,7 @@ fn from_os(name: &OsStr) -> (String, Option<OsString>) {
     }
 }
 
+#[cfg(not(target_os = "macos"))]
 fn stat_at(fd: impl std::os::fd::AsFd, name: &OsStr, parent: Key) -> Option<Entry> {
     let want = StatxFlags::BASIC_STATS | StatxFlags::BTIME;
     let mut st = statx(&fd, name, AtFlags::SYMLINK_NOFOLLOW, want).ok()?;
@@ -77,6 +80,35 @@ fn stat_at(fd: impl std::os::fd::AsFd, name: &OsStr, parent: Key) -> Option<Entr
         btime: if st.stx_mask & StatxFlags::BTIME.bits() != 0 { st.stx_btime.tv_sec } else { 0 },
         unknown: false,
         mode: st.stx_mode as u32,
+        key: if is_dir { name.as_bytes().split(|b| *b == b'/').fold(parent, child_key) } else { 0 },
+    })
+}
+
+#[cfg(target_os = "macos")]
+fn stat_at(fd: impl std::os::fd::AsFd, name: &OsStr, parent: Key) -> Option<Entry> {
+    use rustix::fs::statat;
+    let mut st = statat(&fd, name, AtFlags::SYMLINK_NOFOLLOW).ok()?;
+    let link = FileType::from_raw_mode(st.st_mode) == FileType::Symlink;
+    let mut broken = false;
+    if link {
+        match statat(&fd, name, AtFlags::empty()) {
+            Ok(t) => st = t,
+            Err(_) => broken = true,
+        }
+    }
+    let is_dir = !broken && FileType::from_raw_mode(st.st_mode) == FileType::Directory;
+    let (n, raw) = from_os(name);
+    Some(Entry {
+        name: n,
+        raw,
+        is_dir,
+        link,
+        broken,
+        size: if is_dir { 0 } else { st.st_size as u64 },
+        mtime: st.st_mtime,
+        btime: st.st_birthtime,
+        unknown: false,
+        mode: st.st_mode as u32,
         key: if is_dir { name.as_bytes().split(|b| *b == b'/').fold(parent, child_key) } else { 0 },
     })
 }

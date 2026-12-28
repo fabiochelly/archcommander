@@ -814,7 +814,7 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
             v.push((Icon::Add, tr!("New…").into(), tr!("Adds a connection to ~/.ssh/config (F7)"), th.accent, true, Cmd::SshNew));
             v.push((Icon::Pencil, tr!("Edit…").into(), tr!("Name, address, user, port, key and password of this connection (F4)"), th.accent, true, Cmd::SshEdit));
             v.push((Icon::EmptyTrash, tr!("Delete…").into(), tr!("Removes this connection from ~/.ssh/config, after confirmation (Del)"), th.red, true, Cmd::Trash));
-        } else {
+        } else if Cmd::Network.here() {
             v.push((Icon::Network, tr!("Network…").into(), tr!("Nearby devices and shares, or an address to type"), th.accent, true, Cmd::Network));
         }
         if let Some((i, s, tip, c)) = tab.place().and_then(crate::places::Place::actions) {
@@ -822,7 +822,7 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
         }
     } else if !matches!(tab.src, Source::Dir) {
     } else if let Some(root) = crate::special::trash_root(&tab.dir) {
-        let top = tab.dir.parent() == Some(root);
+        let top = tab.dir == crate::special::files(root);
         v.push((Icon::EmptyTrash, tr!("Empty the trash").into(), tr!("Permanently deletes everything in it, after confirmation"), th.red, !top || !tab.entries.is_empty(), Cmd::EmptyTrash));
         if top {
             let n = tab.marks.len();
@@ -1887,6 +1887,15 @@ pub fn menu_items(
     enabled: &dyn Fn(crate::cmd::Cmd) -> bool,
     checked: &dyn Fn(crate::cmd::Cmd) -> Option<bool>,
 ) -> Option<crate::cmd::Cmd> {
+    // Sans les commandes absentes de ce système, ni les traits qu'elles laissent seuls.
+    #[cfg(target_os = "macos")]
+    let kept = {
+        let mut v: Vec<_> = items.iter().copied().filter(|c| c.is_none_or(crate::cmd::Cmd::here)).collect();
+        v.dedup_by(|a, b| a.is_none() && b.is_none());
+        v
+    };
+    #[cfg(target_os = "macos")]
+    let items = &kept[kept.iter().take_while(|c| c.is_none()).count()..];
     const ROW: f32 = 30.0;
     let font = egui::TextStyle::Body.resolve(ui.style());
     let small = FontId::proportional(font.size - 1.5);

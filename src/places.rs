@@ -180,6 +180,24 @@ fn shares(marks: &[(String, PathBuf)]) -> Vec<Place> {
 /// Tout ce qu'il y a à montrer, les deux niveaux ensemble (voir `level`).
 /// `marks` : partages connus par les favoris.
 fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = marks;
+        let mut v = vec![
+            Place::new(What::Root, tr!("System"), "/", Some("/".into())),
+            Place::new(What::Home, tr!("Home folder"), tilde(&home()), Some(home())),
+        ];
+        v.extend(crate::mac::volumes().into_iter().filter(|x| x.at.starts_with("/Volumes")).map(|x| {
+            let name = x.at.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            let info = format!("{}, {}", x.kind, x.at.display());
+            // Ni place libre ni lecture : un serveur muet bloquerait tout.
+            if x.local { Place::new(What::Volume(x.dev), name, info, Some(x.at)) } else { Place { what: What::Volume(x.dev), label: name, info, at: Some(x.at), space: None } }
+        }));
+        v.push(Place::new(What::Trash, tr!("Trash"), "", None));
+        return v;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
     let table = std::fs::read_to_string("/proc/self/mountinfo").unwrap_or_default();
     let root = root_device(&table);
     let mut v = vec![
@@ -204,12 +222,15 @@ fn gather(marks: &[(String, PathBuf)]) -> Vec<Place> {
     v.push(Place::new(What::Trash, tr!("Trash"), "", None));
     v.extend(ssh);
     v
+    }
 }
 
 /// Ce qui change quand un disque arrive, part, se monte ou se démonte.
 fn stamp() -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = rustc_hash::FxHasher::default();
+    #[cfg(target_os = "macos")]
+    crate::mac::volumes().iter().for_each(|v| v.at.hash(&mut h));
     std::fs::read("/proc/self/mountinfo").unwrap_or_default().hash(&mut h);
     let mut d: Vec<_> = std::fs::read_dir("/sys/class/block").into_iter().flatten().flatten().map(|e| e.file_name()).collect();
     d.sort();

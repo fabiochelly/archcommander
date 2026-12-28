@@ -40,6 +40,9 @@ struct Shared {
     ctx: Context,
     file: File,
     /// Réveille le fil de lecture.
+    #[cfg(target_os = "macos")]
+    wake: crate::mac::Wake,
+    #[cfg(not(target_os = "macos"))]
     wake: OwnedFd,
     /// Écritures que le pty n'a pas encore pu prendre.
     queue: Mutex<std::collections::VecDeque<u8>>,
@@ -97,7 +100,10 @@ impl Shared {
     }
 
     fn poke(&self) {
+        #[cfg(not(target_os = "macos"))]
         let _ = rustix::io::write(&self.wake, &1u64.to_ne_bytes());
+        #[cfg(target_os = "macos")]
+        let _ = rustix::io::write(self.wake.door(), &1u64.to_ne_bytes());
     }
 }
 
@@ -251,6 +257,9 @@ impl Shell {
         let sh = Arc::new(Shared {
             ctx: ctx.clone(),
             file: pty,
+            #[cfg(target_os = "macos")]
+            wake: crate::mac::Wake::new()?,
+            #[cfg(not(target_os = "macos"))]
             wake: rustix::event::eventfd(0, rustix::event::EventfdFlags::NONBLOCK | rustix::event::EventfdFlags::CLOEXEC)?,
             queue: Default::default(),
             shell,
@@ -331,7 +340,11 @@ impl Shell {
 
     /// Dossier où se trouve le shell.
     pub fn cwd(&self) -> Option<PathBuf> {
-        std::fs::read_link(format!("/proc/{}/cwd", self.sh.shell)).ok().filter(|d| d.is_dir())
+        #[cfg(target_os = "macos")]
+        let d = crate::mac::cwd(self.sh.shell);
+        #[cfg(not(target_os = "macos"))]
+        let d = std::fs::read_link(format!("/proc/{}/cwd", self.sh.shell)).ok();
+        d.filter(|d| d.is_dir())
     }
 
     /// Programme en cours, autre que le shell.
@@ -448,7 +461,8 @@ impl Shell {
     fn handle(&mut self, e: Event, alt: bool) {
         match e {
             Event::Text(t) => {
-                let b = if alt { format!("\x1b{t}") } else { t };
+                // Option sert à écrire « { » ou « @ » sur un clavier de Mac.
+                let b = if alt && !cfg!(target_os = "macos") { format!("\x1b{t}") } else { t };
                 self.type_in(b.as_bytes());
             }
             // Ctrl+C interrompt toujours ; Super+C passe par `copy`.
@@ -916,25 +930,33 @@ fn copied(t: &mut Term<Proxy>, s: &Shared) -> Option<String> {
 fn spawn(dir: &Path) -> std::io::Result<(File, i32)> {
     use rustix::pty::OpenptFlags;
     use std::os::unix::process::CommandExt;
-    let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC;
+    let flags = OpenptFlags::RDWR | OpenptFlags::NOCTTY;
+    #[cfg(not(target_os = "macos"))]
+    let flags = flags | OpenptFlags::CLOEXEC;
     let pty = rustix::pty::openpt(flags)?;
     rustix::pty::grantpt(&pty)?;
     rustix::pty::unlockpt(&pty)?;
+    #[cfg(not(target_os = "macos"))]
     let user = rustix::pty::ioctl_tiocgptpeer(&pty, flags)?;
+    #[cfg(target_os = "macos")]
+    let user = crate::mac::pty_user(&pty)?;
     if let Ok(mut t) = rustix::termios::tcgetattr(&user) {
         t.input_modes |= rustix::termios::InputModes::IUTF8;
         let _ = rustix::termios::tcsetattr(&user, rustix::termios::OptionalActions::Now, &t);
     }
     rustix::termios::tcsetwinsize(&pty, rustix::termios::Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
     let shell = std::env::var_os("SHELL").filter(|s| !s.is_empty()).unwrap_or("/bin/sh".into());
-    let mut c = std::process::Command::new(shell);
+    let mut c = std::process::Command::new(&shell);
+    // Shell de connexion, comme dans Terminal : son PATH vient de là.
+    #[cfg(target_os = "macos")]
+    c.arg0(format!("-{}", Path::new(&shell).file_name().unwrap_or_default().to_string_lossy()));
     c.current_dir(if dir.is_dir() { dir } else { Path::new("/") });
     c.env("TERM", "xterm-256color").env("COLORTERM", "truecolor").env("TERM_PROGRAM", "ArchCommander");
     c.env_remove("XDG_ACTIVATION_TOKEN").env_remove("DESKTOP_STARTUP_ID").env_remove("TMUX").env_remove("TMUX_PANE");
     c.stdin(user.try_clone()?).stdout(user.try_clone()?).stderr(user);
     unsafe {
         c.pre_exec(|| {
-            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY, 0) < 0 {
+            if libc::setsid() < 0 || libc::ioctl(0, libc::TIOCSCTTY as _, 0) < 0 {
                 return Err(std::io::Error::last_os_error());
             }
             for s in [libc::SIGCHLD, libc::SIGHUP, libc::SIGINT, libc::SIGQUIT, libc::SIGTERM, libc::SIGALRM] {
@@ -979,6 +1001,9 @@ fn agent_of(n: u8) -> Agent {
 }
 
 fn comm(pid: i32) -> String {
+    #[cfg(target_os = "macos")]
+    return crate::mac::comm(pid).unwrap_or_default();
+    #[cfg(not(target_os = "macos"))]
     std::fs::read_to_string(format!("/proc/{pid}/comm")).map(|s| s.trim().to_string()).unwrap_or_default()
 }
 
@@ -1066,6 +1091,10 @@ fn pump(term: &FairMutex<Term<Proxy>>, s: &Shared, screen: Vec<u8>) {
     use rustix::event::{poll, PollFd, PollFlags, Timespec};
     let mut parser: Processor = Processor::new();
     let mut buf = vec![0u8; 32 << 10];
+    // macOS : la fin du shell ferme le pty, ce qui suffit à la voir.
+    #[cfg(target_os = "macos")]
+    let child = None::<OwnedFd>;
+    #[cfg(not(target_os = "macos"))]
     let child = rustix::process::Pid::from_raw(s.shell).and_then(|p| rustix::process::pidfd_open(p, rustix::process::PidfdFlags::empty()).ok());
     // État de Claude à revoir quand l'écran se sera posé.
     let mut look: Option<Instant> = None;
@@ -1194,6 +1223,11 @@ fn pump(term: &FairMutex<Term<Proxy>>, s: &Shared, screen: Vec<u8>) {
     }
     s.exited.store(true, Relaxed);
     s.ctx.request_repaint();
+    #[cfg(target_os = "macos")]
+    if quit {
+        return crate::mac::finish(s.shell, s.front.load(Relaxed));
+    }
+    #[cfg(not(target_os = "macos"))]
     if quit && let Some(c) = &child {
         // Trois secondes pour finir proprement, puis on force.
         let end = Instant::now() + Duration::from_secs(3);

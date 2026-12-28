@@ -210,7 +210,8 @@ fn library() -> Option<&'static Turbo> {
         // SAFETY : noms et signatures de turbojpeg.h, stables depuis la 1.4 ; la
         // bibliothèque n'est jamais refermée.
         unsafe {
-            let l = libc::dlopen(c"libturbojpeg.so.0".as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
+            let name = if cfg!(target_os = "macos") { c"/opt/homebrew/lib/libturbojpeg.0.dylib" } else { c"libturbojpeg.so.0" };
+            let l = libc::dlopen(name.as_ptr(), libc::RTLD_NOW | libc::RTLD_LOCAL);
             if l.is_null() {
                 return None;
             }

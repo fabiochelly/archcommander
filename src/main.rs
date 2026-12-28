@@ -1,5 +1,8 @@
 //! ArchCommander : gestionnaire de fichiers à deux panneaux.
 
+// Ce que la version macOS n'offre pas reste compilé, sans servir.
+#![cfg_attr(target_os = "macos", allow(dead_code, unused_imports))]
+
 use i18n::{tr, tr_noop};
 mod admin;
 mod admin_ui;
@@ -20,8 +23,11 @@ mod fuzzy;
 mod hover;
 mod icons;
 mod index;
+#[cfg_attr(target_os = "macos", path = "mac/keeper.rs")]
 mod keeper;
 mod listing;
+#[cfg(target_os = "macos")]
+mod mac;
 mod map;
 mod meta;
 mod net;
@@ -36,7 +42,9 @@ mod pick;
 mod places;
 mod panel;
 mod prefs;
+#[cfg(not(target_os = "macos"))]
 mod ram;
+#[cfg_attr(target_os = "macos", path = "mac/ram_ui.rs")]
 mod ram_ui;
 mod rename;
 mod rename_ui;
@@ -56,6 +64,8 @@ const USAGE: &str = tr_noop!("archcommander [LEFT_FOLDER] [RIGHT_FOLDER]\n  --la
 
 fn main() -> eframe::Result {
     let started = std::time::Instant::now();
+    #[cfg(target_os = "macos")]
+    mac::environment();
     // La langue d'abord : tout le reste peut avoir quelque chose à dire.
     i18n::init(config::lang_dir(), &config::Config::load().0.langue);
     let (mut probe, mut watch, mut waste) = (false, false, false);
@@ -103,6 +113,7 @@ fn main() -> eframe::Result {
     }
     // Les gros blocs sont rendus au système dès qu'ils sont libérés.
     // SAFETY : réglage de l'allocateur, avant tout autre thread.
+    #[cfg(not(target_os = "macos"))]
     unsafe {
         libc::mallopt(libc::M_MMAP_THRESHOLD, 1 << 20);
         libc::mallopt(libc::M_TRIM_THRESHOLD, 4 << 20);

@@ -8,7 +8,7 @@ macro_rules! cmds {
         impl Cmd {
             pub const ALL: &[Cmd] = &[$(Cmd::$id),*];
             pub fn label(self) -> &'static str { match self { $(Cmd::$id => tr!($label)),* } }
-            pub fn keys(self) -> &'static str { match self { $(Cmd::$id => tr!($keys)),* } }
+            fn linux_keys(self) -> &'static str { match self { $(Cmd::$id => tr!($keys)),* } }
         }
     };
 }
@@ -264,6 +264,18 @@ pub const CONTEXT_IMAGE: &[Option<Cmd>] = &[
 pub const CONTEXT_PLACES: &[Option<Cmd>] = &[Some(Open), Some(Eject), None, Some(SshNew), Some(SshEdit), None, Some(Network), Some(Refresh)];
 
 impl Cmd {
+    pub fn keys(self) -> &'static str {
+        #[cfg(target_os = "macos")]
+        return crate::mac::shown(self.linux_keys());
+        #[cfg(not(target_os = "macos"))]
+        self.linux_keys()
+    }
+
+    /// Existe sur ce système : la version macOS n'a ni mémoire, ni réseau, ni SSH.
+    pub const fn here(self) -> bool {
+        !cfg!(target_os = "macos") || !matches!(self, Memory | Network | SshNew | SshEdit)
+    }
+
     /// Icône Codicon (celles de VS Code), prise dans une police Nerd.
     pub fn icon(self) -> Option<char> {
         Some(match self {

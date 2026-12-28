@@ -197,7 +197,8 @@ impl Map {
         let base = if b.starts_with(b"ttcf") { int(12, 4) } else { Some(0) };
         let at = base.and_then(|o| Some((0..int(o + 4, 2)?).map(|i| o + 12 + 16 * i).find(|i| b.get(*i..i + 4) == Some(b"GSUB"))? + 3));
         let Some(at) = at else { return self };
-        const PAGE: usize = 4096;
+        // Celle des Mac à puce Apple, multiple de celle des autres.
+        const PAGE: usize = if cfg!(target_os = "macos") { 16384 } else { 4096 };
         // SAFETY : `at` est dans le fichier ; copie privée, encore à nous seuls.
         unsafe {
             let page = self.0.cast::<u8>().add(at / PAGE * PAGE).cast();
@@ -210,6 +211,8 @@ impl Map {
     }
     /// Oublie les pages lues ; elles reviendront du cache disque au besoin.
     pub fn forget(&self) {
+        // macOS reprend de lui-même les pages d'un fichier.
+        #[cfg(not(target_os = "macos"))]
         let _ = unsafe { rustix::mm::madvise(self.0, self.1, rustix::mm::Advice::LinuxDontNeed) };
     }
 }
@@ -335,7 +338,8 @@ pub fn needs_cjk(s: &str) -> bool {
 }
 
 pub fn add_cjk(d: &mut FontDefinitions) -> bool {
-    let Some(b) = first_existing(["/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc"]).and_then(|f| Map::open(&f)) else { return false };
+    const CJK: &str = if cfg!(target_os = "macos") { "/System/Library/Fonts/Supplemental/Arial Unicode.ttf" } else { "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc" };
+    let Some(b) = first_existing([CJK]).and_then(|f| Map::open(&f)) else { return false };
     d.font_data.insert("cjk".into(), Arc::new(FontData::from_blob(Arc::new(b), 0)));
     for l in d.families.values_mut() {
         l.push("cjk".into());
@@ -346,8 +350,13 @@ pub fn add_cjk(d: &mut FontDefinitions) -> bool {
 /// Polices installées qui ont ces caractères, dans l'ordre de fontconfig, comme
 /// le fait foot. Une centaine de millisecondes : jamais dans le fil d'affichage.
 pub fn seek_fonts(want: &[char]) -> Vec<(PathBuf, u32)> {
+    #[cfg(target_os = "macos")]
+    return crate::mac::seek_fonts(want);
+    #[cfg(not(target_os = "macos"))]
+    {
     let out = std::process::Command::new("fc-match").args(["-s", "monospace", "--format", "%{file}|%{index}|%{color}|%{outline}|%{charset}\n"]).output();
     out.map(|o| pick_fonts(&String::from_utf8_lossy(&o.stdout), want)).unwrap_or_default().into_iter().filter(|f| is_font(&f.0)).collect()
+    }
 }
 
 fn pick_fonts(list: &str, want: &[char]) -> Vec<(PathBuf, u32)> {

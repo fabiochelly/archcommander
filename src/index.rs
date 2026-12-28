@@ -15,11 +15,15 @@
 
 use rayon::prelude::*;
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
-use rustix::fs::{openat, statx, AtFlags, FileType, Mode, OFlags, RawDir, StatxFlags, CWD};
+use rustix::fs::{openat, AtFlags, FileType, Mode, OFlags, CWD};
+#[cfg(not(target_os = "macos"))]
+use rustix::fs::{statx, RawDir, StatxFlags};
+#[cfg(not(target_os = "macos"))]
 use std::cell::Cell;
 use std::ffi::{CString, OsStr};
 use std::hash::Hasher;
 use std::io::{Read, Write};
+#[cfg(not(target_os = "macos"))]
 use std::mem::MaybeUninit;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
@@ -83,7 +87,9 @@ struct Walk<'a> {
     stamp: u32,
 }
 
+#[cfg(not(target_os = "macos"))]
 const BUF: usize = 64 * 1024;
+#[cfg(not(target_os = "macos"))]
 thread_local! {
     static SCRATCH: Cell<Vec<MaybeUninit<u8>>> = const { Cell::new(Vec::new()) };
 }
@@ -93,15 +99,15 @@ fn open_dir(at: impl AsFd, name: &std::ffi::CStr) -> rustix::io::Result<OwnedFd>
 }
 
 impl Walk<'_> {
-    fn dir(&self, fd: OwnedFd, key: Key) -> Dir {
-        let mut tot = Dir { seen: self.stamp, ..Default::default() };
-        let mut subs: Vec<(CString, Key)> = Vec::new();
-
+    /// Ce que contient ce dossier-ci : compte les fichiers, note les sous-dossiers.
+    #[inline(always)]
+    #[cfg(not(target_os = "macos"))]
+    fn files(&self, fd: &OwnedFd, key: Key, tot: &mut Dir, subs: &mut Vec<(CString, Key)>) {
         let mut buf = SCRATCH.take();
         if buf.is_empty() {
             buf.resize(BUF, MaybeUninit::uninit());
         }
-        let mut it = RawDir::new(&fd, &mut buf);
+        let mut it = RawDir::new(fd, &mut buf);
         while let Some(e) = it.next() {
             let Ok(e) = e else { break };
             let name = e.file_name();
@@ -113,7 +119,7 @@ impl Walk<'_> {
             let mut size = None;
             if matches!(ty, FileType::RegularFile | FileType::Unknown) {
                 let want = StatxFlags::SIZE | StatxFlags::TYPE;
-                if let Ok(st) = statx(&fd, name, AtFlags::SYMLINK_NOFOLLOW | AtFlags::STATX_DONT_SYNC, want) {
+                if let Ok(st) = statx(fd, name, AtFlags::SYMLINK_NOFOLLOW | AtFlags::STATX_DONT_SYNC, want) {
                     ty = FileType::from_raw_mode(st.stx_mode as _);
                     size = Some(st.stx_size);
                 }
@@ -132,6 +138,39 @@ impl Walk<'_> {
         }
         drop(it);
         SCRATCH.set(buf);
+    }
+
+    #[cfg(target_os = "macos")]
+    fn files(&self, fd: &OwnedFd, key: Key, tot: &mut Dir, subs: &mut Vec<(CString, Key)>) {
+        let Ok(it) = rustix::fs::Dir::read_from(fd) else { return };
+        for e in it {
+            let Ok(e) = e else { break };
+            let (name, mut ty) = (e.file_name(), e.file_type());
+            let b = name.to_bytes();
+            if b == b"." || b == b".." {
+                continue;
+            }
+            let mut size = 0;
+            if matches!(ty, FileType::RegularFile | FileType::Unknown) && let Ok(st) = rustix::fs::statat(fd, name, AtFlags::SYMLINK_NOFOLLOW) {
+                (ty, size) = (FileType::from_raw_mode(st.st_mode), st.st_size as u64);
+            }
+            if ty == FileType::Directory {
+                let k = child_key(key, b);
+                if !self.skip.contains(&k) {
+                    subs.push((name.to_owned(), k));
+                }
+            } else {
+                tot.files += 1;
+                tot.size += if ty == FileType::RegularFile { size } else { 0 };
+            }
+        }
+    }
+
+    fn dir(&self, fd: OwnedFd, key: Key) -> Dir {
+        let mut tot = Dir { seen: self.stamp, ..Default::default() };
+        let mut subs: Vec<(CString, Key)> = Vec::new();
+
+        self.files(&fd, key, &mut tot, &mut subs);
         self.live.fetch_add(tot.size, Relaxed);
 
         if !self.cancel.load(Relaxed) {
@@ -189,8 +228,21 @@ fn scan(pool: &rayon::ThreadPool, path: &Path, skip: &FxHashSet<Key>, cancel: &A
     (!cancel.load(Relaxed)).then(|| (tot, w.out.into_iter().map(|m| m.into_inner().unwrap()).collect()))
 }
 
+#[cfg(target_os = "macos")]
+fn read_skips() -> Arc<FxHashSet<Key>> {
+    static LAST: Mutex<Option<(Instant, Arc<FxHashSet<Key>>)>> = Mutex::new(None);
+    let mut l = LAST.lock().unwrap();
+    if let Some((_, s)) = l.as_ref().filter(|x| x.0.elapsed() < Duration::from_millis(500)) {
+        return s.clone();
+    }
+    let s = Arc::new(crate::mac::skipped().iter().map(|p| path_key(p)).collect::<FxHashSet<_>>());
+    *l = Some((Instant::now(), s.clone()));
+    s
+}
+
 /// Points de montage à ne jamais traverser : pseudo-systèmes et réseau.
 /// Le noyau signale tout montage : la table n'est relue que dans ce cas.
+#[cfg(not(target_os = "macos"))]
 fn read_skips() -> Arc<FxHashSet<Key>> {
     static TABLE: Mutex<Option<(std::fs::File, Arc<FxHashSet<Key>>)>> = Mutex::new(None);
     let mut t = TABLE.lock().unwrap();
@@ -209,6 +261,7 @@ fn read_skips() -> Arc<FxHashSet<Key>> {
     s
 }
 
+#[cfg(not(target_os = "macos"))]
 fn parse_skips(table: &str) -> FxHashSet<Key> {
     const LOCAL: &[&str] = &[
         "btrfs", "ext2", "ext3", "ext4", "xfs", "f2fs", "vfat", "exfat", "ntfs", "ntfs3", "fuseblk", "zfs",
@@ -233,6 +286,12 @@ pub fn is_remote(p: &Path) -> bool {
     p.ancestors().any(|a| s.contains(&path_key(a)) && a != Path::new("/run"))
 }
 
+#[cfg(target_os = "macos")]
+pub fn low_priority(_: i32, idle_io: bool) {
+    crate::mac::low_priority(idle_io);
+}
+
+#[cfg(not(target_os = "macos"))]
 pub fn low_priority(nice: i32, idle_io: bool) {
     // SAFETY : appels système simples, sur le thread courant uniquement.
     unsafe {
@@ -734,6 +793,7 @@ const REFRESH: u32 = 10 * 86400;
 /// Rend au système la mémoire libérée par un gros travail.
 pub fn tidy() {
     // SAFETY : sans effet sur les blocs en service.
+    #[cfg(not(target_os = "macos"))]
     unsafe { libc::malloc_trim(1 << 20) };
 }
 

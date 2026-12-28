@@ -45,9 +45,14 @@ fn ended(j: &Job) -> Option<(&'static str, String)> {
 }
 
 fn send(title: &str, body: &str) {
+    #[cfg(target_os = "macos")]
+    crate::mac::notify(title, body);
+    #[cfg(not(target_os = "macos"))]
+    {
     // Le corps accepte du balisage : un nom de fichier n'en est pas.
     let b = body.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
     let _ = Command::new("notify-send").args(["--app-name=ArchCommander", "--icon=archcommander", "--", title, &b]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+    }
 }
 
 #[cfg(test)]

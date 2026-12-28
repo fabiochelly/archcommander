@@ -21,6 +21,12 @@ pub struct Opener {
     pub block: bool,
 }
 
+/// Ce qui ouvre un fichier avec son programme habituel.
+#[cfg(target_os = "macos")]
+macro_rules! open { () => { "open" } }
+#[cfg(not(target_os = "macos"))]
+macro_rules! open { () => { "xdg-open" } }
+
 /// Extraction faite par l'application. Celles de yazi (« extract », et les
 /// scripts qui y renvoient par `ya pub`) ne marchent que si yazi tourne.
 pub const EXTRACT: &str = "@extraire";
@@ -96,7 +102,7 @@ impl Openers {
         let is_dir = p.is_dir();
         let name = p.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         let mime = if is_dir { "inode/directory".into() } else { mime(p) };
-        let xdg = Opener { run: "xdg-open %s1".into(), desc: tr!("Default application").into(), block: false };
+        let xdg = Opener { run: concat!(open!(), " %s1").into(), desc: tr!("Default application").into(), block: false };
         let mut out: Vec<Opener> = vec![];
         let rule = self.rules.iter().find(|r| {
             (!r.dir_only || is_dir)
@@ -190,6 +196,10 @@ pub fn shell(cmd: &std::ffi::OsStr, cwd: &Path) -> Result<(), String> {
 
 /// Lance une commande dans une fenêtre de terminal (vide = shell interactif).
 pub fn in_terminal(term: &str, cmd: Option<&std::ffi::OsStr>, cwd: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return detach(crate::mac::terminal(term, cmd, cwd).map_err(|e| e.to_string())?);
+    #[cfg(not(target_os = "macos"))]
+    {
     let mut parts = term.split_whitespace();
     let mut c = Command::new(parts.next().unwrap_or("xdg-terminal-exec"));
     c.args(parts).current_dir(cwd);
@@ -205,6 +215,7 @@ pub fn in_terminal(term: &str, cmd: Option<&std::ffi::OsStr>, cwd: &Path) -> Res
         c.arg("bash").arg("-c").arg(cmd);
     }
     detach(c)
+    }
 }
 
 pub fn run(o: &Opener, files: &[PathBuf], cwd: &Path, term: &str) -> Result<(), String> {
@@ -215,24 +226,35 @@ pub fn run(o: &Opener, files: &[PathBuf], cwd: &Path, term: &str) -> Result<(), 
 /// Place des chemins dans le presse-papiers système (collables dans un autre
 /// gestionnaire de fichiers).
 pub fn clipboard_files(files: &[PathBuf]) {
+    #[cfg(target_os = "macos")]
+    let files = files.to_vec();
+    #[cfg(not(target_os = "macos"))]
+    let s = {
     let mut s = String::new();
     for f in files {
         s.push_str("file://");
         s.push_str(&crate::util::uri(f));
         s.push_str("\r\n");
     }
+    s
+    };
     // Dans l'ordre, et jamais lu avant d'être en place.
     let mut last = COPYING.lock().unwrap();
     let before = last.take();
     *last = Some(std::thread::spawn(move || {
         let _ = before.map(|t| t.join());
+        #[cfg(target_os = "macos")]
+        let ok = crate::mac::clipboard_set(&files);
+        #[cfg(not(target_os = "macos"))]
+        let ok = {
         let c = Command::new("wl-copy").args(["-t", "text/uri-list"]).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
-        let ok = c.is_ok_and(|mut c| {
+        c.is_ok_and(|mut c| {
             if let Some(mut i) = c.stdin.take() {
                 let _ = std::io::Write::write_all(&mut i, s.as_bytes());
             }
             c.wait().is_ok_and(|s| s.success())
-        });
+        })
+        };
         SHARED.store(ok, Relaxed);
     }));
 }
@@ -249,8 +271,13 @@ pub fn clipboard_read_files() -> Option<Vec<PathBuf>> {
     if !SHARED.load(Relaxed) {
         return None;
     }
+    #[cfg(target_os = "macos")]
+    return crate::mac::clipboard_get();
+    #[cfg(not(target_os = "macos"))]
+    {
     let o = Command::new("wl-paste").args(["-n", "-t", "text/uri-list"]).stderr(Stdio::null()).output().ok()?;
     Some(parse_uris(&String::from_utf8_lossy(&o.stdout)))
+    }
 }
 
 /// Ce qu'il faut coller, et si c'est un déplacement. Notre propre copie ne vaut

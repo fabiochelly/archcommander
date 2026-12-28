@@ -465,6 +465,12 @@ pub fn paint(painter: &mut egui_glow::Painter, prims: &mut [ClippedPrimitive], d
 /// Envoie l'image ; le compositeur ne reprend que `now`.
 pub fn swap(surface: &glutin::surface::Surface<glutin::surface::WindowSurface>, context: &glutin::context::PossiblyCurrentContext, size: [u32; 2], now: Zone) -> glutin::error::Result<()> {
     use glutin::surface::GlSurface as _;
+    // macOS (CGL) ne sait renvoyer que l'image entière.
+    #[cfg(target_os = "macos")]
+    let _ = (size, now);
+    #[cfg(target_os = "macos")]
+    return surface.swap_buffers(context);
+    #[cfg(not(target_os = "macos"))]
     match (surface, context, now) {
         (glutin::surface::Surface::Egl(s), glutin::context::PossiblyCurrentContext::Egl(c), Zone::Part([x0, y0, x1, y1])) => {
             // Origine en bas à gauche.

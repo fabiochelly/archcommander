@@ -54,7 +54,7 @@ impl Default for Config {
             langue: "en".into(),
             editeur: String::new(),
             editeur_terminal: String::new(),
-            terminal: "xdg-terminal-exec".into(),
+            terminal: TERMINAL.into(),
             comparer: String::new(),
             police: String::new(),
             police_mono: String::new(),
@@ -101,6 +101,9 @@ const fn key(group: &'static str, key: &'static str, label: &'static str, doc: &
 }
 
 use Kind::{Font, Language, Number, Switch, Text};
+/// Sous macOS, le nom d'une application.
+const TERMINAL: &str = if cfg!(target_os = "macos") { "Terminal" } else { "xdg-terminal-exec" };
+
 /// Tous les réglages. Un test vérifie qu'il n'en manque aucun.
 pub const KEYS: &[Key] = &[
     key(tr_noop!("Appearance"), "langue", tr_noop!("Language"), tr_noop!("Other languages: .po files in ~/.config/archcommander/lang."), Language),
@@ -118,7 +121,7 @@ pub const KEYS: &[Key] = &[
     key(tr_noop!("Programs"), "editeur", tr_noop!("Editor (F4)"), tr_noop!("%s: the chosen files."), Text(tr_noop!("the system's"))),
     key(tr_noop!("Programs"), "editeur_terminal", tr_noop!("Terminal editor (Shift+F4)"), tr_noop!("%s: the chosen files."), Text("$VISUAL, $EDITOR")),
     key(tr_noop!("Programs"), "comparer", tr_noop!("Compare (=)"), tr_noop!("%s: the two files."), Text(tr_noop!("built-in comparison"))),
-    key(tr_noop!("Programs"), "terminal", tr_noop!("External terminal"), tr_noop!("To open a terminal in its own window."), Text("xdg-terminal-exec")),
+    key(tr_noop!("Programs"), "terminal", tr_noop!("External terminal"), tr_noop!("To open a terminal in its own window."), Text(TERMINAL)),
 ];
 
 impl Key {
@@ -381,7 +384,7 @@ mod tests {
         let d = doc(r#"{"taille_police": 15, "hauteur_ligne": 9999, "historique_terminal": 500.0, "defilement": "vite", "terminal": "", "autre": [1]}"#);
         let (c, warn) = Config::from_doc(&d);
         assert_eq!((c.taille_police, c.hauteur_ligne, c.historique_terminal, c.defilement), (15.0, 60.0, 500, 1.0));
-        assert_eq!(c.terminal, "xdg-terminal-exec");
+        assert_eq!(c.terminal, TERMINAL);
         assert!(warn.unwrap().ends_with(": defilement"));
         // Remis à sa valeur par défaut, un réglage quitte le fichier ; le reste demeure.
         let get = |n: &str| KEYS.iter().find(|k| k.key == n).unwrap();

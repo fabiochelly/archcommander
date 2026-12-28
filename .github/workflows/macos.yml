@@ -1,0 +1,48 @@
+# The macOS version: tests, then the .dmg, in the artifacts of the run.
+# The release workflow calls it too.
+name: macOS
+
+on:
+  push:
+    branches: [macos]
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo test --locked --bin archcommander --no-fail-fast
+
+  bundle:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
+      - run: brew install librsvg
+      - run: ./packaging/macos/bundle.sh
+      - name: It starts
+        run: |
+          app=dist/archcommander-*-macos-universal/ArchCommander.app/Contents/MacOS/archcommander
+          $app --version
+          mkdir -p shots "$HOME/Demo/Photos" && echo hello > "$HOME/Demo/note.txt"
+          $app "$HOME/Demo" /Applications > shots/log.txt 2>&1 &
+          pid=$!
+          sleep 12
+          screencapture -x shots/window.png || true
+          kill -0 $pid
+          kill $pid
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: macos-shots
+          path: shots
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos
+          path: dist/*.dmg*
+          if-no-files-found: error

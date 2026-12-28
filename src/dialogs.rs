@@ -1005,7 +1005,7 @@ fn help(ui: &mut Ui, th: &Theme, q: &str) {
     ];
     let mut groups: Vec<(&str, Vec<(&str, &str)>)> = vec![(tr!("Keyboard"), MORE.iter().map(|(a, b)| (i18n::tr(a), i18n::tr(b))).collect())];
     for (n, v) in crate::cmd::MENUS {
-        groups.push((i18n::tr(n), v.iter().flatten().filter(|c| !c.keys().is_empty()).map(|c| (c.label(), c.keys())).collect()));
+        groups.push((i18n::tr(n), v.iter().flatten().filter(|c| c.here() && !c.keys().is_empty()).map(|c| (c.label(), c.keys())).collect()));
     }
     egui::ScrollArea::vertical().max_height((ui.ctx().content_rect().height() - 220.0).max(120.0)).auto_shrink([false, true]).show(ui, |ui| {
         ui.columns(2, |cols| {

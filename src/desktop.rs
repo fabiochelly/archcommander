@@ -63,7 +63,14 @@ fn opener(text: &str) -> Option<Opener> {
     Some(Opener { run: command(exec), desc: get("Name").unwrap_or(exec).into(), block: get("Terminal") == Some("true") })
 }
 
+/// L'éditeur de texte par défaut de macOS.
+#[cfg(target_os = "macos")]
+pub fn editor() -> Option<Opener> {
+    Some(Opener { run: "open -t %s".into(), desc: "open -t".into(), block: false })
+}
+
 /// L'éditeur du système, avec son nom.
+#[cfg(not(target_os = "macos"))]
 pub fn editor() -> Option<Opener> {
     let data: Vec<_> = dirs("XDG_DATA_HOME", ".local/share", "XDG_DATA_DIRS", "/usr/local/share:/usr/share").into_iter().map(|d| d.join("applications")).collect();
     let config = dirs("XDG_CONFIG_HOME", ".config", "XDG_CONFIG_DIRS", "/etc/xdg");

@@ -14,21 +14,42 @@ use std::time::Duration;
 /// Racine de la corbeille (le parent de « files ») qui contient ce chemin :
 /// celle du dossier personnel, ou « .Trash-1000 » à la racine d'un volume.
 pub fn trash_root(dir: &Path) -> Option<&Path> {
+    #[cfg(target_os = "macos")]
+    return dir.ancestors().find(|a| a.file_name().is_some_and(|n| n == ".Trash") || a.parent().and_then(Path::file_name).is_some_and(|p| p == ".Trashes"));
+    #[cfg(not(target_os = "macos"))]
     dir.ancestors().filter(|a| a.file_name().is_some_and(|n| n == "files")).filter_map(Path::parent).find(|r| {
         let n = r.file_name().unwrap_or_default().as_bytes();
         n == b"Trash" || n.starts_with(b".Trash-") || r.parent().and_then(Path::file_name).is_some_and(|p| p == ".Trash")
     })
 }
 
+/// Le dossier d'une corbeille où sont ses éléments.
+pub fn files(root: &Path) -> PathBuf {
+    if cfg!(target_os = "macos") { root.into() } else { root.join("files") }
+}
+
+/// Met à la corbeille.
+pub fn throw(p: &Path) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    return crate::mac::trash(p);
+    #[cfg(not(target_os = "macos"))]
+    trash::delete(p).map_err(|e| e.to_string())
+}
+
 /// Fiche qui dit d'où vient un élément placé directement dans la corbeille.
 pub fn info_of(p: &Path) -> Option<PathBuf> {
     let root = trash_root(p.parent()?)?;
+    #[cfg(target_os = "macos")]
+    return (p.parent()? == root).then(|| crate::mac::note_of(p));
+    #[cfg(not(target_os = "macos"))]
+    {
     if p.parent()? != root.join("files") {
         return None;
     }
     let mut n = p.file_name()?.to_os_string();
     n.push(".trashinfo");
     Some(root.join("info").join(n))
+    }
 }
 
 pub fn origin(p: &Path) -> io::Result<PathBuf> {
@@ -62,6 +83,9 @@ pub fn slow_disk(p: &Path) -> Option<String> {
         use std::os::unix::fs::MetadataExt;
         return share(&p).or_else(|| Some(fs::metadata(&p).map_or(String::new(), |m| m.dev().to_string())));
     }
+    if cfg!(target_os = "macos") {
+        return None;
+    }
     let all = fs::read("/proc/self/mountinfo").map_or(vec![], |s| parse(&s));
     let Some(m) = all.iter().filter(|m| p.starts_with(&m.at)).max_by_key(|m| m.at.as_os_str().len()) else { return None };
     let dev = fs::canonicalize(&m.dev).unwrap_or_else(|_| m.dev.clone().into());
@@ -85,6 +109,9 @@ impl Mount {
 }
 
 pub fn is_media(dir: &Path) -> bool {
+    if cfg!(target_os = "macos") {
+        return dir.starts_with("/Volumes");
+    }
     ["/run/media", "/media", "/mnt"].iter().any(|m| dir.starts_with(m))
 }
 
@@ -102,6 +129,9 @@ pub fn mounts_shown() -> Vec<Mount> {
 /// Volumes montés là où se montent les médias. Lit une table du noyau, sans
 /// toucher aux disques : jusqu'à une demi-milliseconde.
 pub fn mounts() -> Vec<Mount> {
+    #[cfg(target_os = "macos")]
+    return crate::mac::media();
+    #[cfg(not(target_os = "macos"))]
     fs::read("/proc/self/mountinfo").map_or(vec![], |s| parse(&s)).into_iter().filter(|m| is_media(&m.at)).collect()
 }
 
@@ -151,6 +181,7 @@ pub fn eject(m: Mount, tx: Sender<Msg>, ctx: egui::Context) {
     });
 }
 
+#[cfg(not(target_os = "macos"))]
 fn udisks(verb: &str, dev: &str) -> Result<(), String> {
     match Command::new("udisksctl").args([verb, "-b", dev]).output() {
         Ok(o) if o.status.success() => Ok(()),
@@ -159,6 +190,10 @@ fn udisks(verb: &str, dev: &str) -> Result<(), String> {
     }
 }
 
+#[cfg(target_os = "macos")]
+use crate::mac::eject as try_eject;
+
+#[cfg(not(target_os = "macos"))]
 fn try_eject(m: &Mount) -> Result<String, String> {
     let name = m.name();
     let mut tries = 0;

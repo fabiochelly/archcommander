@@ -56,6 +56,9 @@ pub fn settled(note: &Path, seen: Option<SystemTime>) {
 
 /// Reprend les fichiers laissés par une fenêtre qui n'est plus là.
 pub fn resume(d: &Path) -> Vec<Tracked> {
+    #[cfg(target_os = "macos")]
+    let name = |pid: u32| crate::mac::comm(pid as i32);
+    #[cfg(not(target_os = "macos"))]
     let name = |pid: u32| fs::read_to_string(format!("/proc/{pid}/comm")).ok();
     let me = std::process::id();
     let mut v = vec![];

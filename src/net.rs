@@ -894,7 +894,10 @@ fn probe(f: &Found, ip: Ipv4Addr) {
 
 fn reverse(ip: Ipv4Addr) -> Option<String> {
     let mut b = [0 as libc::c_char; 256];
-    let a = libc::sockaddr_in { sin_family: libc::AF_INET as _, sin_port: 0, sin_addr: libc::in_addr { s_addr: u32::from_ne_bytes(ip.octets()) }, sin_zero: [0; 8] };
+    let a = libc::sockaddr_in {
+        #[cfg(target_os = "macos")]
+        sin_len: size_of::<libc::sockaddr_in>() as u8,
+        sin_family: libc::AF_INET as _, sin_port: 0, sin_addr: libc::in_addr { s_addr: u32::from_ne_bytes(ip.octets()) }, sin_zero: [0; 8] };
     // SAFETY : l'adresse et le tampon vivent jusqu'au retour ; la taille est la leur.
     let r = unsafe { libc::getnameinfo((&raw const a).cast(), size_of_val(&a) as _, b.as_mut_ptr(), b.len() as _, std::ptr::null_mut(), 0, libc::NI_NAMEREQD) };
     // SAFETY : en cas de succès, le tampon contient une chaîne terminée.
