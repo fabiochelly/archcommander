@@ -85,6 +85,7 @@ Elle n'a **ni fenêtre mémoire, ni SSH, ni partages réseau**, et les terminaux
 - `Cmd` remplace `Ctrl` dans les raccourcis, sauf `Ctrl+Tab` et `Ctrl+Q`. Pour F1 à F12, tenir `fn`.
 - Pour voir la corbeille et les dossiers protégés, lui donner l'accès complet au disque dans les mêmes réglages.
 - Seul ce qu'ArchCommander a mis à la corbeille peut en être restauré.
+- Elle crée et modifie les archives que macOS gère seul : zip, 7z, tar, tar.gz, tar.xz, tar.bz2. Les autres s'ouvrent en lecture seule, certaines seulement si leur outil (7z, zstd…) est installé.
 
 ### Depuis les sources
 

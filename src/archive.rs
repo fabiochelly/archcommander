@@ -68,6 +68,11 @@ pub enum Format {
 
 pub fn format(name: &str) -> Option<Format> {
     let n = name.to_lowercase();
+    // Un Mac ne sait pas les faire sans outils de plus.
+    #[cfg(target_os = "macos")]
+    if ["zst", "tzst", "lz4", "br"].contains(&ext(&n).as_str()) {
+        return None;
+    }
     let tar = |f| Some(Format::Tar(f));
     for (e, f) in [("tar.gz", "gzip"), ("tar.zst", "zstd"), ("tar.xz", "xz"), ("tar.bz2", "bzip2"), ("tar.lz4", "lz4"), ("tar.lzma", "lzma")] {
         if n.ends_with(&format!(".{e}")) {
@@ -95,7 +100,7 @@ pub fn format(name: &str) -> Option<Format> {
 pub const LEVELS: [&str; 5] = [tr_noop!("None"), tr_noop!("Fast"), tr_noop!("Normal"), tr_noop!("High"), tr_noop!("Maximum")];
 
 /// Niveau propre au compresseur, pour chacun des `LEVELS`.
-fn strength(tool: &str, level: u8) -> u32 {
+pub fn strength(tool: &str, level: u8) -> u32 {
     let l = match tool {
         "7z" | "zip" => [0, 1, 5, 7, 9],
         "gzip" => [1, 1, 6, 8, 9],
@@ -112,6 +117,10 @@ fn strength(tool: &str, level: u8) -> u32 {
 pub fn compression(f: Format, out: &Path, names: &[std::ffi::OsString], level: u8) -> Command {
     // « @nom » désignerait une liste ou une archive à inclure.
     let names = names.iter().map(|n| if n.as_encoded_bytes().starts_with(b"@") { Path::new(".").join(n).into() } else { n.clone() });
+    #[cfg(target_os = "macos")]
+    if let Some(c) = crate::mac::archive::compression(f, out, &names.clone().collect::<Vec<_>>(), level) {
+        return c;
+    }
     match f {
         Format::Seven(t) => {
             let mut c = Command::new("7z");
@@ -125,6 +134,9 @@ pub fn compression(f: Format, out: &Path, names: &[std::ffi::OsString], level: u
         Format::Tar(t) => {
             let mut c = Command::new("bsdtar");
             c.arg("-cf").arg(out);
+            // Sans fichiers « ._nom » en plus.
+            #[cfg(target_os = "macos")]
+            c.env("COPYFILE_DISABLE", "1");
             if !t.is_empty() {
                 let threads = match t {
                     "zstd" => format!(",zstd:threads={}", cores()),
@@ -162,8 +174,10 @@ pub fn writable(name: &str) -> Option<Tool> {
     let n = name.to_lowercase();
     let e = n.rsplit('.').next().unwrap_or("");
     if ["7z", "zip", "jar", "cbz", "cb7", "xpi", "whl", "apk"].contains(&e) {
-        Some(Tool::SevenZ)
+        Some(if cfg!(target_os = "macos") { Tool::Tar } else { Tool::SevenZ })
     } else if ["tar", "tgz", "tbz2", "txz", "tzst"].contains(&e) || TAR2.iter().any(|t| n.ends_with(&format!(".{t}"))) {
+        #[cfg(target_os = "macos")]
+        format(name)?;
         Some(Tool::Tar)
     } else {
         None
@@ -316,7 +330,11 @@ fn is_seven(head: &[u8]) -> bool {
 pub fn verify(file: &Path) -> Result<(), String> {
     let mut head = [0; 8];
     let n = std::fs::File::open(file).and_then(|mut f| f.read(&mut head)).map_err(|e| crate::ops::explain(&e))?;
-    if is_seven(&head[..n]) {
+    #[cfg(target_os = "macos")]
+    if head.starts_with(b"PK") && !crate::mac::archive::zip_whole(file).unwrap_or(false) {
+        return Err(tr!("the resulting archive is unreadable").into());
+    }
+    if is_seven(&head[..n]) && !cfg!(target_os = "macos") {
         let o = seven_cmd("t").args(["-bso0", "--"]).arg(file).output().map_err(|_| tr!("7z not found (package 7zip)").to_string())?;
         return if o.status.success() { Ok(()) } else { Err(tr!("the resulting archive is unreadable").into()) };
     }
@@ -333,7 +351,10 @@ fn mtree(file: &Path) -> Result<(std::process::Output, Members), String> {
     // Le format mtree donne des champs nets, noms compris (échappés en octal).
     let mut arg = std::ffi::OsString::from("@");
     arg.push(file);
-    let o = Command::new("bsdtar")
+    let mut c = Command::new("bsdtar");
+    #[cfg(target_os = "macos")]
+    c.args(crate::mac::archive::NO_PASSWORD);
+    let o = c
         .args(["-c", "-f", "-", "--format=mtree", "--options=!all,type,size,time"])
         .arg(arg)
         .stdin(Stdio::null())
@@ -345,6 +366,11 @@ fn mtree(file: &Path) -> Result<(std::process::Output, Members), String> {
 
 fn tar(file: &Path) -> Result<Members, String> {
     let (o, m) = mtree(file)?;
+    // Lue sans 7-Zip, une archive chiffrée s'arrête à son premier fichier.
+    #[cfg(target_os = "macos")]
+    if !o.status.success() && String::from_utf8_lossy(&o.stderr).contains("assphrase") {
+        return Err(tr!("encrypted archive").into());
+    }
     if m.is_empty() && !o.status.success() {
         let e = String::from_utf8_lossy(&o.stderr);
         return Err(tr!("unreadable archive: {}", e.lines().next().unwrap_or(tr!("unknown format"))));
@@ -370,6 +396,15 @@ fn seven(file: &Path) -> Result<Members, String> {
 }
 
 fn unpacker(file: &Path) -> &'static str {
+    // Le gzip d'un Mac lit aussi bz2, xz et Z ; les autres demandent leur outil.
+    #[cfg(target_os = "macos")]
+    match ext(&file.to_string_lossy()).as_str() {
+        "zst" | "zstd" => return "zstd -dc",
+        "lz4" => return "lz4 -dc",
+        "lzma" => return "xz -dc",
+        "br" => {}
+        _ => return "gzip -dcf",
+    }
     if ext(&file.to_string_lossy()) == "br" { "brotli -dc" } else { "bsdcat" }
 }
 
@@ -450,7 +485,11 @@ pub fn extraction(file: &Path, members: &[String], to: &Path) -> Result<Command,
     };
     Ok(match engine {
         Engine::Tar => {
+            #[cfg(target_os = "macos")]
+            let members = &raw_names(file, members);
             let mut c = Command::new("bsdtar");
+            #[cfg(target_os = "macos")]
+            c.args(crate::mac::archive::NO_PASSWORD);
             c.arg("-xf").arg(file).arg("-C").arg(to).arg("--").args(members.iter().map(|m| escape_glob(m)));
             c
         }
@@ -511,6 +550,8 @@ fn put(out: &mut Members, name: &str, mut m: Member) {
     if name.is_empty() || name == "." || name.split('/').any(|c| c == "..") {
         return;
     }
+    #[cfg(target_os = "macos")]
+    let name = &*crate::mac::archive::nfc(name);
     let (sz, t) = (m.size, m.mtime);
     for (i, _) in name.match_indices('/') {
         let d = out.entry(name[..i].into()).or_insert(Member { size: 0, mtime: t, is_dir: true, unknown: false });
@@ -540,6 +581,17 @@ fn parse_mtree(s: &str) -> Members {
         put(&mut out, &name.to_string_lossy(), m);
     }
     out
+}
+
+/// Voir `mac::archive::raw_names`.
+#[cfg(target_os = "macos")]
+pub fn raw_names(file: &Path, names: &[String]) -> Vec<String> {
+    if names.iter().all(|n| n.is_ascii()) {
+        return names.to_vec();
+    }
+    let o = mtree(file).map_or(vec![], |x| x.0.stdout);
+    let all: Vec<String> = String::from_utf8_lossy(&o).lines().filter_map(|l| Some(unescape_octal(l.split(' ').next()?).to_string_lossy().into_owned())).collect();
+    crate::mac::archive::raw_names(&all, names)
 }
 
 /// Sortie de `7z l -slt -ba` : un bloc « Clé = valeur » par membre.
@@ -617,7 +669,7 @@ mod tests {
             std::fs::write(d.join(format!("src/un-fichier-{i}.txt")), format!("{}", i * 7919)).unwrap();
         }
         std::fs::write(d.join("seul"), (0..90_000u32).map(|i| (i.wrapping_mul(2654435761) >> 13) as u8).collect::<Vec<_>>()).unwrap();
-        for name in ["a.tar", "a.tar.gz", "a.tar.zst", "a.zip", "a.7z", "seul.gz", "seul.zst"] {
+        for name in ["a.tar", "a.tar.gz", "a.tar.zst", "a.zip", "a.7z", "seul.gz", "seul.zst"].into_iter().filter(|n| format(n).is_some()) {
             let (f, cut) = (d.join(name), d.join(format!("coupe-{name}")));
             let what = if name.starts_with("seul") { "seul" } else { "src" };
             let o = compression(format(name).unwrap(), &f, &[what.into()], 1).current_dir(&d).output().unwrap();
@@ -680,7 +732,7 @@ mod tests {
             std::fs::create_dir_all(d.join(p).parent().unwrap()).unwrap();
             std::fs::write(d.join(p), t).unwrap();
         }
-        for ext in ["zip", "7z", "tar", "tar.gz", "tar.zst"] {
+        for ext in ["zip", "7z", "tar", "tar.gz", "tar.zst"].into_iter().filter(|x| writable(&format!("a.{x}")).is_some()) {
             let arc = d.join(format!("t.{ext}"));
             let names = ["x", "a", "ab", "w[1]*", "w1"].map(Into::into).to_vec();
             assert!(wait(Kind::Pack { base: d.join("s"), list: vec![(names, arc.clone())], level: 2, trash: false }).is_empty());
@@ -721,7 +773,7 @@ mod tests {
         std::fs::create_dir_all(d.join("src/un dossier/é")).unwrap();
         std::fs::write(d.join("src/un dossier/é/a[1].txt"), "hello").unwrap();
         std::fs::write(d.join("src/b"), "xy").unwrap();
-        for ext in ["zip", "7z", "tar.zst"] {
+        for ext in ["zip", "7z", "tar.xz", "tar.zst"].into_iter().filter(|x| format(&format!("a.{x}")).is_some()) {
             let out = d.join(format!("t.{ext}"));
             let wait = |k| {
                 let j = crate::ops::Job::start(k, || ());
@@ -808,7 +860,7 @@ mod tests {
         std::fs::write(d.join("un/deux/a.txt"), &text).unwrap();
         std::fs::write(d.join("@b.txt"), &text).unwrap();
         let all: Vec<std::ffi::OsString> = vec!["un".into(), "@b.txt".into()];
-        for x in ["7z", "zip", "tar", "tar.gz", "tar.zst", "tar.xz", "tar.bz2", "tar.lz4", "tgz"] {
+        for x in ["7z", "zip", "tar", "tar.gz", "tar.zst", "tar.xz", "tar.bz2", "tar.lz4", "tgz"].into_iter().filter(|x| format(&format!("a.{x}")).is_some()) {
             for level in if x == "tar" { 2..3 } else { 0..5u8 } {
                 let out = d.join(format!("tout {level}.{x}"));
                 assert_eq!(wait(Kind::Pack { base: d.clone(), list: vec![(all.clone(), out.clone())], level, trash: false }), [""; 0], "{x} {level}");
@@ -819,7 +871,7 @@ mod tests {
                 }
             }
         }
-        for x in ["gz", "zst", "xz", "bz2", "lz4", "br"] {
+        for x in ["gz", "zst", "xz", "bz2", "lz4", "br"].into_iter().filter(|x| format(&format!("a.{x}")).is_some()) {
             let out = d.join(format!("@b.txt.{x}"));
             assert_eq!(wait(Kind::Pack { base: d.clone(), list: vec![(vec!["@b.txt".into()], out.clone())], level: 3, trash: false }), [""; 0], "{x}");
             assert_eq!(Archive::open(&out).unwrap().list()[0].size, 32000, "{x}");

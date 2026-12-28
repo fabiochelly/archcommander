@@ -85,6 +85,7 @@ Una versión más sencilla, para chips de Apple e Intel, desde macOS 11: `./pack
 - `Cmd` sustituye a `Ctrl` en los atajos, salvo `Ctrl+Tab` y `Ctrl+Q`. Para F1 a F12, mantén `fn`.
 - Para ver la papelera y las carpetas protegidas, dale acceso total al disco en los mismos ajustes.
 - Solo se puede restaurar lo que ArchCommander puso en la papelera.
+- Crea y modifica los archivos comprimidos que macOS gestiona por sí solo: zip, 7z, tar, tar.gz, tar.xz, tar.bz2. Los demás se abren en solo lectura, algunos solo si su herramienta (7z, zstd…) está instalada.
 
 ### Desde las fuentes
 

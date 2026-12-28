@@ -85,6 +85,7 @@ It has **no system memory window, no SSH and no network shares**, and terminals 
 - `Cmd` replaces `Ctrl` in the shortcuts, except `Ctrl+Tab` and `Ctrl+Q`. For F1 to F12, hold `fn`.
 - To see the trash and protected folders, give it Full Disk Access in the same settings.
 - Only what ArchCommander put in the trash can be restored from it.
+- It creates and edits the archives macOS handles by itself: zip, 7z, tar, tar.gz, tar.xz, tar.bz2. The others open read-only, some of them only with their own tool (7z, zstd…) installed.
 
 ### From the sources
 

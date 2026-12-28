@@ -12,46 +12,6 @@ permissions:
   contents: read
 
 jobs:
-  probe:
-    runs-on: macos-15
-    steps:
-      - name: Probe
-        shell: bash
-        run: |
-          #!/bin/bash
-          # Outils d'un Mac nu ; temporaire.
-          set +e
-          env | grep -E '^(LANG|LC_|PATH)'
-          for t in 7z 7zz bsdtar bsdcat xz zstd lz4 brotli gzip bzip2 unzip lsar; do echo "$t: $(command -v $t)"; done
-          export FULL=$PATH; d=$(mktemp -d); cd $d; mkdir -p t/$'\xc3\xa9 b'; yes salut | head -5000 > note.txt; cp note.txt "t/é b/x[1].txt"; echo autre > "t/é b/x1.txt"
-          for x in "xz -c:xz" "zstd -qc:zst" "bzip2 -c:bz2" "gzip -c:gz" "lz4 -qc:lz4" "brotli -c:br" "xz -c --format=lzma:lzma"; do ${x%%:*} note.txt > n.${x##*:}; done
-          7z a -bd s.7z t >/dev/null; 7z a -bd s.zip t > /dev/null; 7z l -slt -ba s.zip | grep Path | xxd | head; echo 7z version; 7z | head -3; 7z a x.wim t >/dev/null
-          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-          sw_vers; bsdtar --version; gzip --version 2>&1; ls -la /usr/bin/{bsdcat,bsdtar,tar,zstd,xz,lz4,compression_tool,ditto,zip,unzip} 2>&1
-          ls $(xcrun --show-sdk-path)/usr/lib | grep -iE "archive|lzma|bz2|libz|compress"
-          unzip -hh 2>&1 | grep -iE "^ *-[oOiIuU]" ; unzip -v | head -30
-          echo "== decompresser"; for f in n.*; do echo "$f gzip: $(gzip -dc < $f 2>&1 | wc -c)  gzipf: $(gzip -dc $f 2>&1 | wc -c)"; done
-          echo "== raw"; for o in gzip xz bzip2 zstd lz4 lzma; do bsdtar -cf r.$o --format=raw --$o note.txt; echo "$o raw=$? $(wc -c < r.$o) $(PATH=$FULL file -b r.$o)"; done
-          echo "== creer"; for x in tar.gz tar.xz tar.bz2 tar.zst tar.lz4 tar.lzma zip 7z; do bsdtar -caf c.$x t; echo "$x c=$?"; bsdtar -tf c.$x > /dev/null; echo "   l=$?"; done
-          for o in gzip:9 xz:0 xz:9 lzma:9 bzip2:1 zstd:1 zstd:19 lz4:1 lz4:2 lz4:3 lz4:9; do bsdtar -cf o.t --${o%:*} --options=${o%:*}:compression-level=${o#*:} t; echo "$o=$?"; done
-          bsdtar -cf o.t --zstd --options=zstd:compression-level=3,zstd:threads=4 t; echo "zthreads=$?"
-          bsdtar -cf o.t --xz --options=xz:compression-level=3,xz:threads=0 t; echo "xthreads=$?"
-          for f in "zip:0 zip zip:compression-level=0" "zip:9 zip zip:compression-level=9" "zipstore zip zip:compression=store" "7:0 7zip 7zip:compression=store" "7:9 7zip 7zip:compression-level=9" "7:1 7zip 7zip:compression-level=1" "7l2 7zip 7zip:compression=lzma2" "7l1 7zip 7zip:compression=lzma1,7zip:compression-level=0"; do set -- $f; bsdtar -cf o.t --format=$2 --options=$3 t; echo "$1=$? $(wc -c < o.t)"; done
-          echo "== noms"; for f in c.tar.gz c.zip c.7z s.zip s.7z; do echo $f; bsdtar -c -f - --format=mtree '--options=!all,type,size,time' @$f; bsdtar -tf $f | xxd | head -4; done
-          nfc=$'\xc3\xa9 b'; nfd=$'e\xcc\x81 b'
-          for f in c.tar.gz c.zip c.7z s.zip s.7z; do for k in nfc nfd; do n=${!k}; mkdir o; bsdtar -xf $f -C o -- "t/$n"; echo "$f x $k=$? $(ls o/t | xxd)"; rm -r o
-           bsdtar -cf e.tar --exclude "^t/$n" @$f; echo "$f excl $k $(bsdtar -tf e.tar | wc -l)"; bsdtar -caf e.zip --exclude "^t/$n" @$f; echo "  zip $? $(bsdtar -tf e.zip | wc -l)"; bsdtar -caf e.7z @$f; echo " 7z $?"; done; done
-          PATH=$FULL; for k in nfc nfd; do n=${!k}; mkdir o; 7z x -spd -y -oo "-i!t/$n" -- s.zip >/dev/null; echo "7z x $k=$? $(ls o/t|xxd)"; rm -r o; cp s.zip z.zip; 7z d -tzip -spd z.zip -- "t/$n" > /dev/null; echo "7z d $k=$? $(bsdtar -tf z.zip|wc -l)"; done; PATH=/usr/bin:/bin
-          echo "== verifier"; for f in c.tar c.zip c.7z c.tar.gz c.tar.xz c.tar.bz2; do s=$(wc -c < $f); head -c $((s*9/10)) $f > cut.${f#c.}; bsdtar -tf cut.${f#c.} >/dev/null 2>&1; echo "$f t=$?"; bsdtar -xOf cut.${f#c.} >/dev/null 2>&1; echo "$f x=$?"; bsdtar -cf - --format=mtree @cut.${f#c.} > /dev/null 2>&1; echo "$f m=$?"; done
-          echo "== binaire"; file -b /bin/ls; file -b --mime-type -- /bin/ls; otool -hv /bin/ls; otool -L /bin/ls | head -5
-          bsdtar -tf x.wim; echo "wim=$?"; echo rm; mkdir q; rm -rf -x -- q; echo $?
-          cat > a.c <<'C'
-          #include <stdio.h>
-          struct archive; struct archive *archive_read_new(void); const char *archive_version_details(void); int archive_read_support_format_raw(struct archive*); int archive_read_support_filter_all(struct archive*);
-          int main(){puts(archive_version_details()); struct archive*a=archive_read_new(); archive_read_support_filter_all(a); return archive_read_support_format_raw(a);}
-          C
-          cc a.c -larchive -o a.out && ./a.out; echo "libarchive=$?"
-
   test:
     runs-on: macos-15
     steps:
@@ -63,6 +23,12 @@ jobs:
             target
           key: macos-test-${{ hashFiles('Cargo.lock', 'crates/**') }}
       - run: cargo test --locked --bin archcommander --no-fail-fast
+      # The runner has Homebrew's 7z, zstd, xz... A stock Mac does not.
+      - name: Archives with only the tools of macOS
+        if: always()
+        run: |
+          t=$(cargo test --locked --bin archcommander --no-run 2>&1 | sed -n 's/.*(\(target.*\))$/\1/p')
+          PATH=/usr/bin:/bin:/usr/sbin:/sbin "$t" archive:: --skip tous_les_formats
 
   bundle:
     runs-on: macos-15

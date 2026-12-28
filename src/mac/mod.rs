@@ -3,6 +3,7 @@
 //! Version simple : ni mémoire, ni SSH, ni partages réseau, et les terminaux
 //! s'arrêtent avec l'application.
 
+pub mod archive;
 mod watch;
 pub use watch::Watcher;
 

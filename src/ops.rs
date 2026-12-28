@@ -990,9 +990,13 @@ impl<'a> Runner<'a> {
 
     fn extract(&self, archive: &Path, members: &[String], to: &Path) -> Res {
         if members.is_empty() && crate::archive::is_windows_zip(archive) {
+            #[cfg(target_os = "macos")]
+            let c = crate::mac::archive::windows_zip(archive, to);
             // `unzip` décode aussi les accents de l'époque, que 7z perd. Son
             // code 1 n'est qu'un avertissement, justement sur ces chemins.
+            #[cfg(not(target_os = "macos"))]
             let mut c = Command::new("sh");
+            #[cfg(not(target_os = "macos"))]
             c.arg("-c").arg("unzip -qq -O cp850 -P '' -d \"$1\" -- \"$2\"; r=$?; [ $r -eq 82 ] && echo \"$3\" >&2; [ $r -le 1 ]").arg("sh").arg(to).arg(archive).arg(tr!("encrypted archive"));
             self.external(c, archive)?;
             return straighten(to);
@@ -1094,6 +1098,8 @@ impl<'a> Runner<'a> {
         // 2. Retirer puis ajouter. `./` protège des noms commençant par @ ou -.
         let safe = |m: &String| if m.starts_with(['@', '-']) { format!("./{m}") } else { m.clone() };
         let mut cur = archive.clone();
+        #[cfg(target_os = "macos")]
+        let del = crate::archive::raw_names(archive, &del);
         match how {
             crate::archive::Tool::Tar => {
                 for step in 0..2 {
@@ -1105,12 +1111,14 @@ impl<'a> Runner<'a> {
                     // Étape intermédiaire, relue aussitôt : zstd au plus rapide, sans
                     // passer par le compresseur, parfois très lent, de l'archive.
                     let half = step == 0 && !add.is_empty() && matches!(crate::archive::format(&name), Some(crate::archive::Format::Tar(t)) if !t.is_empty());
-                    let next = next.join(if half { "etape.tar.zst" } else { &name });
+                    let next = next.join(if !half { &name } else if cfg!(target_os = "macos") { "etape.tar" } else { "etape.tar.zst" });
                     let mut at = OsString::from("@");
                     at.push(&cur);
                     let mut c = Command::new("bsdtar");
                     c.arg("-caf").arg(&next);
-                    if half {
+                    #[cfg(target_os = "macos")]
+                    c.args(crate::mac::archive::container(&name)).args(crate::mac::archive::NO_PASSWORD).env("COPYFILE_DISABLE", "1");
+                    if half && !cfg!(target_os = "macos") {
                         c.arg("--options=zstd:compression-level=1");
                     }
                     if step == 0 {

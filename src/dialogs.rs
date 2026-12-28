@@ -75,8 +75,12 @@ pub struct Pack {
 }
 
 /// Extension et ce qui la distingue.
+#[cfg(not(target_os = "macos"))]
 const FORMATS: &[(&str, &str)] =
     &[("7z", tr_noop!("The smallest")), ("zip", tr_noop!("Opens everywhere")), ("tar.zst", tr_noop!("The fastest")), ("tar.gz", tr_noop!("The classic")), ("tar.xz", tr_noop!("Very compact")), ("tar", tr_noop!("No compression"))];
+/// Ceux qu'un Mac sait faire seul.
+#[cfg(target_os = "macos")]
+const FORMATS: &[(&str, &str)] = &[("7z", tr_noop!("The smallest")), ("zip", tr_noop!("Opens everywhere")), ("tar.gz", tr_noop!("The classic")), ("tar.xz", tr_noop!("Very compact")), ("tar", tr_noop!("No compression"))];
 
 /// Vitesse et compacité, à titre indicatif, par format puis par niveau.
 fn feel(name: &str, level: usize) -> (f32, f32) {
@@ -131,7 +135,7 @@ impl Pack {
     /// Les archives à créer, et combien en remplaceraient une autre.
     fn plan(&self) -> Result<(Vec<(Vec<std::ffi::OsString>, PathBuf)>, usize), String> {
         let (dir, name) = self.split();
-        let Some(f) = crate::archive::format(name) else { return Err(tr!("Unknown extension: .7z .zip .tar.zst .tar.gz .tar.xz .tar…").into()) };
+        let Some(f) = crate::archive::format(name) else { return Err(tr!("Unknown extension: .7z .zip .tar.zst .tar.gz .tar.xz .tar…").replace(if cfg!(target_os = "macos") { ".tar.zst " } else { "" }, "")) };
         let each = self.each();
         if matches!(f, crate::archive::Format::Solo(_)) && (!self.files || (self.names.len() > 1 && !each)) {
             return Err(tr!("A .{0} holds only one file: choose .tar.{0}", name.rsplit('.').next().unwrap_or("")));
