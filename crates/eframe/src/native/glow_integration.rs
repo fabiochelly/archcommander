@@ -1349,7 +1349,10 @@ impl GlutinWindowContext {
             .prefer_hardware_accelerated(hardware_acceleration)
             .with_depth_size(native_options.depth_buffer)
             .with_stencil_size(native_options.stencil_buffer)
-            .with_transparency(native_options.viewport.transparent.unwrap_or(false));
+            // Arch Commander : la transparence est préférée plus bas, pas exigée. Un serveur X
+            // sans visuel 32 bits n'offrirait sinon aucune configuration.
+            .with_alpha_size(0);
+        let wants_transparency = native_options.viewport.transparent.unwrap_or(false);
         // we don't know if multi sampling option is set. so, check if its more than 0.
         let config_template_builder = if native_options.multisampling > 0 {
             config_template_builder.with_multisampling(
@@ -1383,10 +1386,23 @@ impl GlutinWindowContext {
                 .build(
                     event_loop,
                     config_template_builder.clone(),
-                    |mut config_iterator| {
-                        let config = config_iterator.next().expect(
-                            "failed to find a matching configuration for creating glutin config",
+                    |config_iterator| {
+                        let configs: Vec<_> = config_iterator.collect();
+                        let clear = |c: &&glutin::config::Config| {
+                            c.alpha_size() >= 8 && c.supports_transparency() == Some(true)
+                        };
+                        let found = configs.iter().find(clear).filter(|_| wants_transparency);
+                        super::epi_integration::OPAQUE.store(
+                            wants_transparency && found.is_none(),
+                            std::sync::atomic::Ordering::Relaxed,
                         );
+                        let config = found
+                            .or_else(|| configs.iter().find(|c| c.alpha_size() >= 8))
+                            .or(configs.first())
+                            .expect(
+                                "failed to find a matching configuration for creating glutin config",
+                            )
+                            .clone();
                         log::debug!(
                             "using the first config from config picker closure. config: {config:?}"
                         );

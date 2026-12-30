@@ -1327,7 +1327,7 @@ impl App {
     // ------------------------------------------------------------ onglets
     fn glass(&self) -> bool {
         let on = |s: usize| self.panels[s].tab().term().is_some() && !(self.quick && s != self.focus);
-        self.viewer.is_none() && self.diff.is_none() && self.map.is_none() && self.cfg.opacite_terminal < 1.0 && (on(0) || on(1))
+        !eframe::opaque() && self.viewer.is_none() && self.diff.is_none() && self.map.is_none() && self.cfg.opacite_terminal < 1.0 && (on(0) || on(1))
     }
 
     fn new_tab(&mut self, slot: usize, dir: PathBuf) {

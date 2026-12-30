@@ -212,6 +212,14 @@ pub struct EpiIntegration {
     app_icon_setter: super::app_icon::AppTitleIconSetter,
 }
 
+/// Arch Commander : la fenêtre voulait être transparente, l'affichage ne le permet pas.
+pub(crate) static OPAQUE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// L'affichage ne permet pas de fenêtre transparente : tout fond doit être plein.
+pub fn opaque() -> bool {
+    OPAQUE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 static FOCUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 
 /// La fenêtre a le clavier. Se sait même quand elle n'est plus redessinée.

@@ -4,7 +4,7 @@ exclude = ["crates/eframe"]
 
 [package]
 name = "archcommander"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 license = "MIT"
 
@@ -39,6 +39,8 @@ alacritty_terminal = { path = "crates/alacritty_terminal" }
 syntect = { version = "5", default-features = false, features = ["parsing", "regex-onig"] }
 two-face = { version = "0.5", default-features = false, features = ["syntect-onig"] }
 resvg = { version = "0.51", default-features = false }
+# Même version et mêmes options que biomerge.
+zip = { version = "9.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # Copies locales : l'historique des terminaux est compact, et seules les
 # parties changées de la fenêtre sont redessinées.

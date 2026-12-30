@@ -7,6 +7,8 @@
 
 use i18n::tr;
 use crate::card::Card;
+use crate::doc::{self, Doc};
+use crate::grid::{self, Grid};
 use crate::sheet::{self, Sheet};
 use crate::theme::Theme;
 use crate::util::{date, human, thousands};
@@ -228,6 +230,10 @@ pub enum Body {
     Text(Arc<Text>),
     /// PDF ou image.
     Sheet(Box<Sheet>),
+    /// Document texte.
+    Doc(Box<Doc>),
+    /// Classeur.
+    Grid(Box<Grid>),
     /// Vidéo, son, archive, programme…
     Card(Box<Card>),
     Error(String),
@@ -281,6 +287,14 @@ impl Drop for Viewer {
     }
 }
 
+/// Classeur ou document texte, sous quelque forme qu'il soit montré.
+fn is_office(p: &Path) -> bool {
+    p.extension().is_some_and(|e| {
+        let e = e.to_string_lossy().to_lowercase();
+        grid::is_book(&e) || doc::is_doc(&e)
+    })
+}
+
 fn output(bin: &str, args: &[&str], p: &Path) -> Option<Vec<u8>> {
     let mut c = Command::new(bin);
     for a in args {
@@ -309,7 +323,25 @@ fn load(p: &Path, show: Show, ctx: &egui::Context) -> Body {
             Err(e) => Body::Error(e),
         };
     }
-    if show == Show::Best
+    let book = grid::is_book(&ext);
+    if book
+        && show == Show::Best
+        && let Some(g) = grid::open(p, ctx)
+    {
+        return g.map_or_else(Body::Error, |g| Body::Grid(Box::new(g)));
+    }
+    if doc::is_doc(&ext)
+        && show != Show::Raw
+        && let Some(d) = doc::open(p)
+    {
+        return match d {
+            Ok(d) if show == Show::Plain => Body::Text(Arc::new(Text::new(Src::Mem(d.text().into_bytes())))),
+            Ok(d) => Body::Doc(Box::new(d)),
+            Err(e) => Body::Error(e),
+        };
+    }
+    // Le détail d'un classeur, c'est sa fiche.
+    if (show == Show::Best || book && show == Show::Plain)
         && let Some(c) = Card::open(p)
     {
         return Body::Card(Box::new(c));
@@ -317,7 +349,6 @@ fn load(p: &Path, show: Show, ctx: &egui::Context) -> Body {
     let text = match ext.as_str() {
         _ if show == Show::Raw => None,
         "pdf" => output("pdftotext", &["-layout", "-l", "40", "{}", "-"], p),
-        "docx" | "odt" => output("office2txt", &["--width=110", "{}"], p),
         x if crate::card::is_media(x) => output("mediainfo", &["{}"], p),
         _ => None,
     };
@@ -414,7 +445,7 @@ impl Viewer {
             page: 20,
             temp: None,
             show,
-            rich: path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")),
+            rich: path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) || is_office(path),
             since: Instant::now(),
             stale: false,
         };
@@ -431,6 +462,7 @@ impl Viewer {
         match &mut *self.body.lock().unwrap() {
             Body::Loading => false,
             Body::Sheet(s) => s.prepare(area, ctx),
+            Body::Grid(g) => g.ready() || self.since.elapsed() > PATIENCE,
             // Un visuel qui tarde (réseau) arrivera sur la fiche déjà affichée.
             Body::Card(c) => c.ready() || self.since.elapsed() > PATIENCE,
             _ => true,
@@ -469,6 +501,13 @@ impl Viewer {
     /// Caractères tapés : zoom, et texte d'un PDF ou d'une fiche.
     pub fn typed(&mut self, c: &str, ctx: &egui::Context) {
         let steps = match c {
+            // Cellules et documents se cherchent dans l'aperçu même.
+            "/" if is_office(&self.path) => {
+                if self.is_card() {
+                    self.swap(Show::Best, ctx);
+                }
+                return self.start_find();
+            }
             "/" => {
                 if (self.rich || self.is_card()) && self.show == Show::Best {
                     self.swap(Show::Plain, ctx);
@@ -494,6 +533,12 @@ impl Viewer {
     }
 
     fn next(&mut self, back: bool, ctx: &egui::Context) {
+        if let Body::Grid(g) = &mut *self.body.lock().unwrap() {
+            return g.search(&self.find, back, ctx);
+        }
+        if let Body::Doc(d) = &mut *self.body.lock().unwrap() {
+            return d.search(&self.find, back);
+        }
         let Some(t) = self.text() else { return };
         if self.find.is_empty() || t.hit.load(Relaxed) == -2 {
             return;
@@ -509,6 +554,13 @@ impl Viewer {
 
     /// Rend `false` si la touche n'est pas pour la visionneuse.
     pub fn key(&mut self, key: Key, ctrl: bool, ctx: &egui::Context) -> bool {
+        if ctrl && key == Key::F && is_office(&self.path) {
+            self.typed("/", ctx);
+            return true;
+        }
+        if matches!(&*self.body.lock().unwrap(), Body::Grid(_) | Body::Doc(_)) {
+            return self.office_key(key, ctrl, ctx);
+        }
         if self.is_card() && (key == Key::H || ctrl && key == Key::F) {
             self.swap(if key == Key::H { Show::Raw } else { Show::Plain }, ctx);
             if key == Key::F {
@@ -568,6 +620,48 @@ impl Viewer {
         true
     }
 
+    fn office_key(&mut self, key: Key, ctrl: bool, ctx: &egui::Context) -> bool {
+        match key {
+            Key::H => {
+                self.swap(Show::Raw, ctx);
+                return true;
+            }
+            Key::N | Key::P => {
+                self.next(key == Key::P, ctx);
+                return true;
+            }
+            _ => {}
+        }
+        let mut body = self.body.lock().unwrap();
+        if let Body::Doc(d) = &mut *body {
+            match key {
+                Key::ArrowDown | Key::J => d.go(60.0, 0.0),
+                Key::ArrowUp | Key::K => d.go(-60.0, 0.0),
+                Key::PageDown | Key::Space => d.go(0.0, 1.0),
+                Key::PageUp => d.go(0.0, -1.0),
+                Key::Home => d.home(),
+                Key::End => d.end(),
+                _ => return false,
+            }
+            return true;
+        }
+        let Body::Grid(g) = &mut *body else { return false };
+        match key {
+            Key::PageDown if ctrl => g.turn(1, ctx),
+            Key::PageUp if ctrl => g.turn(-1, ctx),
+            Key::ArrowDown | Key::J => g.go(0.0, 1.0, 0.0),
+            Key::ArrowUp | Key::K => g.go(0.0, -1.0, 0.0),
+            Key::ArrowRight => g.go(90.0, 0.0, 0.0),
+            Key::ArrowLeft => g.go(-90.0, 0.0, 0.0),
+            Key::PageDown | Key::Space => g.go(0.0, 0.0, 1.0),
+            Key::PageUp => g.go(0.0, 0.0, -1.0),
+            Key::Home => g.home(),
+            Key::End => g.go(0.0, 1e9, 0.0),
+            _ => return false,
+        }
+        true
+    }
+
     pub fn start_find(&mut self) {
         (self.finding, self.focus_find) = (true, true);
     }
@@ -582,115 +676,138 @@ impl Viewer {
         let mut info = format!("{}   {}", human(self.size), date(self.mtime));
 
         let body = self.body.clone();
-        let mut g = body.lock().unwrap();
-        match &mut *g {
-            // Souvent prêt avant qu'on ait pu lire le mot.
-            Body::Loading if self.since.elapsed() < PATIENCE => ctx.request_repaint_after(PATIENCE - self.since.elapsed()),
-            Body::Loading => {
-                p.text(area.center(), Align2::CENTER_CENTER, tr!("Loading…"), FontId::proportional(size), th.dim);
-            }
-            Body::Error(e) => {
-                p.text(area.center(), Align2::CENTER_CENTER, &*e, FontId::proportional(size), th.dim);
-            }
-            Body::Sheet(s) => {
-                info = format!("{}   {info}", s.ui(ui, area, th, size));
-            }
-            Body::Card(c) => {
-                info = tr!("{}   {info}   t text   h hex", c.ui(ui, area, th, size * text_zoom(&ctx, |z| z)));
-            }
-            Body::Text(t) => {
-                let t = t.clone();
-                drop(g);
-                if resp.hovered() {
-                    let k = crate::wheel::zoom(&ctx);
-                    if k != 1.0 {
-                        text_zoom(&ctx, |z| z * k);
+        // Rendu avant le pied de page : une recherche validée le reprend.
+        {
+            let mut g = body.lock().unwrap();
+            match &mut *g {
+                // Souvent prêt avant qu'on ait pu lire le mot.
+                Body::Loading if self.since.elapsed() < PATIENCE => ctx.request_repaint_after(PATIENCE - self.since.elapsed()),
+                Body::Loading => {
+                    p.text(area.center(), Align2::CENTER_CENTER, tr!("Loading…"), FontId::proportional(size), th.dim);
+                }
+                Body::Error(e) => {
+                    p.text(area.center(), Align2::CENTER_CENTER, &*e, FontId::proportional(size), th.dim);
+                }
+                Body::Sheet(s) => {
+                    info = format!("{}   {info}", s.ui(ui, area, th, size));
+                }
+                Body::Doc(d) => {
+                    if resp.hovered() {
+                        let k = crate::wheel::zoom(&ctx);
+                        if k != 1.0 {
+                            text_zoom(&ctx, |z| z * k);
+                        }
                     }
+                    let size = (size * text_zoom(&ctx, |z| z) * 2.0).round() / 2.0;
+                    info = tr!("{}   {info}   / find   t text", d.ui(ui, area, th, size));
                 }
-                // Demi-points : chaque taille de police a ses glyphes à dessiner.
-                let size = (size * text_zoom(&ctx, |z| z) * 2.0).round() / 2.0;
-                let f = FontId::monospace(size - 0.5);
-                let lh = (size * 1.45).round();
-                let rows = ((area.height() - 12.0) / lh) as u64;
-                self.page = rows;
-                if resp.hovered() {
-                    let d = crate::wheel::take(&ctx);
-                    self.rest += d.y / lh;
-                    let n = self.rest.trunc() as i64;
-                    self.rest -= n as f32;
-                    self.top = self.top.saturating_add_signed(-n);
-                    self.left = (self.left - d.x).max(0.0);
-                }
-                if self.mark == Some(u64::MAX) && t.hit.load(Relaxed) == -1 {
-                    self.next(false, &ctx);
-                }
-                let hit = t.hit.load(Relaxed);
-                if hit >= 0 {
-                    self.mark = Some(hit as u64);
-                    t.hit.store(-1, Relaxed);
-                    if !(self.top..self.top + rows.saturating_sub(2)).contains(&(hit as u64)) {
-                        self.top = (hit as u64).saturating_sub(rows / 3);
+                Body::Grid(g) => {
+                    if resp.hovered() {
+                        let k = crate::wheel::zoom(&ctx);
+                        if k != 1.0 {
+                            text_zoom(&ctx, |z| z * k);
+                        }
                     }
+                    let size = (size * text_zoom(&ctx, |z| z) * 2.0).round() / 2.0;
+                    info = tr!("{}   {info}   / find   t details", g.ui(ui, area, th, size));
                 }
-                let hex = self.hex.unwrap_or(t.binary);
-                let total = if hex { t.size.div_ceil(16) } else { t.lines.load(Relaxed) };
-                self.top = self.top.min(total.saturating_sub(rows.max(1)));
-                let key = (self.top, rows as usize + 1, if hex { u64::MAX } else { total });
-                if self.cache.as_ref().is_none_or(|c| c.0 != key) {
-                    let l = if hex {
-                        let b = t.read(self.top * 16, (rows as usize + 1) * 16);
-                        b.chunks(16).enumerate().map(|(i, c)| hex_line(self.top * 16 + i as u64 * 16, c)).collect()
+                Body::Card(c) => {
+                    info = tr!("{}   {info}   t text   h hex", c.ui(ui, area, th, size * text_zoom(&ctx, |z| z)));
+                }
+                Body::Text(t) => {
+                    let t = t.clone();
+                    drop(g);
+                    if resp.hovered() {
+                        let k = crate::wheel::zoom(&ctx);
+                        if k != 1.0 {
+                            text_zoom(&ctx, |z| z * k);
+                        }
+                    }
+                    // Demi-points : chaque taille de police a ses glyphes à dessiner.
+                    let size = (size * text_zoom(&ctx, |z| z) * 2.0).round() / 2.0;
+                    let f = FontId::monospace(size - 0.5);
+                    let lh = (size * 1.45).round();
+                    let rows = ((area.height() - 12.0) / lh) as u64;
+                    self.page = rows;
+                    if resp.hovered() {
+                        let d = crate::wheel::take(&ctx);
+                        self.rest += d.y / lh;
+                        let n = self.rest.trunc() as i64;
+                        self.rest -= n as f32;
+                        self.top = self.top.saturating_add_signed(-n);
+                        self.left = (self.left - d.x).max(0.0);
+                    }
+                    if self.mark == Some(u64::MAX) && t.hit.load(Relaxed) == -1 {
+                        self.next(false, &ctx);
+                    }
+                    let hit = t.hit.load(Relaxed);
+                    if hit >= 0 {
+                        self.mark = Some(hit as u64);
+                        t.hit.store(-1, Relaxed);
+                        if !(self.top..self.top + rows.saturating_sub(2)).contains(&(hit as u64)) {
+                            self.top = (hit as u64).saturating_sub(rows / 3);
+                        }
+                    }
+                    let hex = self.hex.unwrap_or(t.binary);
+                    let total = if hex { t.size.div_ceil(16) } else { t.lines.load(Relaxed) };
+                    self.top = self.top.min(total.saturating_sub(rows.max(1)));
+                    let key = (self.top, rows as usize + 1, if hex { u64::MAX } else { total });
+                    if self.cache.as_ref().is_none_or(|c| c.0 != key) {
+                        let l = if hex {
+                            let b = t.read(self.top * 16, (rows as usize + 1) * 16);
+                            b.chunks(16).enumerate().map(|(i, c)| hex_line(self.top * 16 + i as u64 * 16, c)).collect()
+                        } else {
+                            t.get(self.top, rows as usize + 1)
+                        };
+                        self.cache = Some((key, l));
+                    }
+                    let gutter = if hex { 14.0 } else { 26.0 + total.to_string().len() as f32 * size * 0.6 };
+                    let clip = Rect::from_min_max(pos2(area.left() + gutter - 4.0, area.top()), area.max);
+                    let tp = p.with_clip_rect(clip);
+                    t.seen.store(self.top + rows, Relaxed);
+                    let spans = t.spans.read().unwrap();
+                    for (i, l) in self.cache.as_ref().unwrap().1.iter().enumerate() {
+                        let y = area.top() + 6.0 + i as f32 * lh;
+                        let n = self.top + i as u64;
+                        if self.mark == Some(n) && !hex {
+                            p.rect_filled(Rect::from_min_size(pos2(area.left(), y), vec2(area.width(), lh)), 0.0, th.sel);
+                        }
+                        if !hex {
+                            p.text(pos2(area.left() + gutter - 14.0, y), Align2::RIGHT_TOP, n + 1, f.clone(), crate::theme::mix(th.bg, th.dim, 0.6));
+                        }
+                        let at = pos2(area.left() + gutter - self.left, y);
+                        match spans.get(n as usize).filter(|s| !hex && !s.is_empty()) {
+                            Some(s) => {
+                                let mut j = egui::text::LayoutJob::default();
+                                let mut from = 0;
+                                for (len, class) in s {
+                                    // Bornes vérifiées : les couleurs viennent d'une autre lecture du fichier.
+                                    let Some(part) = l.get(from..from + *len as usize) else { break };
+                                    j.append(part, 0.0, egui::TextFormat::simple(f.clone(), crate::code::color(*class, th)));
+                                    from += *len as usize;
+                                }
+                                if let Some(rest) = l.get(from..).filter(|r| !r.is_empty()) {
+                                    j.append(rest, 0.0, egui::TextFormat::simple(f.clone(), th.text));
+                                }
+                                j.wrap.max_width = f32::INFINITY;
+                                tp.galley(at, tp.layout_job(j), th.text);
+                            }
+                            None => {
+                                tp.text(at, Align2::LEFT_TOP, l, f.clone(), th.text);
+                            }
+                        }
+                    }
+                    info = if hex {
+                        tr!("Hex   {info}")
                     } else {
-                        t.get(self.top, rows as usize + 1)
+                        let more = if t.done.load(Relaxed) { "" } else { "+" };
+                        tr!("{}{more} lines   {}   {info}", thousands(total), if t.latin1 { "Latin-1" } else { "UTF-8" })
                     };
-                    self.cache = Some((key, l));
-                }
-                let gutter = if hex { 14.0 } else { 26.0 + total.to_string().len() as f32 * size * 0.6 };
-                let clip = Rect::from_min_max(pos2(area.left() + gutter - 4.0, area.top()), area.max);
-                let tp = p.with_clip_rect(clip);
-                t.seen.store(self.top + rows, Relaxed);
-                let spans = t.spans.read().unwrap();
-                for (i, l) in self.cache.as_ref().unwrap().1.iter().enumerate() {
-                    let y = area.top() + 6.0 + i as f32 * lh;
-                    let n = self.top + i as u64;
-                    if self.mark == Some(n) && !hex {
-                        p.rect_filled(Rect::from_min_size(pos2(area.left(), y), vec2(area.width(), lh)), 0.0, th.sel);
+                    match hit {
+                        -2 => info = tr!("Searching…   {info}"),
+                        -3 => info = tr!("“{}”: nothing more   {info}", self.find),
+                        _ => {}
                     }
-                    if !hex {
-                        p.text(pos2(area.left() + gutter - 14.0, y), Align2::RIGHT_TOP, n + 1, f.clone(), crate::theme::mix(th.bg, th.dim, 0.6));
-                    }
-                    let at = pos2(area.left() + gutter - self.left, y);
-                    match spans.get(n as usize).filter(|s| !hex && !s.is_empty()) {
-                        Some(s) => {
-                            let mut j = egui::text::LayoutJob::default();
-                            let mut from = 0;
-                            for (len, class) in s {
-                                // Bornes vérifiées : les couleurs viennent d'une autre lecture du fichier.
-                                let Some(part) = l.get(from..from + *len as usize) else { break };
-                                j.append(part, 0.0, egui::TextFormat::simple(f.clone(), crate::code::color(*class, th)));
-                                from += *len as usize;
-                            }
-                            if let Some(rest) = l.get(from..).filter(|r| !r.is_empty()) {
-                                j.append(rest, 0.0, egui::TextFormat::simple(f.clone(), th.text));
-                            }
-                            j.wrap.max_width = f32::INFINITY;
-                            tp.galley(at, tp.layout_job(j), th.text);
-                        }
-                        None => {
-                            tp.text(at, Align2::LEFT_TOP, l, f.clone(), th.text);
-                        }
-                    }
-                }
-                info = if hex {
-                    tr!("Hex   {info}")
-                } else {
-                    let more = if t.done.load(Relaxed) { "" } else { "+" };
-                    tr!("{}{more} lines   {}   {info}", thousands(total), if t.latin1 { "Latin-1" } else { "UTF-8" })
-                };
-                match hit {
-                    -2 => info = tr!("Searching…   {info}"),
-                    -3 => info = tr!("“{}”: nothing more   {info}", self.find),
-                    _ => {}
                 }
             }
         }
@@ -708,6 +825,11 @@ impl Viewer {
             if e.lost_focus() {
                 self.finding = false;
                 if ctx.input(|i| i.key_pressed(Key::Enter)) {
+                    match &mut *self.body.lock().unwrap() {
+                        Body::Grid(g) => g.restart(),
+                        Body::Doc(d) => d.restart(),
+                        _ => {}
+                    }
                     if let Some(t) = self.text() {
                         t.hit.store(-1, Relaxed);
                     }
@@ -909,5 +1031,45 @@ mod tests {
             v.sort_by_key(|x| x[1]);
             println!("{e:>8} : {:2} fichiers, médiane {:?} ms, pire {:?} ms (lecture, avec visuel)", v.len(), v[v.len() / 2], v[v.len() - 1]);
         }
+    }
+
+    /// Dessine sans fenêtre chaque document de AC_FICHIERS, en haut, au milieu et à
+    /// la fin, large et étroit.
+    #[test]
+    #[ignore]
+    fn dessine_documents() {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(crate::theme::fonts(&crate::config::Config::default()));
+        let th = Theme::load();
+        let (mut n, mut slow) = (0, vec![]);
+        for l in std::env::var("AC_FICHIERS").unwrap().lines() {
+            let mut b = load(Path::new(l), Show::Best, &ctx);
+            for (w, page) in [(1400.0, 0.0), (420.0, 3.0), (420.0, 1e5), (900.0, 0.0), (900.0, -2.0)] {
+                let t = Instant::now();
+                let mut out = ctx.run_ui(Default::default(), |ui| {
+                    let r = Rect::from_min_size(egui::Pos2::ZERO, vec2(w, 800.0));
+                    match &mut b {
+                        Body::Doc(d) => {
+                            d.go(0.0, page as f32);
+                            d.ui(ui, r, &th, 14.0);
+                        }
+                        Body::Grid(g) => {
+                            while !g.ready() {
+                                std::thread::sleep(Duration::from_micros(100));
+                            }
+                            g.go(page * 100.0, 0.0, page);
+                            g.ui(ui, r, &th, 14.0);
+                        }
+                        _ => {}
+                    }
+                });
+                out.textures_delta.clear();
+                slow.push((t.elapsed().as_secs_f64() * 1e3, w, page, n));
+            }
+            n += matches!(b, Body::Doc(_) | Body::Grid(_)) as usize;
+        }
+        slow.sort_by(|a, b| a.0.total_cmp(&b.0));
+        slow.iter().rev().take(5).for_each(|x| println!("{x:?}"));
+        println!("{n} dessinés ; image médiane {:.2} ms, 99 % {:.2} ms, pire {:.2} ms", slow[slow.len() / 2].0, slow[slow.len() * 99 / 100].0, slow[slow.len() - 1].0);
     }
 }

@@ -34,7 +34,7 @@ O directamente en la lista: F2, y se abre un cursor en cada nombre. `/001` pone 
 
 ### Verlo todo sin abrir nada
 
-Imágenes, PDF, vídeos con su tira de fotogramas, música, archivos comprimidos, tipos de letra, bases de datos, hojas de cálculo: `q` abre la vista previa en el otro panel.
+Imágenes, PDF, vídeos con su tira de fotogramas, música, archivos comprimidos, tipos de letra, bases de datos, hojas de Excel, documentos de Word: `q` abre la vista previa en el otro panel.
 
 ![La ficha de un vídeo: imagen, fotogramas, pistas](docs/images/video.webp)
 
@@ -75,7 +75,13 @@ Descarga el archivo para tu máquina (`x86_64` o `aarch64`) desde la [página de
     ./install.sh            # copia en ~/.local/bin, lanzador e icono; --remove para quitarlos
 
 Requiere glibc 2.35 o posterior (Ubuntu 22.04, Debian 12, Fedora 36, Arch…) y una sesión Wayland o X11 con OpenGL.
-ArchCommander abre una ventana: necesita un ordenador con escritorio.
+ArchCommander abre una ventana: necesita una pantalla gráfica y no funciona en una consola de solo texto. No hace falta tarjeta gráfica: sin ella, Mesa dibuja con el procesador.
+
+Si dice que OpenGL no se ha podido iniciar, faltan las bibliotecas, algo habitual en un servidor sin escritorio:
+
+    sudo apt install libegl1 libgl1 libgl1-mesa-dri                  # Debian, Ubuntu
+    sudo dnf install mesa-libEGL mesa-libGL mesa-dri-drivers         # Fedora
+    sudo pacman -S mesa                                              # Arch
 
 ### Desde las fuentes
 
@@ -161,12 +167,17 @@ se reduce con Magic Kernel Sharp; la finura completa solo se calcula al ampliar.
 Clic derecho sobre JPEG o PNG: «Girar a la izquierda» o «Girar a la derecha», guardado sin pérdida. De un JPEG solo cambia
 la orientación anotada (EXIF), sin recomprimirlo; un PNG conserva todos sus píxeles, su paleta y sus metadatos.
 
+Un libro de Excel (`.xlsx`) se abre como tabla: números, fechas y monedas con su formato, títulos que se quedan arriba,
+hojas abajo (Ctrl+Re Pág / Av Pág). Las primeras filas aparecen enseguida mientras se lee el resto, hasta diez millones de
+celdas por hoja. Un documento (`.docx`, `.odt`) conserva títulos, negrita, listas y tablas, y se ajusta al ancho de la vista
+previa; sus imágenes solo se mencionan. `/` busca en ambos, `n` y `p` van al siguiente y al anterior.
+
 Los demás archivos tienen su ficha: vídeo (imagen, tira de seis vistas para recorrer, pistas y subtítulos), sonido
 (carátula, onda, etiquetas), archivo comprimido (contenido), programa (bibliotecas), tipo de letra (muestra), base SQLite (tablas),
-hoja de cálculo, presentación, libro. Un binario desconocido muestra su tipo y sus primeros bytes. ffmpeg, readelf, sqlite3,
+hoja de cálculo OpenDocument, presentación, libro. Un binario desconocido muestra su tipo y sus primeros bytes. ffmpeg, readelf, sqlite3,
 bsdtar y `file` se usan si están. Los vídeos y canciones vecinos se preparan de antemano, como las imágenes.
 
-En F3: `+` `-` `0` para el zoom, `←` `→` para las vistas de un vídeo, `t` para el texto de un PDF o el detalle de una
+En F3: `+` `-` `0` para el zoom, `←` `→` para las vistas de un vídeo, `t` para el texto de un PDF o de un documento, el detalle de un libro o de una
 ficha (`t` otra vez para volver), `h` para los bytes.
 
 ## Terminales

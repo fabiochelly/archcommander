@@ -295,7 +295,7 @@ msgstr "En una lista de resultados, usa Ctrl+M"
 msgid "Rotation: JPEG and PNG only"
 msgstr "Rotación: solo para JPEG y PNG"
 
-#: src/app.rs:1950 src/main.rs:92 src/net_ui.rs:184 src/ssh_ui.rs:209
+#: src/app.rs:1950 src/main.rs:95 src/net_ui.rs:184 src/ssh_ui.rs:209
 #: src/ssh_ui.rs:237
 #, rust-format
 msgid "{}: {e}"
@@ -938,7 +938,7 @@ msgstr "estéreo"
 msgid "{n} channels"
 msgstr "{n} canales"
 
-#: src/card.rs:501
+#: src/card.rs:501 src/grid.rs:278
 #, rust-format
 msgid "{y}-{mo}-{d}"
 msgstr "{d}/{mo}/{y}"
@@ -2782,6 +2782,30 @@ msgstr "Ir  Intro"
 msgid "Results ({})"
 msgstr "Resultados ({})"
 
+#: src/doc.rs:421 src/doc.rs:561
+msgid "[image]"
+msgstr "[imagen]"
+
+#: src/doc.rs:600
+msgid "Password-protected document"
+msgstr "Documento protegido con contraseña"
+
+#: src/doc.rs:855
+msgid "Empty document"
+msgstr "Documento vacío"
+
+#: src/doc.rs:962
+#, rust-format
+msgid "{} word"
+msgid_plural "{} words"
+msgstr[0] "{} palabra"
+msgstr[1] "{} palabras"
+
+#: src/doc.rs:963 src/grid.rs:1163
+#, rust-format
+msgid "Nothing more found   {s}"
+msgstr "Nada más   {s}"
+
 #: src/find.rs:46
 msgid "starting folder not found"
 msgstr "no se encuentra la carpeta de partida"
@@ -2794,7 +2818,43 @@ msgstr "expresión regular no válida"
 msgid "Browse…"
 msgstr "Examinar…"
 
-#: src/main.rs:58
+#: src/grid.rs:776
+msgid "Password-protected workbook"
+msgstr "Libro protegido con contraseña"
+
+#: src/grid.rs:934
+msgid "Unreadable sheet"
+msgstr "Hoja ilegible"
+
+#: src/grid.rs:934
+msgid "Empty sheet"
+msgstr "Hoja vacía"
+
+#: src/grid.rs:1157
+#, rust-format
+msgid "{}{more} row"
+msgid_plural "{}{more} rows"
+msgstr[0] "{}{more} fila"
+msgstr[1] "{}{more} filas"
+
+#: src/grid.rs:1157
+#, rust-format
+msgid "{cols} column"
+msgid_plural "{cols} columns"
+msgstr[0] "{cols} columna"
+msgstr[1] "{cols} columnas"
+
+#: src/grid.rs:1159
+#, rust-format
+msgid "Only the beginning   {s}"
+msgstr "Solo el principio   {s}"
+
+#: src/grid.rs:1162 src/viewer.rs:807
+#, rust-format
+msgid "Searching…   {info}"
+msgstr "Buscando…   {info}"
+
+#: src/main.rs:61
 msgid ""
 "archcommander [LEFT_FOLDER] [RIGHT_FOLDER]\n"
 "  --lang en|fr|es  interface language for this run\n"
@@ -2812,10 +2872,27 @@ msgstr ""
 "  --delays         anota en un archivo dónde pierde tiempo una pulsación (solo duraciones)\n"
 "  --probe          mide el tiempo de arranque y sale"
 
-#: src/main.rs:89
+#: src/main.rs:92
 #, rust-format
 msgid "Delays recorded in {}"
 msgstr "Retrasos anotados en {}"
+
+#: src/main.rs:131
+#, rust-format
+msgid ""
+"ArchCommander draws its window with OpenGL, which could not be started here: {why}.\n"
+"The OpenGL libraries are probably missing from this computer. To install them:\n"
+"  Debian, Ubuntu   sudo apt install libegl1 libgl1 libgl1-mesa-dri\n"
+"  Fedora           sudo dnf install mesa-libEGL mesa-libGL mesa-dri-drivers\n"
+"  Arch             sudo pacman -S mesa\n"
+"No graphics card is needed."
+msgstr ""
+"ArchCommander dibuja su ventana con OpenGL, que no se ha podido iniciar aquí: {why}.\n"
+"Seguramente faltan las bibliotecas OpenGL en este ordenador. Para instalarlas:\n"
+"  Debian, Ubuntu   sudo apt install libegl1 libgl1 libgl1-mesa-dri\n"
+"  Fedora           sudo dnf install mesa-libEGL mesa-libGL mesa-dri-drivers\n"
+"  Arch             sudo pacman -S mesa\n"
+"No hace falta tarjeta gráfica."
 
 #: src/map.rs:36
 msgid "This week"
@@ -5303,44 +5380,49 @@ msgstr "PB"
 msgid "{y}-{mo:02}-{d:02} {h:02}:{mi:02}"
 msgstr "{d}/{mo}/{y} {h}:{mi}"
 
-#: src/viewer.rs:370
+#: src/viewer.rs:401
 msgid "No preview for this kind of item"
 msgstr "Sin vista previa para este tipo de elemento"
 
-#: src/viewer.rs:590 crates/biomerge-app/src/text_view.rs:2747
+#: src/viewer.rs:686 crates/biomerge-app/src/text_view.rs:2747
 msgid "Loading…"
 msgstr "Cargando…"
 
-#: src/viewer.rs:599
+#: src/viewer.rs:702
+#, rust-format
+msgid "{}   {info}   / find   t text"
+msgstr "{}   {info}   / buscar   t texto"
+
+#: src/viewer.rs:712
+#, rust-format
+msgid "{}   {info}   / find   t details"
+msgstr "{}   {info}   / buscar   t detalles"
+
+#: src/viewer.rs:715
 #, rust-format
 msgid "{}   {info}   t text   h hex"
 msgstr "{}   {info}   t texto   h hexa"
 
-#: src/viewer.rs:685
+#: src/viewer.rs:801
 #, rust-format
 msgid "Hex   {info}"
 msgstr "Hexa   {info}"
 
-#: src/viewer.rs:688
+#: src/viewer.rs:804
 #, rust-format
 msgid "{}{more} lines   {}   {info}"
 msgstr "{}{more} líneas   {}   {info}"
 
-#: src/viewer.rs:691
-#, rust-format
-msgid "Searching…   {info}"
-msgstr "Buscando…   {info}"
-
-#: src/viewer.rs:692
+#: src/viewer.rs:808
 #, rust-format
 msgid "“{}”: nothing more   {info}"
 msgstr "«{}»: nada más   {info}"
 
-#: src/viewer.rs:704
+#: src/viewer.rs:821
 msgid "Find…"
 msgstr "Buscar…"
 
-#: src/viewer.rs:797
+#: src/viewer.rs:919
 #, rust-format
 msgid "Loading {}…"
 msgstr "Cargando {}…"

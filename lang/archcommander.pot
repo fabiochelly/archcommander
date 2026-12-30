@@ -282,7 +282,7 @@ msgstr ""
 msgid "Rotation: JPEG and PNG only"
 msgstr ""
 
-#: src/app.rs:1950 src/main.rs:92 src/net_ui.rs:184 src/ssh_ui.rs:209 src/ssh_ui.rs:237
+#: src/app.rs:1950 src/main.rs:95 src/net_ui.rs:184 src/ssh_ui.rs:209 src/ssh_ui.rs:237
 #, rust-format
 msgid "{}: {e}"
 msgstr ""
@@ -919,7 +919,7 @@ msgstr ""
 msgid "{n} channels"
 msgstr ""
 
-#: src/card.rs:501
+#: src/card.rs:501 src/grid.rs:278
 #, rust-format
 msgid "{y}-{mo}-{d}"
 msgstr ""
@@ -2729,6 +2729,30 @@ msgstr ""
 msgid "Results ({})"
 msgstr ""
 
+#: src/doc.rs:421 src/doc.rs:561
+msgid "[image]"
+msgstr ""
+
+#: src/doc.rs:600
+msgid "Password-protected document"
+msgstr ""
+
+#: src/doc.rs:855
+msgid "Empty document"
+msgstr ""
+
+#: src/doc.rs:962
+#, rust-format
+msgid "{} word"
+msgid_plural "{} words"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/doc.rs:963 src/grid.rs:1163
+#, rust-format
+msgid "Nothing more found   {s}"
+msgstr ""
+
 #: src/find.rs:46
 msgid "starting folder not found"
 msgstr ""
@@ -2741,13 +2765,54 @@ msgstr ""
 msgid "Browse…"
 msgstr ""
 
-#: src/main.rs:58
+#: src/grid.rs:776
+msgid "Password-protected workbook"
+msgstr ""
+
+#: src/grid.rs:934
+msgid "Unreadable sheet"
+msgstr ""
+
+#: src/grid.rs:934
+msgid "Empty sheet"
+msgstr ""
+
+#: src/grid.rs:1157
+#, rust-format
+msgid "{}{more} row"
+msgid_plural "{}{more} rows"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/grid.rs:1157
+#, rust-format
+msgid "{cols} column"
+msgid_plural "{cols} columns"
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/grid.rs:1159
+#, rust-format
+msgid "Only the beginning   {s}"
+msgstr ""
+
+#: src/grid.rs:1162 src/viewer.rs:807
+#, rust-format
+msgid "Searching…   {info}"
+msgstr ""
+
+#: src/main.rs:61
 msgid "archcommander [LEFT_FOLDER] [RIGHT_FOLDER]\n  --lang en|fr|es  interface language for this run\n  --bench PATH     measure how fast sizes are computed\n  --frames         report frames over 8.3 ms (120 Hz) and focus losses\n  --waste          count frames redrawn identically, and who asked for them\n  --delays         note in a file where a keystroke loses time (durations only)\n  --probe          measure startup time, then quit"
 msgstr ""
 
-#: src/main.rs:89
+#: src/main.rs:92
 #, rust-format
 msgid "Delays recorded in {}"
+msgstr ""
+
+#: src/main.rs:131
+#, rust-format
+msgid "ArchCommander draws its window with OpenGL, which could not be started here: {why}.\nThe OpenGL libraries are probably missing from this computer. To install them:\n  Debian, Ubuntu   sudo apt install libegl1 libgl1 libgl1-mesa-dri\n  Fedora           sudo dnf install mesa-libEGL mesa-libGL mesa-dri-drivers\n  Arch             sudo pacman -S mesa\nNo graphics card is needed."
 msgstr ""
 
 #: src/map.rs:36
@@ -5202,44 +5267,49 @@ msgstr ""
 msgid "{y}-{mo:02}-{d:02} {h:02}:{mi:02}"
 msgstr ""
 
-#: src/viewer.rs:370
+#: src/viewer.rs:401
 msgid "No preview for this kind of item"
 msgstr ""
 
-#: src/viewer.rs:590 crates/biomerge-app/src/text_view.rs:2747
+#: src/viewer.rs:686 crates/biomerge-app/src/text_view.rs:2747
 msgid "Loading…"
 msgstr ""
 
-#: src/viewer.rs:599
+#: src/viewer.rs:702
+#, rust-format
+msgid "{}   {info}   / find   t text"
+msgstr ""
+
+#: src/viewer.rs:712
+#, rust-format
+msgid "{}   {info}   / find   t details"
+msgstr ""
+
+#: src/viewer.rs:715
 #, rust-format
 msgid "{}   {info}   t text   h hex"
 msgstr ""
 
-#: src/viewer.rs:685
+#: src/viewer.rs:801
 #, rust-format
 msgid "Hex   {info}"
 msgstr ""
 
-#: src/viewer.rs:688
+#: src/viewer.rs:804
 #, rust-format
 msgid "{}{more} lines   {}   {info}"
 msgstr ""
 
-#: src/viewer.rs:691
-#, rust-format
-msgid "Searching…   {info}"
-msgstr ""
-
-#: src/viewer.rs:692
+#: src/viewer.rs:808
 #, rust-format
 msgid "“{}”: nothing more   {info}"
 msgstr ""
 
-#: src/viewer.rs:704
+#: src/viewer.rs:821
 msgid "Find…"
 msgstr ""
 
-#: src/viewer.rs:797
+#: src/viewer.rs:919
 #, rust-format
 msgid "Loading {}…"
 msgstr ""

@@ -212,7 +212,7 @@ dependencies = [
 
 [[package]]
 name = "archcommander"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "alacritty_terminal",
  "biomerge-app",
@@ -244,6 +244,7 @@ dependencies = [
  "trash",
  "two-face",
  "unicode-normalization",
+ "zip",
 ]
 
 [[package]]

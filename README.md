@@ -34,7 +34,7 @@ Or right in the list: F2, and a cursor opens in every name. `/001` puts a counte
 
 ### See everything without opening anything
 
-Images, PDFs, videos with their filmstrip, music, archives, fonts, databases, spreadsheets: `q` opens the preview in the other panel.
+Images, PDFs, videos with their filmstrip, music, archives, fonts, databases, Excel sheets, Word documents: `q` opens the preview in the other panel.
 
 ![The card of a video: picture, filmstrip, tracks](docs/images/video.webp)
 
@@ -75,7 +75,13 @@ Download the archive for your machine (`x86_64` or `aarch64`) from the [releases
     ./install.sh            # copy to ~/.local/bin, launcher and icon; --remove to undo
 
 It needs glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36, Arch…) and a Wayland or X11 session with OpenGL.
-ArchCommander opens a window: it needs a computer with a desktop.
+ArchCommander opens a window: it needs a display, and does not run in a text-only console. No graphics card is needed: without one, Mesa draws with the processor.
+
+If it says that OpenGL could not be started, the libraries are missing, as is common on a server without a desktop:
+
+    sudo apt install libegl1 libgl1 libgl1-mesa-dri                  # Debian, Ubuntu
+    sudo dnf install mesa-libEGL mesa-libGL mesa-dri-drivers         # Fedora
+    sudo pacman -S mesa                                              # Arch
 
 ### From the sources
 
@@ -161,12 +167,17 @@ reduced by Magic Kernel Sharp; full detail is only computed when zooming.
 Right-click on JPEGs or PNGs: “Rotate left” or “Rotate right”, saved without loss. Only the noted orientation (EXIF) of a JPEG
 changes, with no recompression; a PNG keeps all its pixels, its palette and its metadata.
 
+An Excel workbook (`.xlsx`) opens as a table: numbers, dates and currencies formatted, headings that stay at the top,
+sheets at the bottom (Ctrl+Page Up / Down). The first rows appear at once while the rest is being read, up to ten million
+cells per sheet. A document (`.docx`, `.odt`) keeps its headings, bold text, lists and tables, and wraps to the width of the
+preview; its images are only mentioned. `/` searches both, `n` and `p` go to the next and previous match.
+
 Other files have their card: video (picture, filmstrip of six views to hover, tracks and subtitles), sound
 (cover, waveform, tags), archive (contents), program (libraries), font (sample), SQLite database (tables),
-spreadsheet, presentation, book. An unknown binary shows its type and its first bytes. ffmpeg, readelf, sqlite3,
+OpenDocument spreadsheet, presentation, book. An unknown binary shows its type and its first bytes. ffmpeg, readelf, sqlite3,
 bsdtar and `file` are used if they are there. Neighboring videos and tracks are prepared ahead, like images.
 
-In F3: `+` `-` `0` for zoom, `←` `→` for the views of a video, `t` for the text of a PDF or the details of a
+In F3: `+` `-` `0` for zoom, `←` `→` for the views of a video, `t` for the text of a PDF or a document, the details of a workbook or of a
 card (`t` again to go back), `h` for the bytes.
 
 ## Terminals

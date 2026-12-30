@@ -14,10 +14,12 @@ mod config;
 mod desktop;
 mod dialogs;
 mod diff;
+mod doc;
 mod emoji;
 mod find;
 mod flair;
 mod fuzzy;
+mod grid;
 mod group;
 mod hover;
 mod icons;
@@ -54,6 +56,7 @@ mod toolbar;
 mod util;
 mod viewer;
 mod wheel;
+mod xml;
 
 const USAGE: &str = tr_noop!("archcommander [LEFT_FOLDER] [RIGHT_FOLDER]\n  --lang en|fr|es  interface language for this run\n  --bench PATH     measure how fast sizes are computed\n  --frames         report frames over 8.3 ms (120 Hz) and focus losses\n  --waste          count frames redrawn identically, and who asked for them\n  --delays         note in a file where a keystroke loses time (durations only)\n  --probe          measure startup time, then quit");
 
@@ -118,10 +121,15 @@ fn main() -> eframe::Result {
         viewport: egui::ViewportBuilder::default().with_app_id("archcommander").with_title("ArchCommander").with_inner_size(size).with_min_inner_size([560.0, 320.0]).with_transparent(true).with_icon(egui::IconData::default()),
         ..Default::default()
     };
-    eframe::run_native("archcommander", opts, Box::new(move |cc| {
+    let done = eframe::run_native("archcommander", opts, Box::new(move |cc| {
         let mut a = app::App::new(cc, prep, paths, started, probe);
         a.watch = watch;
         a.waste = waste.then(Default::default);
         Ok(Box::new(a))
-    }))
+    }));
+    if let Err(eframe::Error::NoGlutinConfigs(_, why)) = &done {
+        eprintln!("{}", tr!("ArchCommander draws its window with OpenGL, which could not be started here: {why}.\nThe OpenGL libraries are probably missing from this computer. To install them:\n  Debian, Ubuntu   sudo apt install libegl1 libgl1 libgl1-mesa-dri\n  Fedora           sudo dnf install mesa-libEGL mesa-libGL mesa-dri-drivers\n  Arch             sudo pacman -S mesa\nNo graphics card is needed."));
+        std::process::exit(1);
+    }
+    done
 }
