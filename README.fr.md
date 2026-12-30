@@ -61,6 +61,7 @@ Images, PDF, vidéos avec leur pellicule, musique, archives, polices, bases de d
 | **Notifications** | une longue copie finie, ratée ou qui attend une réponse se signale |
 | **Mémoire** | qui occupe la RAM, et de quoi la libérer |
 | **Palette** | F1 trouve toute commande, favori ou onglet en quelques lettres |
+| **Barres d'outils** | épingler des commandes depuis la palette (Ctrl+D) : icônes en couleur en haut, entre les panneaux ou à leur pied |
 
 ## Installer
 
@@ -176,7 +177,8 @@ fiche (`t` encore pour revenir), `h` pour les octets.
 |---|---|
 | Ctrl+Tab, Ctrl+Maj+Tab | onglet suivant, précédent |
 | Ctrl+Maj+← → | changer de panneau |
-| Ctrl+Maj+T, Ctrl+Maj+W | nouveau terminal, fermer celui-ci |
+| Ctrl+Maj+T, Ctrl+Maj+W | nouveau terminal dans le même onglet, fermer celui-ci |
+| Ctrl+Maj+↓ ↑ | terminal suivant, précédent dans l'onglet |
 | Ctrl+Maj+R, ou double-clic sur l'onglet | renommer (vide : titre automatique) |
 | Ctrl+C | interrompre |
 | Super+C | copier la sélection |
@@ -184,6 +186,14 @@ fiche (`t` encore pour revenir), `h` pour les octets.
 | Ctrl+Maj+C, Ctrl+Maj+V | copier, coller ; sélectionner à la souris copie aussi |
 | F1, Ctrl+Maj+P | palette (Ctrl+P va au programme) |
 | Maj+Page haut / bas | remonter dans l'historique |
+
+### Plusieurs terminaux dans un onglet
+
+À partir de deux terminaux, une seconde rangée les montre tous : un clic affiche l'un, `+` en ajoute un, et les
+autres continuent. L'onglet porte le nom du projet (le dépôt git du premier ; double-clic pour en choisir un
+autre), leur nombre, et l'icône du Claude le plus urgent. Sa croix ferme tout le groupe.
+`t` depuis un dossier ouvre toujours un onglet à part. Le menu Terminal et la palette réunissent aussi un onglet
+avec l'onglet terminal voisin, ou sortent un terminal dans son propre onglet.
 
 Quand Claude tourne, l'icône devient la sienne, et sa couleur dit s'il faut y aller :
 
@@ -352,7 +362,7 @@ branché ou débranché apparaît ou disparaît seul. Aucune commande de fichier
 
 Tous les onglets ont la même largeur, réduite seulement quand la place manque ; la croix paraît au survol. Double-clic : dossiers favoris, ou renommer pour un terminal. Quand ils ne tiennent plus, ils défilent : flèches `‹` `›` à droite (rester appuyé continue) ou molette sur la barre. L'onglet actif revient toujours à l'écran.
 
-Tirer un onglet le déplace, dans sa rangée ou vers l'autre panneau : les autres s'écartent et un contour en pointillés montre où il tombera. Lâché sur la liste de l'autre panneau, il se met au bout. Échap, ou le lâcher sur son propre panneau, le repose. Un terminal continue de tourner. Le seul onglet d'un panneau y laisse son dossier.
+Tirer un onglet le déplace, dans sa rangée ou vers l'autre panneau : les autres s'écartent et un contour en pointillés montre où il tombera. Lâché sur la liste de l'autre panneau, il se met au bout ; un terminal lâché sur un autre terminal, ou au milieu de son onglet, devient un de ses sous-onglets. Un sous-onglet se tire de même : dans sa rangée pour le ranger, vers une rangée d'onglets pour en faire un onglet, ou vers un autre terminal. Échap, ou le lâcher sur son propre panneau, le repose. Un terminal continue de tourner. Le seul onglet d'un panneau y laisse son dossier.
 
 ## Renommage multiple (Ctrl+M)
 

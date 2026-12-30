@@ -24,6 +24,26 @@ pub const NAME: &str = tr_noop!("Computer");
 /// Le sous-ensemble où sont rangés les serveurs SSH.
 pub const SERVERS: &str = tr_noop!("SSH servers");
 
+/// Adresses de ces deux vues, pour les favoris. Relatives : aucun vrai dossier
+/// de la liste ne peut leur ressembler.
+const AT_COMPUTER: &str = "places:computer";
+const AT_SERVERS: &str = "places:ssh";
+
+/// Cette adresse est-elle une de ces vues ? `true` : celle des serveurs SSH.
+pub fn view_of(p: &Path) -> Option<bool> {
+    match p.to_str()? {
+        AT_COMPUTER => Some(false),
+        AT_SERVERS => Some(true),
+        _ => None,
+    }
+}
+
+/// L'adresse d'une vue, telle qu'on la montre.
+pub fn shown(p: &Path) -> Option<String> {
+    let name = i18n::tr(NAME);
+    view_of(p).map(|ssh| if ssh { format!("{name} › {}", i18n::tr(SERVERS)) } else { name.into() })
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum What {
     Root,
@@ -280,6 +300,11 @@ impl Tab {
         self.places().is_some_and(|v| v.first().is_some_and(Place::ssh))
     }
 
+    /// Adresse de la vue affichée, voir `view_of`.
+    pub fn view_path(&self) -> &'static Path {
+        Path::new(if self.in_servers() { AT_SERVERS } else { AT_COMPUTER })
+    }
+
     fn set_places(&mut self, v: Arc<Vec<Place>>, cur: usize) {
         self.view = vec![UP; v.len()];
         self.cur = cur.min(v.len().saturating_sub(1));
@@ -293,7 +318,7 @@ pub fn blocked(c: Cmd) -> bool {
     matches!(
         c,
         OpenWith | View | Edit | EditTerm | Copy | Move | Duplicate | Mkdir | Create | Trash | Delete | Rename | MultiRename | Pack | Unpack | UnpackHere | UnpackAll | Link | Props
-            | ClipCopy | ClipCut | ClipPaste | ClipPasteForce | CopyPath | CopyDir | CopyName | CopyStem | Seek | Filter | Compare | CompareHead | CompareDirs | Sync | Restore | BookmarkHere | BookmarkAdd
+            | ClipCopy | ClipCut | ClipPaste | ClipPasteForce | CopyPath | CopyDir | CopyName | CopyStem | Seek | Filter | Compare | CompareHead | CompareDirs | Sync | Restore
             | SelectMask | UnselectMask | RotateLeft | RotateRight
     )
 }
@@ -333,6 +358,9 @@ impl App {
         if v.is_empty() {
             self.computer(slot);
             return self.say(tr!("No SSH servers: “New connection…” adds one"));
+        }
+        if self.panels[slot].tab().term().is_some() {
+            self.new_tab_at(slot, "/".into(), None);
         }
         let row = row_of(&v, &self.panels[slot].tab().dir);
         self.show_places(slot, v, row);
@@ -479,6 +507,16 @@ mod tests {
         let t = "30 1 0:26 /@ / rw shared:1 - btrfs /dev/mapper/r rw\n40 30 0:50 / /mnt/mon\\040nas rw - nfs4 nas:/films rw\n41 30 0:51 / /proc rw - proc proc rw\n";
         assert_eq!(root_device(t), "/dev/mapper/r");
         assert_eq!(remote(t), [("nas:/films".to_string(), PathBuf::from("/mnt/mon nas"), "nfs4".to_string())]);
+    }
+
+    #[test]
+    fn adresses_des_vues() {
+        assert_eq!([AT_COMPUTER, AT_SERVERS, "/", "/places:ssh"].map(|p| view_of(Path::new(p))), [Some(false), Some(true), None, None]);
+        let mut t = Tab::new("/".into(), crate::listing::Sort::Name, false);
+        for (w, ssh) in [(What::Root, false), (What::Share(Share::ssh("web", None, None)), true)] {
+            t.set_places(Arc::new(vec![Place { what: w, label: String::new(), info: String::new(), at: None, space: None }]), 0);
+            assert_eq!(view_of(&t.folder().unwrap().1), Some(ssh));
+        }
     }
 
     #[test]

@@ -61,6 +61,7 @@ Imágenes, PDF, vídeos con su tira de fotogramas, música, archivos comprimidos
 | **Notificaciones** | una copia larga terminada, fallida o que espera una respuesta avisa |
 | **Memoria** | qué ocupa la RAM, y con qué liberarla |
 | **Paleta** | F1 encuentra cualquier comando, favorito o pestaña en unas letras |
+| **Barras de herramientas** | fija comandos desde la paleta (Ctrl+D): iconos en color arriba, entre los paneles o a su pie |
 
 ## Instalar
 
@@ -176,7 +177,8 @@ ficha (`t` otra vez para volver), `h` para los bytes.
 |---|---|
 | Ctrl+Tab, Ctrl+Mayús+Tab | pestaña siguiente, anterior |
 | Ctrl+Mayús+← → | cambiar de panel |
-| Ctrl+Mayús+T, Ctrl+Mayús+W | terminal nuevo, cerrar este |
+| Ctrl+Mayús+T, Ctrl+Mayús+W | terminal nuevo en la misma pestaña, cerrar este |
+| Ctrl+Mayús+↓ ↑ | terminal siguiente, anterior en la pestaña |
 | Ctrl+Mayús+R, o doble clic en la pestaña | renombrar (vacío: título automático) |
 | Ctrl+C | interrumpir |
 | Super+C | copiar la selección |
@@ -184,6 +186,14 @@ ficha (`t` otra vez para volver), `h` para los bytes.
 | Ctrl+Mayús+C, Ctrl+Mayús+V | copiar, pegar; seleccionar con el ratón también copia |
 | F1, Ctrl+Mayús+P | paleta (Ctrl+P va al programa) |
 | Mayús+Re Pág / Av Pág | recorrer el historial |
+
+### Varios terminales en una pestaña
+
+A partir de dos terminales, una segunda fila los muestra todos: un clic enseña uno, `+` añade otro, y los demás
+siguen en marcha. La pestaña lleva el nombre del proyecto (el repositorio git del primero; doble clic para elegir
+otro), cuántos hay, y el icono del Claude más urgente. Su cruz cierra todo el grupo.
+`t` desde una carpeta sigue abriendo una pestaña aparte. El menú Terminal y la paleta también unen una pestaña
+con la pestaña de terminal vecina, o llevan un terminal a su propia pestaña.
 
 Cuando Claude está en marcha, el icono pasa a ser el suyo, y su color dice si hay que ir:
 
@@ -352,7 +362,7 @@ conectado o retirado aparece o desaparece solo. Ningún comando de archivos act�
 
 Todas las pestañas tienen la misma anchura, reducida solo cuando falta sitio; la cruz aparece al pasar el ratón. Doble clic: carpetas favoritas, o renombrar si es un terminal. Cuando ya no caben, se desplazan: flechas `‹` `›` a la derecha (mantener sigue) o la rueda sobre la barra. La pestaña activa siempre vuelve a la vista.
 
-Arrastrar una pestaña la mueve, en su fila o al otro panel: las demás se apartan y un contorno de puntos muestra dónde caerá. Soltada en la lista del otro panel, se pone al final. Esc, o soltarla en su propio panel, la devuelve. Un terminal sigue en marcha. La única pestaña de un panel deja allí su carpeta.
+Arrastrar una pestaña la mueve, en su fila o al otro panel: las demás se apartan y un contorno de puntos muestra dónde caerá. Soltada en la lista del otro panel, se pone al final; un terminal soltado sobre otro terminal, o en el centro de su pestaña, se une a ella. Un terminal de un grupo se arrastra igual: en su fila para ordenarlo, a una fila de pestañas para darle la suya, o a otro terminal. Esc, o soltarla en su propio panel, la devuelve. Un terminal sigue en marcha. La única pestaña de un panel deja allí su carpeta.
 
 ## Renombrado múltiple (Ctrl+M)
 

@@ -53,6 +53,16 @@ pub fn on(c: Color32, th: &Theme) -> Color32 {
     if crate::theme::luminance(c) > 0.3 { mix(th.deep, Color32::BLACK, 0.4) } else { Color32::WHITE }
 }
 
+/// La couleur, rapprochée de `toward` juste assez pour se lire sur `back` (3:1, WCAG).
+pub fn legible(c: Color32, back: Color32, toward: Color32) -> Color32 {
+    let l = crate::theme::luminance(back);
+    let ok = |c| {
+        let x = crate::theme::luminance(c);
+        (x.max(l) + 0.05) / (x.min(l) + 0.05) >= 3.0
+    };
+    (0..=10).map(|i| mix(c, toward, i as f32 / 10.0)).find(|c| ok(*c)).unwrap_or(toward)
+}
+
 /// Icône d'une seule couleur, à la taille voulue.
 pub fn symbol(p: &Painter, c: Pos2, icon: Icon, size: f32, ink: Color32) {
     type Cache = Arc<Mutex<HashMap<(usize, usize, Color32), TextureHandle>>>;

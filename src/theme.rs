@@ -293,11 +293,7 @@ pub fn fonts(cfg: &Config) -> FontDefinitions {
     let face = own.clone().or_else(|| lisa.then(|| mono.clone()));
     add(Some(face.map_or(Face::BuiltIn(MONO), Face::File)), "mono", &[(m.clone(), true)]);
     let mut styles = vec![];
-    // Icônes des menus : une police Nerd contient celles de VS Code.
-    let icons = FontFamily::Name("icones".into());
-    add(Some(Face::BuiltIn(MONO)), "icones", &[(icons.clone(), true)]);
     // Replis pour les noms exotiques ; le CJK (20 Mo) n'est chargé qu'au besoin.
-    add(system("/usr/share/fonts/noto/NotoSans-Regular.ttf"), "repli-icones", &[(icons, false)]);
     // Monolisa Nerd a les icônes Nerd, mais peu de flèches et de symboles
     // techniques ou mathématiques : les Noto les apportent.
     let noto = ["Sans", "SansSymbols2", "SansMono", "SansSymbols", "SansMath"].map(|n| format!("/usr/share/fonts/noto/Noto{n}-Regular.ttf"));

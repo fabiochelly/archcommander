@@ -2,7 +2,8 @@
 
 use i18n::tr;
 use crate::app::{App, Do};
-use crate::cmd::{Cmd, MENUS};
+use crate::art::{self, Art, Base};
+use crate::cmd::{Cmd, Family, MENUS};
 use crate::config::Bookmark;
 use crate::flair;
 use crate::fuzzy::Query;
@@ -20,8 +21,8 @@ struct Item {
     /// Menu, ou chemin.
     soft: String,
     keys: String,
-    /// Icône Codicon ; sans elle, un dossier.
-    glyph: Option<char>,
+    /// Sans elle, un dossier.
+    art: Option<Art>,
     run: Do,
 }
 
@@ -39,21 +40,32 @@ impl Palette {
         let mut items = vec![];
         for c in Cmd::ALL.iter().copied().filter(|c| *c != Cmd::Palette) {
             let menu = MENUS.iter().find(|(_, v)| v.contains(&Some(c))).map_or("", |m| i18n::tr(m.0));
-            items.push(Item { name: c.label().into(), soft: menu.into(), keys: c.keys().into(), glyph: Some(c.icon().unwrap_or('\u{ea9c}')), run: Do::Cmd(c) });
+            items.push(Item { name: c.label().into(), soft: menu.into(), keys: c.keys().into(), art: Some(art::of(c)), run: Do::Cmd(c) });
         }
         // Les dernières choisies d'abord.
         items.sort_by_key(|i| app.st.recent.iter().position(|r| *r == i.name).unwrap_or(usize::MAX));
         for b in &app.st.bookmarks {
             let keys = if b.key.is_empty() { String::new() } else { format!("g {}", b.key) };
-            items.push(Item { name: b.name.clone(), soft: tilde(&b.path), keys, glyph: None, run: Do::Go(b.path.clone()) });
+            items.push(Item { name: b.name.clone(), soft: tilde(&b.path), keys, art: None, run: Do::Go(b.path.clone()) });
         }
         for (n, p) in &app.st.slots {
-            items.push(Item { name: tr!("Slot {n}"), soft: tilde(p), keys: n.clone(), glyph: None, run: Do::Go(p.clone()) });
+            items.push(Item { name: tr!("Slot {n}"), soft: tilde(p), keys: n.clone(), art: None, run: Do::Go(p.clone()) });
         }
         for (s, p) in app.panels.iter().enumerate() {
-            for (i, t) in p.tabs.iter().enumerate().filter(|(i, _)| s != app.focus || *i != p.active) {
+            for (i, t) in p.tabs.iter().enumerate() {
                 let side = if s == 0 { tr!("on the left") } else { tr!("on the right") };
-                items.push(Item { name: tr!("Tab {}", t.title()), soft: format!("{side} · {}", tilde(&t.dir)), keys: String::new(), glyph: Some('\u{ea9c}'), run: Do::Tab(s, i) });
+                let here = s == app.focus && i == p.active;
+                // Un groupe : chacun de ses terminaux, avec le nom du groupe.
+                if let Some(g) = t.terms().filter(|g| g.many()) {
+                    for (j, x) in g.shells().iter().enumerate().filter(|(j, _)| !here || *j != g.on()) {
+                        items.push(Item { name: tr!("Tab {}", g.label(j)), soft: format!("{} · {side} · {}", t.title(), tilde(&x.dir)), keys: String::new(), art: Some((Base::Screen, Family::Go, None)), run: Do::Term(s, i, j) });
+                    }
+                    continue;
+                }
+                if here {
+                    continue;
+                }
+                items.push(Item { name: tr!("Tab {}", t.title()), soft: format!("{side} · {}", tilde(&t.dir)), keys: String::new(), art: Some((Base::Tab, Family::Go, None)), run: Do::Tab(s, i) });
             }
         }
         let mut p = Palette { text: String::new(), cur: 0, fresh: true, items, list: vec![] };
@@ -112,7 +124,7 @@ impl App {
                 if typed {
                     p.search();
                 }
-                let rows = (((screen.height() * 0.8 - 110.0) / ROW) as usize).clamp(3, 11);
+                let rows = (((screen.height() * 0.8 - 134.0) / ROW) as usize).clamp(3, 11);
                 let n = p.list.len();
                 // La touche qui ouvre la palette ne doit pas y agir.
                 let key = |k| !fresh && ui.input(|i| i.key_pressed(k));
@@ -124,12 +136,12 @@ impl App {
                     if key(Key::PageUp) { p.cur = p.cur.saturating_sub(rows - 1) }
                     if key(Key::Enter) { pick = Some(p.cur) }
                 }
+                let mut pin = (n > 0 && ui.input_mut(|i| i.consume_key(egui::Modifiers::CTRL, Key::D))).then_some(p.cur);
                 let follow = p.cur != from || typed;
                 let moved = ui.input(|i| i.pointer.delta() != egui::Vec2::ZERO);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add_space(8.0);
                 let q = Query::new(&p.text);
-                let glyphs = FontId::new(size + 2.5, egui::FontFamily::Name("icones".into()));
                 let h = rows as f32 * ROW;
                 egui::ScrollArea::vertical().min_scrolled_height(h).max_height(h).auto_shrink([false, false]).show(ui, |ui| {
                     if n == 0 {
@@ -159,11 +171,29 @@ impl App {
                         let (main, soft) = if hot { (th.on_cur, mix(th.cur, th.on_cur, 0.78)) } else { (th.text, th.dim) };
                         let hit = if hot { mix(th.on_cur, th.yellow, 0.55) } else { th.accent };
                         let c = pos2(r.left() + 21.0, r.center().y);
-                        match x.glyph {
-                            Some(g) => { pt.text(c, Align2::CENTER_CENTER, g, glyphs.clone(), soft); }
+                        let back = if hot { th.cur } else { th.bg };
+                        match x.art {
+                            Some(a) => art::paint(pt, c, 20.0, a, th, back, main, 1.0),
                             None => icons::paint(pt, c, Icon::Folder, th, 1.0),
                         }
-                        let mut right = r.right() - 12.0;
+                        // Au bout de la ligne : l'épingle, allumée si la commande est dans la barre.
+                        let mut right = r.right() - 40.0;
+                        if let Do::Cmd(cmd) = x.run {
+                            let on = crate::toolbar::pinned(&self.st, cmd);
+                            let b = Rect::from_center_size(pos2(r.right() - 20.0, c.y), vec2(26.0, 26.0));
+                            let pr = ui.interact(b, re.id.with("épingle"), Sense::click());
+                            if hot || on {
+                                if pr.hovered() {
+                                    pt.rect_filled(b, 7.0, mix(back, main, 0.2));
+                                }
+                                let ink = if on { flair::legible(cmd.family().color(th), back, main) } else if pr.hovered() { main } else { mix(back, soft, 0.75) };
+                                art::draw(pt, b.center(), 17.0, (Base::Pin, cmd.family(), None), ink, Color32::TRANSPARENT, 1.0);
+                            }
+                            if pr.clicked() {
+                                pin = Some(k);
+                            }
+                            pr.on_hover_text(if on { tr!("Remove from the toolbar  (Ctrl+D)") } else { tr!("Pin to the toolbar  (Ctrl+D)") });
+                        }
                         if !x.keys.is_empty() {
                             let g = pt.layout_no_wrap(x.keys.clone(), FontId::proportional(size - 1.5), soft);
                             right -= g.size().x;
@@ -183,6 +213,14 @@ impl App {
                         }
                     }
                 });
+                ui.add_space(8.0);
+                let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::hover());
+                ui.painter().text(r.center(), Align2::CENTER_CENTER, tr!("Enter runs  ·  Ctrl+D pins to the toolbar"), FontId::proportional(size - 2.0), th.dim);
+                if let Some(Do::Cmd(c)) = pin.and_then(|k| p.list.get(k)).map(|&i| &p.items[i].run) {
+                    crate::toolbar::toggle(&mut self.st, *c);
+                    self.write_state();
+                    ui.ctx().request_repaint();
+                }
             });
         if fresh {
             ctx.request_discard("palette ouverte");
@@ -246,7 +284,7 @@ impl App {
         // Lu d'avance : la boîte absorbe la touche.
         let esc = ctx.input(|i| i.key_pressed(Key::Escape));
         let mut add = false;
-        let here = self.tab().is_dir().then(|| self.tab().dir.clone()).filter(|d| self.st.bookmarks.iter().all(|b| b.path != *d));
+        let here = self.tab().folder().map(|(_, d)| d.to_path_buf()).filter(|d| self.st.bookmarks.iter().all(|b| b.path != *d));
         let close = crate::dialogs::modal(ctx, th, 640.0, "#favoris", |ui| {
             let v = &mut self.st.bookmarks;
             let sub = tr!("Enter or click the letter to change it, Del to remove");

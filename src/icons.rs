@@ -193,7 +193,7 @@ fn tinted(svg: &str, folder: bool, th: &Theme) -> String {
     s
 }
 
-fn raster(svg: &str, px: usize) -> Vec<Color32> {
+pub fn raster(svg: &str, px: usize) -> Vec<Color32> {
     use resvg::{tiny_skia, usvg};
     let blank = vec![Color32::TRANSPARENT; px * px];
     let (Ok(t), Some(mut m)) = (usvg::Tree::from_str(svg, &Default::default(), &Default::default()), tiny_skia::Pixmap::new(px as u32, px as u32)) else { return blank };

@@ -3,7 +3,8 @@
 use i18n::{tr, trn};
 use crate::archive::{is_archive, stem, Archive};
 use crate::cmd::{Cmd, MENUS, SPLITS};
-use crate::config::{Bookmark, Config, Doc, SideState, State, TabState};
+use crate::group::Terms;
+use crate::config::{Bookmark, Config, Doc, SideState, State, TabState, TermState};
 use crate::dialogs::{Dialog, FindUi, Mode, Prompt, PromptKind};
 use crate::index::Index;
 use crate::listing::{self, Entry, Mask, Sort};
@@ -155,6 +156,8 @@ pub enum Do {
     Forget(usize),
     /// Panneau, onglet.
     Tab(usize, usize),
+    /// Et rang dans le groupe.
+    Term(usize, usize, usize),
     Chord(Chord),
     Sync(&'static str),
 }
@@ -218,6 +221,10 @@ struct TabDrag {
     lag: f32,
     /// Panneau visé et souris sur la rangée, à l'image précédente.
     last: (usize, bool),
+    /// De 0, dans la rangée des onglets, à 1, dans celle des terminaux.
+    sink: f32,
+    /// Un terminal du groupe affiché, et non l'onglet : son rang, et leur nombre.
+    sub: Option<(usize, usize)>,
 }
 
 struct Press {
@@ -386,6 +393,8 @@ pub struct App {
     fresh: bool,
     /// Sous-menu ouvert dans le menu principal.
     menu_sub: Option<usize>,
+    /// On range les barres d'outils.
+    pub edit: Option<crate::toolbar::Edit>,
     logo: Option<egui::TextureHandle>,
 }
 
@@ -419,15 +428,26 @@ impl App {
                     let mut tab = Tab::new(t.dir, t.sort, t.rev);
                     // Terminal laissé en marche : le reprendre où il en est. Après
                     // un redémarrage du PC, un shell neuf dans le même dossier.
-                    if let Some(id) = t.term.filter(|_| !probe) {
+                    if let Some(shown) = t.term.filter(|_| !probe) {
                         let n = cfg.historique_terminal;
-                        let s = crate::term::Shell::resume(&ctx, &id, n, &th).or_else(|taken| {
-                            // Deuxième fenêtre : le terminal reste à la première.
-                            if taken { Err(()) } else { crate::term::Shell::open(&ctx, &tab.dir, n, &th).map_err(|_| ()) }
-                        });
-                        if let Ok(mut s) = s {
-                            s.name = t.name;
-                            tab.src = Source::Term(Box::new(s));
+                        let all = if t.terms.is_empty() { vec![TermState { id: shown.clone(), dir: tab.dir.clone(), name: t.name }] } else { t.terms };
+                        let (mut list, mut on) = (vec![], 0);
+                        for x in all {
+                            let s = crate::term::Shell::resume(&ctx, &x.id, n, &th).or_else(|taken| {
+                                // Deuxième fenêtre : le terminal reste à la première.
+                                if taken { Err(()) } else { crate::term::Shell::open(&ctx, &x.dir, n, &th).map_err(|_| ()) }
+                            });
+                            if let Ok(mut s) = s {
+                                if x.id == shown {
+                                    on = list.len();
+                                }
+                                s.name = x.name;
+                                list.push(s);
+                            }
+                        }
+                        if let Some(g) = Terms::of(list, on, t.group) {
+                            tab.dir = g.shown().dir.clone();
+                            tab.src = Source::Term(Box::new(g));
                         }
                     }
                     tab
@@ -441,6 +461,7 @@ impl App {
                 tab_seen: (usize::MAX, 0, 0),
                 tab_next: 0.0,
                 cover: 0.0,
+                tools: None,
                 last_press: None,
                 opened: false,
                 active: s.active.min(tabs.len() - 1),
@@ -449,6 +470,9 @@ impl App {
                 wave: None,
                 glide: None,
                 landing: None,
+                joint: None,
+                joint_at: 0,
+                onto: None,
                 tab_view: egui::Rangef::new(0.0, 0.0),
                 tab_off: 0.0,
                 tabs,
@@ -466,7 +490,7 @@ impl App {
             for id in crate::keeper::orphans() {
                 if let Ok(s) = crate::term::Shell::resume(&ctx, &id, cfg.historique_terminal, &th) {
                     let mut t = Tab::new(s.cwd().unwrap_or_else(home), Sort::Name, false);
-                    t.src = Source::Term(Box::new(s));
+                    t.src = Source::Term(Box::new(Terms::one(s)));
                     panels[st.focus.min(1)].tabs.push(t);
                 }
             }
@@ -546,6 +570,7 @@ impl App {
             esc: None,
             fresh: false,
             menu_sub: None,
+            edit: None,
             logo: None,
             ctx,
         };
@@ -593,6 +618,12 @@ impl App {
 
     // ------------------------------------------------------- navigation
     pub fn load(&mut self, slot: usize, nav: Nav) {
+        // « Ordinateur » ou ses serveurs SSH, mis en favori.
+        match crate::places::view_of(&nav.dir) {
+            Some(true) => return self.servers(slot),
+            Some(false) => return self.computer(slot),
+            None => {}
+        }
         // Un terminal ne devient pas un dossier : un onglet s'ouvre à côté.
         if nav.kind != NavKind::Reload && self.panels[slot].tab().term().is_some() {
             return self.new_tab_at(slot, nav.dir, nav.want);
@@ -880,8 +911,8 @@ impl App {
         }
         self.ctx.set_fonts(self.fonts.clone());
         for t in self.panels.iter_mut().flat_map(|p| &mut p.tabs) {
-            if let Some(s) = t.term_mut() {
-                s.refont();
+            if let Some(g) = t.terms_mut() {
+                g.shells_mut().iter_mut().for_each(|s| s.refont());
             }
         }
     }
@@ -1067,8 +1098,8 @@ impl App {
                 self.th = Theme::load();
                 self.th.apply(&self.ctx, self.cfg.taille_police);
                 for t in self.panels.iter().flat_map(|p| &p.tabs) {
-                    if let Some(s) = t.term() {
-                        s.recolor(&self.th);
+                    if let Some(g) = t.terms() {
+                        g.shells().iter().for_each(|s| s.recolor(&self.th));
                     }
                 }
                 if let Some(d) = &mut self.diff {
@@ -1327,7 +1358,7 @@ impl App {
                 let p = &mut self.panels[slot];
                 (p.rename, p.multi, p.path_edit) = (None, None, None);
                 let mut t = Tab::new(dir, p.tab().sort, p.tab().rev);
-                t.src = Source::Term(Box::new(s));
+                t.src = Source::Term(Box::new(Terms::one(s)));
                 p.active += 1;
                 p.tabs.insert(p.active, t);
                 // Une lecture en route était pour l'onglet d'avant.
@@ -1338,11 +1369,103 @@ impl App {
         }
     }
 
+    /// Un terminal de plus dans l'onglet affiché, si c'en est déjà un.
+    fn new_term_here(&mut self, slot: usize) {
+        if self.panels[slot].tab().term().is_none() {
+            return self.new_term(slot);
+        }
+        let dir = self.panels[slot].tab().dir.clone();
+        match crate::term::Shell::open(&self.ctx, &dir, self.cfg.historique_terminal, &self.th) {
+            Ok(s) => {
+                if let Some(g) = self.panels[slot].tab_mut().terms_mut() {
+                    g.add(s);
+                }
+                self.group_changed(slot);
+            }
+            Err(e) => self.warn(tr!("Terminal: {}", explain(&e))),
+        }
+    }
+
+    /// Un autre terminal est affiché dans l'onglet actif, ou son groupe a changé.
+    fn group_changed(&mut self, slot: usize) {
+        let t = self.panels[slot].tab_mut();
+        if let Some(d) = t.term().map(|s| s.dir.clone()) {
+            t.dir = d;
+        }
+        self.select_tab(slot, self.panels[slot].active);
+        self.save_at = Some(Instant::now() + Duration::from_millis(300));
+        self.ctx.request_repaint();
+    }
+
+    fn select_term(&mut self, slot: usize, i: usize) {
+        if let Some(g) = self.panels[slot].tab_mut().terms_mut() {
+            g.select(i);
+            self.group_changed(slot);
+        }
+    }
+    /// Terminal suivant (1) ou précédent (-1) du groupe.
+    fn step_term(&mut self, slot: usize, d: isize) {
+        if let Some((on, n)) = self.panels[slot].tab().terms().map(|g| (g.on(), g.shells().len())) {
+            self.select_term(slot, on.wrapping_add_signed(n as isize + d));
+        }
+    }
+
+    /// L'onglet terminal le plus proche dans le même panneau, à gauche d'abord.
+    fn near_term(&self, slot: usize) -> Option<usize> {
+        let p = &self.panels[slot];
+        let is = |k: &usize| p.tabs[*k].term().is_some();
+        p.tab().term()?;
+        (0..p.active).rev().find(is).or_else(|| (p.active + 1..p.tabs.len()).find(is))
+    }
+    fn join_term(&mut self, slot: usize) {
+        let Some(k) = self.near_term(slot) else { return self.warn(tr!("No other terminal tab in this panel")) };
+        let p = &mut self.panels[slot];
+        let t = p.tabs.remove(p.active);
+        let k = if k > p.active { k - 1 } else { k };
+        if let (Some(g), Source::Term(more)) = (p.tabs[k].terms_mut(), t.src) {
+            g.join(*more);
+        }
+        p.active = k;
+        self.group_changed(slot);
+    }
+    /// Sort le terminal `j` du groupe affiché, dans un onglet à lui, à placer.
+    fn eject_term(&mut self, slot: usize, j: usize) -> Option<Tab> {
+        let t = self.panels[slot].tab_mut();
+        let s = t.terms_mut()?.take(j)?;
+        if let Some(d) = t.term().map(|s| s.dir.clone()) {
+            t.dir = d;
+        }
+        let mut new = Tab::new(s.dir.clone(), t.sort, t.rev);
+        new.src = Source::Term(Box::new(Terms::one(s)));
+        Some(new)
+    }
+    fn split_term(&mut self, slot: usize) {
+        let j = self.panels[slot].tab().terms().map_or(0, |g| g.on());
+        let Some(t) = self.eject_term(slot, j) else { return self.warn(tr!("This terminal is already alone in its tab")) };
+        let p = &mut self.panels[slot];
+        p.active += 1;
+        p.tabs.insert(p.active, t);
+        self.group_changed(slot);
+    }
+
     /// Ferme pour de bon le terminal `id`.
     pub fn end_term(&mut self, id: &str) {
         for slot in 0..2 {
-            let Some(i) = self.panels[slot].tabs.iter().position(|t| t.term().is_some_and(|s| s.id == id)) else { continue };
+            let Some(i) = self.panels[slot].tabs.iter().position(|t| t.terms().is_some_and(|g| g.shells().iter().any(|s| s.id == id))) else { continue };
             self.save_at = Some(Instant::now() + Duration::from_millis(300));
+            // D'un groupe, il part seul.
+            let t = &mut self.panels[slot].tabs[i];
+            if let Some(g) = t.terms_mut().filter(|g| g.many()) {
+                let shown = g.shown().id == id;
+                if let Some(k) = g.shells().iter().position(|s| s.id == id) {
+                    g.take(k);
+                }
+                t.dir = t.term().map_or_else(home, |s| s.dir.clone());
+                if shown && i == self.panels[slot].active {
+                    self.group_changed(slot);
+                }
+                continue;
+            }
             if self.panels[slot].tabs.len() == 1 {
                 // Jamais de panneau sans onglet : son dossier prend la place.
                 self.panels[slot].tab_mut().src = Source::Dir;
@@ -1358,7 +1481,7 @@ impl App {
         if self.panels.iter().any(|p| p.tab().term().is_some_and(|s| s.cjk)) {
             self.load_cjk();
         }
-        let lost = self.panels.iter_mut().flat_map(|p| &mut p.tabs).filter_map(Tab::term_mut).flat_map(|s| s.missing.drain(..));
+        let lost = self.panels.iter_mut().flat_map(|p| &mut p.tabs).filter_map(Tab::terms_mut).flat_map(|g| g.shells_mut()).flat_map(|s| s.missing.drain(..));
         let lost: Vec<char> = lost.filter(|c| self.sought.insert(*c)).collect();
         if !lost.is_empty() {
             let (tx, ctx) = (self.tx.clone(), self.ctx.clone());
@@ -1377,16 +1500,21 @@ impl App {
             let active = p.active;
             let hid = !shown || (self.quick && slot != self.focus);
             for (i, t) in p.tabs.iter_mut().enumerate() {
-                let Source::Term(s) = &mut t.src else { continue };
-                if s.exited() {
-                    over.push(s.id.clone());
-                    continue;
+                let Source::Term(g) = &mut t.src else { continue };
+                let on = g.on();
+                for (j, s) in g.shells_mut().iter_mut().enumerate() {
+                    if s.exited() {
+                        over.push(s.id.clone());
+                        continue;
+                    }
+                    let vis = i == active && j == on && !hid;
+                    s.show(vis, vis && focused, vis && focused && slot == self.focus && self.dialog.is_none(), read);
+                    if vis && let Some(d) = s.cwd() {
+                        s.dir = d.clone();
+                        t.dir = d;
+                    }
                 }
-                let vis = i == active && !hid;
-                s.show(vis, vis && focused, vis && focused && slot == self.focus && self.dialog.is_none(), read);
-                if vis && let Some(d) = s.cwd() {
-                    t.dir = d;
-                }
+                g.settle();
             }
         }
         for id in over {
@@ -1395,15 +1523,27 @@ impl App {
     }
 
     fn close_tab(&mut self, slot: usize, i: usize) {
-        if let Some(s) = self.panels[slot].tabs.get(i).and_then(|t| t.term()) {
-            let id = s.id.clone();
-            match s.busy() {
-                Some(what) => self.dialog = Some(Dialog::CloseTerm(id, what)),
-                None => self.end_term(&id),
-            }
-            return;
+        if let Some(g) = self.panels[slot].tabs.get(i).and_then(|t| t.terms()) {
+            let v = g.shells().iter().map(|s| (s.id.clone(), s.busy())).collect();
+            return self.close_terms(v);
         }
         self.drop_tab(slot, i);
+    }
+    /// Un seul terminal du groupe affiché.
+    fn close_term(&mut self, slot: usize, j: usize) {
+        if let Some(s) = self.panels[slot].tab().terms().and_then(|g| g.shells().get(j)) {
+            self.close_terms(vec![(s.id.clone(), s.busy())]);
+        }
+    }
+    /// Une seule question, et seulement si un programme y tourne.
+    fn close_terms(&mut self, v: Vec<(String, Option<String>)>) {
+        let (ids, busy): (Vec<_>, Vec<_>) = v.into_iter().unzip();
+        let busy: Vec<String> = busy.into_iter().flatten().collect();
+        if busy.is_empty() {
+            ids.iter().for_each(|id| self.end_term(id));
+        } else {
+            self.dialog = Some(Dialog::CloseTerm(ids, busy.join(", ")));
+        }
     }
     fn drop_tab(&mut self, slot: usize, i: usize) {
         let p = &mut self.panels[slot];
@@ -1939,6 +2079,11 @@ impl App {
                 });
             }
             Terminal => self.new_term(s),
+            TermHere => self.new_term_here(s),
+            NextTerm => self.step_term(s, 1),
+            PrevTerm => self.step_term(s, -1),
+            TermJoin => self.join_term(s),
+            TermSplit => self.split_term(s),
             RenameTab => match self.tab().term() {
                 Some(t) => {
                     let n = t.title(&self.tab().dir);
@@ -1998,6 +2143,14 @@ impl App {
                 }
             }
             Bars => self.st.bars = !self.st.bars,
+            Toolbar => {
+                self.st.toolbar = !self.toolbar_shown();
+                if self.st.toolbar && !self.toolbar_shown() {
+                    self.say(tr!("The toolbar is empty: in the palette (F1), pin a command with Ctrl+D"));
+                }
+                self.write_state();
+            }
+            Arrange => self.edit = Some(Default::default()),
             Refresh => {
                 self.reload_both();
             }
@@ -2064,7 +2217,7 @@ impl App {
             Bookmarks => self.open_favs(),
             BookmarkHere => self.bookmark_here(),
             BookmarkAdd => {
-                let n = self.tab().title();
+                let n = self.tab().folder().map_or(String::new(), |f| f.0);
                 self.prompt(PromptKind::Bookmark, tr!("Add to favorites"), tr!("key, space, name"), format!(" {n}"));
             }
             BookmarkEdit => self.dialog = Some(Dialog::Favs(Default::default())),
@@ -2148,15 +2301,21 @@ impl App {
                 }
                 self.save_at = Some(Instant::now() + Duration::from_millis(300));
             }
+            PromptKind::GroupName => {
+                if let Some(g) = self.tab_mut().terms_mut() {
+                    g.name = (!t.is_empty()).then(|| t.to_string());
+                }
+                self.save_at = Some(Instant::now() + Duration::from_millis(300));
+            }
             PromptKind::Bookmark => {
                 let mut c = t.chars();
                 let (Some(k), rest) = (c.next(), c.as_str().trim()) else { return };
                 if rest.is_empty() || !text.trim_start()[k.len_utf8()..].starts_with(' ') {
                     return self.warn(tr!("Expected form: a key, a space, then the name"));
                 }
-                if !self.tab().is_dir() {
+                let Some(dir) = self.tab().folder().map(|f| f.1.to_path_buf()) else {
                     return self.warn(tr!("Only a real folder can become a favorite"));
-                }
+                };
                 if let Some(b) = self.st.bookmarks.iter().find(|b| b.key == k.to_string() && b.path != dir) {
                     return self.warn(tr!("The {k} key already belongs to “{}”", b.name));
                 }
@@ -2342,11 +2501,10 @@ impl App {
                 let del = c == Chord::BookDel;
                 let f = |(i, b): (usize, &Bookmark)| (b.key.clone(), format!("{}   {}", b.name, tilde(&b.path)), if del { Do::Forget(i) } else { Do::Go(b.path.clone()) });
                 let mut v: Vec<_> = self.st.bookmarks.iter().enumerate().map(f).collect();
-                if !del && self.tab().is_dir() {
-                    let t = self.tab();
-                    v.push(match self.st.bookmarks.iter().position(|b| b.path == t.dir) {
+                if !del && let Some((name, dir)) = self.tab().folder() {
+                    v.push(match self.st.bookmarks.iter().position(|b| b.path == dir) {
                         Some(i) => ("-".into(), tr!("Remove “{}” from favorites", self.st.bookmarks[i].name), Do::Forget(i)),
-                        None => ("+".into(), tr!("Add “{}” to favorites", t.title()), Do::Cmd(Cmd::BookmarkHere)),
+                        None => ("+".into(), tr!("Add “{}” to favorites", name), Do::Cmd(Cmd::BookmarkHere)),
                     });
                 }
                 if !del {
@@ -2384,6 +2542,11 @@ impl App {
             Do::Tab(s, i) => {
                 self.set_focus(s);
                 self.select_tab(s, i);
+            }
+            Do::Term(s, i, j) => {
+                self.set_focus(s);
+                self.select_tab(s, i);
+                self.select_term(s, j);
             }
             Do::Forget(i) => {
                 let b = self.st.bookmarks.remove(i);
@@ -2448,7 +2611,7 @@ impl App {
     // ------------------------------------------------------------ clavier
     /// Donne la main au panneau survolé, avant les touches qui suivent.
     fn follow(&mut self, ctx: &Context, events: &[Event], grab: bool) {
-        let busy = !grab || !self.cfg.survol_actif || self.quick || self.viewer.is_some() || self.map.is_some() || self.chord.is_some() || self.press.is_some() || self.drag.is_some() || self.tab_drag.is_some();
+        let busy = !grab || self.edit.is_some() || !self.cfg.survol_actif || self.quick || self.viewer.is_some() || self.map.is_some() || self.chord.is_some() || self.press.is_some() || self.drag.is_some() || self.tab_drag.is_some();
         let busy = busy || self.panels[self.focus].multi.is_some() || ctx.input(|i| i.pointer.any_down());
         for e in events {
             match e {
@@ -2482,6 +2645,13 @@ impl App {
     fn keys(&mut self) {
         let mut alt = self.ctx.input(|i| i.modifiers.alt);
         let mut keys = std::mem::take(&mut self.keys).into_iter().peekable();
+        // Barres d'outils en rangement : le clavier ne sert qu'à en sortir.
+        if self.edit.is_some() {
+            if keys.any(|e| matches!(e, Event::Key { key: Key::Escape | Key::Enter, pressed: true, .. })) {
+                self.end_edit();
+            }
+            return;
+        }
         // Un onglet à la main : Échap le repose, le reste attend.
         if self.tab_drag.as_ref().is_some_and(|d| d.live) {
             if keys.any(|e| matches!(e, Event::Key { key: Key::Escape, pressed: true, .. })) {
@@ -2568,12 +2738,16 @@ impl App {
             && !m.alt
         {
             let s = self.focus;
+            let many = self.tab().terms().is_some_and(|g| g.many());
             match (m.shift, key) {
                 (false, Key::Tab) => return self.run(Cmd::NextTab),
                 (true, Key::Tab) => return self.run(Cmd::PrevTab),
                 (true, Key::ArrowLeft | Key::ArrowRight) => return self.set_focus(1 - s),
-                (true, Key::W) => return self.run(Cmd::CloseTab),
-                (true, Key::T) => return self.run(Cmd::Terminal),
+                // Celui-ci seulement, pas tout le groupe.
+                (true, Key::W) => return self.close_term(s, self.tab().terms().map_or(0, |g| g.on())),
+                (true, Key::T) => return self.run(Cmd::TermHere),
+                (true, Key::ArrowDown) if many => return self.run(Cmd::NextTerm),
+                (true, Key::ArrowUp) if many => return self.run(Cmd::PrevTerm),
                 (true, Key::P) => return self.run(Cmd::Palette),
                 (true, Key::M) => return self.run(Cmd::Memory),
                 (true, Key::N) => return self.run(Cmd::Network),
@@ -2878,7 +3052,7 @@ impl App {
         self.run(cmd);
     }
 
-    fn set_focus(&mut self, s: usize) {
+    pub fn set_focus(&mut self, s: usize) {
         if self.focus != s {
             let p = &mut self.panels[self.focus];
             (p.rename, p.path_edit) = (None, None);
@@ -2917,11 +3091,23 @@ impl App {
     }
 
     fn save_state(&mut self) {
+        let tab_state = |t: &Tab| {
+            let g = t.terms().filter(|g| g.many());
+            TabState {
+                dir: t.dir.clone(),
+                sort: t.sort,
+                rev: t.rev,
+                term: t.term().map(|s| s.id.clone()),
+                name: t.term().and_then(|s| s.name.clone()),
+                group: g.and_then(|g| g.name.clone()),
+                terms: g.map_or(vec![], |g| g.shells().iter().map(|s| TermState { id: s.id.clone(), dir: s.dir.clone(), name: s.name.clone() }).collect()),
+            }
+        };
         self.st.focus = self.focus;
         self.st.sides = self
             .panels
             .iter()
-            .map(|p| SideState { active: p.active, tabs: p.tabs.iter().map(|t| TabState { dir: t.dir.clone(), sort: t.sort, rev: t.rev, term: t.term().map(|s| s.id.clone()), name: t.term().and_then(|s| s.name.clone()) }).collect() })
+            .map(|p| SideState { active: p.active, tabs: p.tabs.iter().map(tab_state).collect() })
             .collect();
         self.write_state();
     }
@@ -3003,11 +3189,38 @@ impl App {
                 Act::CloseTab(i) => self.close_tab(slot, i),
                 Act::HoldTab(i, grab, w, text) => {
                     let Some(start) = self.ctx.input(|i| i.pointer.latest_pos()) else { continue };
-                    self.tab_drag = Some(TabDrag { from: slot, i, n: self.panels[slot].tabs.len(), grab, w, text, start, live: false, x: start.x - grab * w, lag: 0.0, last: (slot, true) });
+                    self.tab_drag = Some(TabDrag { from: slot, i, n: self.panels[slot].tabs.len(), grab, w, text, start, live: false, x: start.x - grab * w, lag: 0.0, last: (slot, true), sink: 0.0, sub: None });
+                }
+                Act::HoldTerm(j, grab, w, text) => {
+                    let Some(start) = self.ctx.input(|i| i.pointer.latest_pos()) else { continue };
+                    let p = &self.panels[slot];
+                    let sub = p.tab().terms().map(|g| (j, g.shells().len()));
+                    self.tab_drag = Some(TabDrag { from: slot, i: p.active, n: p.tabs.len(), grab, w, text, start, live: false, x: start.x - grab * w, lag: 0.0, last: (slot, true), sink: 1.0, sub });
                 }
                 Act::NameTab(i) => {
                     self.set_focus(slot);
                     self.select_tab(slot, i);
+                    match self.tab().terms().filter(|g| g.many()) {
+                        Some(_) => {
+                            let n = self.tab().title();
+                            self.prompt(PromptKind::GroupName, tr!("Group name"), tr!("Empty: back to the project name"), n);
+                        }
+                        None => self.run(Cmd::RenameTab),
+                    }
+                }
+                Act::SelectTerm(i) => {
+                    self.set_focus(slot);
+                    if self.panels[slot].tab().terms().is_some_and(|g| g.on() != i) {
+                        self.select_term(slot, i);
+                    }
+                }
+                Act::CloseTerm(i) => {
+                    self.set_focus(slot);
+                    self.close_term(slot, i);
+                }
+                Act::NameTerm(i) => {
+                    self.set_focus(slot);
+                    self.select_term(slot, i);
                     self.run(Cmd::RenameTab);
                 }
                 Act::Favorites => {
@@ -3061,7 +3274,7 @@ impl App {
         let (held, freed, pos) = self.ctx.input(|i| (i.pointer.primary_down(), i.pointer.primary_released(), i.pointer.latest_pos()));
         let from = &self.panels[d.from];
         // Lâché sans avoir bougé, ou la rangée a changé entre-temps.
-        let lost = from.active != d.i || from.tabs.len() != d.n || self.dialog.is_some();
+        let lost = from.active != d.i || from.tabs.len() != d.n || self.dialog.is_some() || d.sub.is_some_and(|(j, n)| from.tab().terms().is_none_or(|g| g.on() != j || g.shells().len() != n));
         let Some(pos) = pos.filter(|_| !lost && (held || freed)) else {
             self.tab_drag = None;
             return [None; 2];
@@ -3076,53 +3289,160 @@ impl App {
         // Hors de la fenêtre, ou sur son propre panneau : il revient à sa place.
         let (inside, near) = (full.contains(pos), if pos.x < (rects[0].right() + rects[1].left()) / 2.0 { 0 } else { 1 });
         let to = if inside && !self.quick { near } else { d.from };
-        let band = inside && rects[to].x_range().contains(pos.x) && pos.y < rects[to].top() + crate::panel::TABS_H + 14.0;
-        [0, 1].map(|s| Some(Pull { own: (s == d.from).then_some(d.i), here: s == to, band, pos, grab: d.grab, text: d.text }))
+        // Un terminal lâché sur celui de l'autre panneau rejoint son onglet.
+        let term = from.tab().term().is_some();
+        let join = to != d.from && term && self.panels[to].tab().term().is_some() && pos.y >= rects[to].top() + crate::panel::TABS_H;
+        let band = !join && inside && rects[to].x_range().contains(pos.x) && pos.y < rects[to].top() + crate::panel::TABS_H + 14.0;
+        // Un terminal de groupe : hors des rangées d'onglets, il reste dans la sienne.
+        let sub = d.sub.map(|s| s.0);
+        let low = pos.y - rects[to].top() - crate::panel::TABS_H;
+        let band = band && !(sub.is_some() && to == d.from && low >= 0.0);
+        let row = (sub.is_some() && to == d.from && !band).then_some(inside && (0.0..crate::panel::GROUP_H + 14.0).contains(&low));
+        [0, 1].map(|s| Some(Pull { own: (s == d.from && sub.is_none()).then_some(d.i), sub: sub.filter(|_| s == d.from), row: row.filter(|_| s == to), here: s == to && !join && row.is_none(), band, join: s == to && join, term, pos, grab: d.grab, text: d.text }))
     }
 
     /// L'onglet tenu coulisse dans la rangée ; lâché, il prend sa place.
     fn drop_tab_held(&mut self, pulls: [Option<Pull>; 2], rects: [Rect; 2]) {
         let Some(d) = self.tab_drag.as_mut().filter(|d| d.live) else { return };
-        let Some((to, pull)) = pulls.iter().enumerate().find_map(|(s, p)| p.filter(|p| p.here).map(|p| (s, p))) else { return };
-        let Some(land) = self.panels[to].landing else { return };
+        let Some((to, pull)) = pulls.iter().enumerate().find_map(|(s, p)| p.filter(|p| p.here || p.join || p.row.is_some()).map(|p| (s, p))) else { return };
         self.ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
         let q = &self.panels[to];
         let (view, off) = (q.tab_view, q.tab_off);
+        let onto = q.onto;
+        // Bord gauche à l'écran et largeur de sa place.
+        let place = if pull.join || pull.row.is_some() { q.joint.map(|r| (r.left(), r.width())) } else { q.landing.map(|l| (view.min - off + l.x, l.w)) };
+        let Some((left, wide)) = place else { return };
         if self.ctx.input(|i| i.pointer.primary_down()) {
             // Il prend peu à peu la largeur de sa place.
             let dt = self.ctx.input(|i| i.stable_dt).min(0.04);
-            let gap = land.w - d.w;
+            let gap = wide - d.w;
             d.w += if gap.abs() > 0.5 { gap * (1.0 - (-18.0 * dt).exp()) } else { gap };
             // Sur la rangée il suit la souris ; ailleurs il attend à sa place.
-            let goal = if pull.band {
+            let follow = pull.band || pull.row == Some(true);
+            let goal = if follow {
+                let view = if pull.band { view } else { q.list_rect.x_range().shrink(7.0) };
                 (pull.pos.x - d.grab * d.w).min(view.max - d.w).max(view.min)
             } else {
-                view.min - off + land.x
+                left
             };
-            if !pull.band || d.last != (to, pull.band) {
+            if !follow || d.last != (to, follow) {
                 d.lag = d.x - goal;
             }
-            d.last = (to, pull.band);
+            d.last = (to, follow);
             d.lag *= (-20.0 * dt).exp();
             if d.lag.abs() < 0.4 {
                 d.lag = 0.0;
             }
             d.x = goal + d.lag;
-            if d.lag != 0.0 || gap.abs() > 0.5 {
+            // Au-dessus d'un onglet à rejoindre, il descend : on voit lequel.
+            let deep = (pull.join || pull.row.is_some() || onto.is_some()) as u8 as f32;
+            d.sink += (deep - d.sink) * (1.0 - (-20.0 * dt).exp());
+            if (deep - d.sink).abs() < 0.01 {
+                d.sink = deep;
+            }
+            if d.lag != 0.0 || gap.abs() > 0.5 || d.sink != deep {
                 self.ctx.request_repaint();
             }
             // Posé sur la rangée, au-dessus du trait du panneau.
             let top = rects[to].top();
-            let r = Rect::from_min_max(pos2(d.x, top + 5.0), pos2(d.x + d.w, top + crate::panel::TABS_H - 1.0));
+            let (high, low) = (top + 5.0 + (crate::panel::TABS_H - 2.0) * d.sink, top + crate::panel::TABS_H - 1.0 + crate::panel::GROUP_H * d.sink);
+            let r = Rect::from_min_max(pos2(d.x, high), pos2(d.x + d.w, low));
             let p = self.ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("onglet-tenu")));
-            crate::panel::held_tab(&p, r, self.panels[d.from].tab(), self.cfg.taille_police, &self.th);
+            crate::panel::held_tab(&p, r, self.panels[d.from].tab(), d.sub.map(|s| s.0), self.cfg.taille_police, &self.th);
             return;
         }
-        let (from, i, x, w) = (d.from, d.i, d.x - view.min + off, d.w);
+        let (from, i, x, w, sub) = (d.from, d.i, d.x - view.min + off, d.w, d.sub);
         self.tab_drag = None;
+        if let Some((j, _)) = sub {
+            let onto = onto.or(pull.join.then_some(self.panels[to].active));
+            self.drop_term(from, j, to, onto, pull.row, [x, w]);
+            return self.ctx.request_discard("terminal déplacé");
+        }
+        if let Some(k) = onto.or(pull.join.then_some(self.panels[to].active)) {
+            self.join_tab(from, i, to, k);
+            return self.ctx.request_discard("onglet réuni");
+        }
+        let Some(land) = self.panels[to].landing else { return };
         // De là où on le lâche, il glisse jusqu'à sa place.
         self.move_tab(from, i, to, land, [x, w]);
         self.ctx.request_discard("onglet déplacé");
+    }
+
+    /// Le terminal `j` du groupe affiché dans `from`, lâché : rangé parmi les siens,
+    /// réuni à l'onglet `onto` du panneau `to`, ou mis dans son propre onglet.
+    fn drop_term(&mut self, from: usize, j: usize, to: usize, onto: Option<usize>, row: Option<bool>, seen: [f32; 2]) {
+        if let Some(moved) = row {
+            let at = self.panels[from].joint_at;
+            if moved && at != j {
+                if let Some(g) = self.panels[from].tab_mut().terms_mut() {
+                    g.shift(j, at);
+                }
+                self.group_changed(from);
+            }
+            return;
+        }
+        let land = self.panels[to].landing;
+        if onto.is_none() && land.is_none() {
+            return;
+        }
+        let Some(t) = self.eject_term(from, j) else { return };
+        let q = &mut self.panels[to];
+        if let Some(k) = onto {
+            if let (Source::Term(more), Some(g)) = (t.src, q.tabs[k].terms_mut()) {
+                g.join(*more);
+            }
+            q.active = k;
+        } else if let Some(land) = land {
+            let at = land.at.min(q.tabs.len());
+            q.tabs.insert(at, t);
+            if let Some(g) = &mut q.glide {
+                g.tabs.insert(at, seen);
+            }
+            q.active = at;
+            q.landed(self.ctx.input(|i| i.time), land, from == to);
+        }
+        self.set_focus(to);
+        if from != to {
+            self.select_tab(from, self.panels[from].active);
+        }
+        self.group_changed(to);
+    }
+
+    /// Retire l'onglet `i` d'un panneau, pour le mettre ailleurs.
+    fn pluck_tab(&mut self, slot: usize, i: usize) -> Tab {
+        let p = &mut self.panels[slot];
+        let t = if p.tabs.len() == 1 {
+            // Jamais de panneau sans onglet : son dossier reste.
+            let stay = Tab::new(p.tab().dir.clone(), p.tab().sort, p.tab().rev);
+            std::mem::replace(&mut p.tabs[0], stay)
+        } else {
+            if let Some(g) = &mut p.glide {
+                g.tabs.remove(i);
+            }
+            p.tabs.remove(i)
+        };
+        p.active = p.active.min(p.tabs.len() - 1);
+        t
+    }
+
+    /// Les terminaux de l'onglet `i` rejoignent ceux de l'onglet `k` du panneau `to`.
+    fn join_tab(&mut self, from: usize, i: usize, to: usize, k: usize) {
+        let is = |s: usize, i: usize| self.panels[s].tabs.get(i).is_some_and(|t| t.term().is_some());
+        if !is(from, i) || !is(to, k) || (from, i) == (to, k) {
+            return;
+        }
+        let t = self.pluck_tab(from, i);
+        let k = if from == to && k > i { k - 1 } else { k };
+        let q = &mut self.panels[to];
+        if let (Source::Term(more), Some(g)) = (t.src, q.tabs[k].terms_mut()) {
+            g.join(*more);
+        }
+        q.active = k;
+        self.set_focus(to);
+        if from != to {
+            self.select_tab(from, self.panels[from].active);
+        }
+        self.group_changed(to);
     }
 
     fn move_tab(&mut self, from: usize, i: usize, to: usize, land: Landing, seen: [f32; 2]) {
@@ -3137,18 +3457,7 @@ impl App {
                 g.tabs.insert(at, seen);
             }
         } else {
-            let p = &mut self.panels[from];
-            let t = if p.tabs.len() == 1 {
-                // Jamais de panneau sans onglet : son dossier reste.
-                let stay = Tab::new(p.tab().dir.clone(), p.tab().sort, p.tab().rev);
-                std::mem::replace(&mut p.tabs[0], stay)
-            } else {
-                if let Some(g) = &mut p.glide {
-                    g.tabs.remove(i);
-                }
-                p.tabs.remove(i)
-            };
-            p.active = p.active.min(p.tabs.len() - 1);
+            let t = self.pluck_tab(from, i);
             let q = &mut self.panels[to];
             q.tabs.insert(at, t);
             if let Some(g) = &mut q.glide {
@@ -3311,11 +3620,9 @@ impl App {
 
     /// Ajoute le dossier affiché aux favoris, sans rien demander.
     pub fn bookmark_here(&mut self) {
-        let t = self.tab();
-        if !t.is_dir() {
+        let Some((name, path)) = self.tab().folder().map(|(n, d)| (n, d.to_path_buf())) else {
             return self.warn(tr!("Only a real folder can become a favorite"));
-        }
-        let (name, path) = (t.title(), t.dir.clone());
+        };
         let hint = |k: &str| if k.is_empty() { String::new() } else { tr!(": g then {k}") };
         if let Some(b) = self.st.bookmarks.iter().find(|b| b.path == path) {
             return self.say(tr!("“{}” is already in favorites{}", b.name, hint(&b.key)));
@@ -3368,7 +3675,7 @@ impl App {
             egui::Frame::popup(ui.style()).inner_margin(6).show(ui, |ui| {
                 ui.set_width(w);
                 ui.spacing_mut().item_spacing.y = 0.0;
-                let mut row = |ui: &mut Ui, i: usize, key: &str, name: &str, path: &str, extra: bool| {
+                let mut row = |ui: &mut Ui, i: usize, key: &str, name: &str, path: &str, extra: bool, icon: crate::icons::Icon| {
                     let (r, re) = ui.allocate_exact_size(vec2(w, ROW), Sense::click());
                     if re.contains_pointer() && moved {
                         cur = Some(i);
@@ -3385,7 +3692,7 @@ impl App {
                     let cy = r.center().y;
                     let add = extra && key != ",";
                     if key == "," && extra {
-                        p.text(pos2(r.left() + 20.0, cy), Align2::CENTER_CENTER, '\u{eb51}', FontId::new(size + 2.0, egui::FontFamily::Name("icones".into())), soft);
+                        crate::art::paint(p, pos2(r.left() + 20.0, cy), 19.0, crate::art::of(Cmd::BookmarkEdit), &th, if hot { th.cur } else { th.bg }, if hot { th.on_cur } else { th.text }, 1.0);
                     } else if add {
                         // Étoile : pleine si le dossier est déjà un favori.
                         let o = pos2(r.left() + 20.0, cy + 0.5);
@@ -3402,7 +3709,7 @@ impl App {
                         }
                         p.add(egui::Shape::closed_line(v, Stroke::new(1.3, main)));
                     } else {
-                        crate::icons::paint(p, pos2(r.left() + 20.0, cy), crate::icons::Icon::Folder, &th, 1.0);
+                        crate::icons::paint(p, pos2(r.left() + 20.0, cy), icon, &th, 1.0);
                     }
                     let k = Rect::from_center_size(pos2(r.right() - 19.0, cy), vec2(22.0, 20.0));
                     if !key.is_empty() {
@@ -3427,7 +3734,12 @@ impl App {
                 let room = full.bottom() - top - 2.0 * ROW - 50.0;
                 egui::ScrollArea::vertical().max_height(room.max(ROW * 3.0)).show(ui, |ui| {
                     for (i, b) in self.st.bookmarks.iter().enumerate() {
-                        if row(ui, i, &b.key, &b.name, &tilde(&b.path), false) {
+                        let icon = match crate::places::view_of(&b.path) {
+                            Some(true) => crate::icons::Icon::Server,
+                            Some(false) => crate::icons::Icon::Computer,
+                            None => crate::icons::Icon::Folder,
+                        };
+                        if row(ui, i, &b.key, &b.name, &tilde(&b.path), false, icon) {
                             pick = Some(i);
                         }
                     }
@@ -3436,7 +3748,7 @@ impl App {
                     let (r, _) = ui.allocate_exact_size(vec2(w, 11.0), Sense::hover());
                     ui.painter().hline((r.left() + 8.0)..=(r.right() - 8.0), r.center().y, Stroke::new(1.0, mix(th.bg, th.text, 0.16)));
                     for (i, (k, l, _)) in items.iter().enumerate().skip(marks) {
-                        if row(ui, i, k, l, "", true) {
+                        if row(ui, i, k, l, "", true, crate::icons::Icon::Folder) {
                             pick = Some(i);
                         }
                     }
@@ -3453,6 +3765,41 @@ impl App {
             self.act(d.2);
         } else if out && !fresh {
             self.chord = None;
+        }
+    }
+
+    /// La commande a-t-elle un sens maintenant ?
+    pub fn can(&self, c: Cmd) -> bool {
+        let t = self.panels[self.focus].tab();
+        match c {
+            Cmd::Undo => !self.deeds.is_empty(),
+            Cmd::RotateLeft | Cmd::RotateRight => self.tab().can_rotate(),
+            Cmd::Back => !t.back.is_empty(),
+            Cmd::Forward => !t.fwd.is_empty(),
+            Cmd::Duplicate | Cmd::Pack | Cmd::Link | Cmd::OpenWith | Cmd::EditTerm | Cmd::ClipCut | Cmd::ClipCopy | Cmd::Props => self.archive().is_none(),
+            Cmd::CloseTab => self.panels[self.focus].tabs.len() > 1 || t.term().is_some(),
+            Cmd::NextTerm | Cmd::PrevTerm | Cmd::TermSplit => t.terms().is_some_and(|g| g.many()),
+            Cmd::TermJoin => self.near_term(self.focus).is_some(),
+            _ => true,
+        }
+    }
+
+    /// Coché ou non, pour ce qui s'allume et s'éteint.
+    pub fn checked(&self, c: Cmd) -> Option<bool> {
+        let t = self.panels[self.focus].tab();
+        match c {
+            Cmd::Hidden => Some(self.st.hidden),
+            Cmd::Bars => Some(self.st.bars),
+            Cmd::Toolbar => Some(self.toolbar_shown()),
+            Cmd::Quick => Some(self.quick),
+            Cmd::SortName => Some(t.sort == Sort::Name),
+            Cmd::SortExt => Some(t.sort == Sort::Ext),
+            Cmd::SortKind => Some(t.sort == Sort::Kind),
+            Cmd::SortCount => Some(t.sort == Sort::Count),
+            Cmd::SortBtime => Some(t.sort == Sort::Btime),
+            Cmd::SortDate => Some(t.sort == Sort::Mtime),
+            Cmd::SortSize => Some(t.sort == Sort::Size),
+            _ => None,
         }
     }
 
@@ -3486,29 +3833,8 @@ impl App {
         let set = (re.contains_pointer() && ui.input(|i| i.pointer.primary_pressed())).then_some(egui::SetOpenCommand::Toggle);
         let frame = egui::Frame::popup(ui.style()).inner_margin(6);
         let th = &self.th;
-        let t = self.panels[self.focus].tab();
-        let on = |c: Cmd| match c {
-            Cmd::Undo => !self.deeds.is_empty(),
-            Cmd::RotateLeft | Cmd::RotateRight => self.tab().can_rotate(),
-            Cmd::Back => !t.back.is_empty(),
-            Cmd::Forward => !t.fwd.is_empty(),
-            Cmd::Duplicate | Cmd::Pack | Cmd::Link | Cmd::OpenWith | Cmd::EditTerm | Cmd::ClipCut | Cmd::ClipCopy | Cmd::Props => self.archive().is_none(),
-            Cmd::CloseTab => self.panels[self.focus].tabs.len() > 1 || t.term().is_some(),
-            _ => true,
-        };
-        let checked = |c: Cmd| match c {
-            Cmd::Hidden => Some(self.st.hidden),
-            Cmd::Bars => Some(self.st.bars),
-            Cmd::Quick => Some(self.quick),
-            Cmd::SortName => Some(t.sort == Sort::Name),
-            Cmd::SortExt => Some(t.sort == Sort::Ext),
-            Cmd::SortKind => Some(t.sort == Sort::Kind),
-            Cmd::SortCount => Some(t.sort == Sort::Count),
-            Cmd::SortBtime => Some(t.sort == Sort::Btime),
-            Cmd::SortDate => Some(t.sort == Sort::Mtime),
-            Cmd::SortSize => Some(t.sort == Sort::Size),
-            _ => None,
-        };
+        let on = |c: Cmd| self.can(c);
+        let checked = |c: Cmd| self.checked(c);
         let mut sub = self.menu_sub;
         let ctx = ui.ctx().clone();
         // Fenêtre basse : des lignes plus serrées, pour tenir sous l'icône.
@@ -3796,6 +4122,7 @@ impl eframe::App for App {
             && self.drag.is_none()
             && self.tab_drag.is_none()
             && self.waste.is_none()
+            && self.edit.is_none()
             && !self.watch
             && !self.running()
             && self.active == Some(raw.focused)
@@ -3932,6 +4259,8 @@ impl eframe::App for App {
         }
 
         let full = ui.max_rect();
+        // Sans la barre d'outils, quand elle est là.
+        let mut seen = full;
         if self.viewer.is_none() && !self.quick {
             self.reel.clear();
         }
@@ -3958,14 +4287,19 @@ impl eframe::App for App {
             let go = m.ui(ui, full, &self.ix, &self.th, self.cfg.taille_police);
             self.map_go(go);
         } else {
-            let area = full;
+            let area = self.below_toolbar(full);
+            // Avec une barre en haut, l'icône du programme s'y met et laisse sa place aux onglets.
+            let barred = area.top() > full.top();
+            seen = area;
             let sx = (area.left() + area.width() * self.st.split).round();
-            // Séparateur : trait de 1 px, prise de 9 px.
-            let grip = Rect::from_center_size(pos2(sx, area.center().y), vec2(9.0, area.height()));
+            let mid = self.middle_tools();
+            // Séparateur : trait de 1 px, prise de 9 px, ou toute la barre du milieu.
+            let grip = Rect::from_center_size(pos2(sx, area.center().y), vec2(mid.unwrap_or(9.0), area.height()));
             // Léger retrait : les contours ne touchent ni la fenêtre ni l'un l'autre.
             const AIR: f32 = 6.0;
             let end = area.bottom() - AIR;
-            let rects = [Rect::from_min_max(pos2(area.left() + AIR, area.top()), pos2(sx - AIR / 2.0, end)), Rect::from_min_max(pos2(sx + AIR / 2.0, area.top()), pos2(area.right() - AIR, end))];
+            let half = mid.unwrap_or(AIR) / 2.0;
+            let rects = [Rect::from_min_max(pos2(area.left() + AIR, area.top()), pos2(sx - half, end)), Rect::from_min_max(pos2(sx + half, area.top()), pos2(area.right() - AIR, end))];
             self.hover.zones = Some(rects.map(|r| r.with_min_y(r.top() + crate::panel::TABS_H)));
             // Le fond évite les terminaux, étiquette comprise : on doit voir au travers.
             let holes = [0, 1].map(|s| {
@@ -3997,9 +4331,11 @@ impl eframe::App for App {
                     term: self.cfg.taille_terminal,
                     glass: self.cfg.opacite_terminal.clamp(0.0, 1.0),
                     window: focused && self.dialog.is_none(),
-                    start: if slot == 0 { MENU_W } else { 0.0 },
+                    start: if slot == 0 && !barred { MENU_W } else { 0.0 },
                     dragging: self.drag.is_some(),
                     pull: pulls[slot],
+                    tools: self.foot_tools(slot),
+                    foot: self.foot_shown(slot),
                     cut: self.clip.as_ref().and_then(|_| self.cut.get(&self.panels[slot].tab().dir)),
                 };
                 self.panels[slot].ui(ui, slot, rects[slot], &lk, &mut acts);
@@ -4009,7 +4345,13 @@ impl eframe::App for App {
                     self.ctx.request_discard("action à la souris");
                 }
             }
-            let c = pos2(rects[0].left() + 18.0, rects[0].top() + crate::panel::TABS_H / 2.0);
+            let c = if barred {
+                let strip = full.with_max_y(area.top());
+                ui.painter().rect_filled(strip, 0.0, self.th.deep);
+                pos2(strip.left() + 25.0, strip.top() + 21.0)
+            } else {
+                pos2(rects[0].left() + 18.0, rects[0].top() + crate::panel::TABS_H / 2.0)
+            };
             self.main_menu(ui, Rect::from_center_size(c, vec2(36.0, 36.0)));
             let g = ui.interact(grip, egui::Id::unique("separateur"), Sense::click_and_drag()).on_hover_and_drag_cursor(egui::CursorIcon::ResizeHorizontal);
             if let Some(p) = g.interact_pointer_pos().filter(|_| g.dragged()) {
@@ -4018,7 +4360,8 @@ impl eframe::App for App {
             if g.double_clicked() {
                 self.st.split = 0.5;
             }
-            let hot = g.hovered() || g.dragged();
+            // Au milieu d'une barre d'outils, le curseur suffit à le dire.
+            let hot = g.dragged() || g.hovered() && mid.is_none();
             for slot in (0..2).filter(|s| !self.quick || *s == self.focus) {
                 self.panels[slot].outline(&ui.painter_at(area), rects[slot], &self.th, slot == self.focus);
             }
@@ -4026,13 +4369,16 @@ impl eframe::App for App {
             let seam = Rect::from_min_max(pos2(sx - 1.0, area.top()), pos2(sx + 1.0, area.top() + crate::panel::TABS_H - 1.0));
             ui.painter().rect_filled(seam, 0.0, self.th.deep);
             // Les contours séparent déjà les panneaux.
-            if hot {
+            if hot && mid.is_some() {
+                ui.painter().rect_filled(grip.with_min_y(area.top() + crate::panel::TABS_H).shrink2(vec2(3.0, 0.0)), 6.0, crate::theme::alpha(self.th.accent, 0.12));
+            } else if hot {
                 ui.painter().vline(sx, (area.top() + crate::panel::TABS_H - 1.0)..=area.bottom(), Stroke::new(2.0, self.th.accent));
             }
             self.drop_files();
             self.drop_tab_held(pulls, rects);
+            self.toolbars(ui, full, area, rects);
         }
-        self.overlay(full);
+        self.overlay(seen);
         if let Some(j) = self.question() {
             if j.root.lock().unwrap().is_some() {
                 crate::dialogs::ask_root(&self.ctx, &j, &self.th, &mut self.secret);
@@ -4083,7 +4429,7 @@ impl eframe::App for App {
         // Les terminaux continuent sans nous.
         for t in self.panels.iter_mut().flat_map(|p| &mut p.tabs) {
             if let Source::Term(s) = std::mem::replace(&mut t.src, Source::Dir) {
-                s.leave();
+                s.into_shells().into_iter().for_each(|s| s.leave());
             }
         }
         self.ix.shutdown();

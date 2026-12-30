@@ -239,7 +239,7 @@ pub fn expand_tilde(s: &str) -> PathBuf {
 
 /// Le chemin tel qu'on l'affiche et qu'on le retape : `expand_tilde` le relit.
 pub fn tilde(p: &Path) -> String {
-    if let Some(s) = crate::net::shown(p) {
+    if let Some(s) = crate::net::shown(p).or_else(|| crate::places::shown(p)) {
         return s;
     }
     match p.strip_prefix(home()) {

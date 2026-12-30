@@ -61,6 +61,7 @@ Images, PDFs, videos with their filmstrip, music, archives, fonts, databases, sp
 | **Notifications** | a long copy that is finished, failed or waiting for an answer lets you know |
 | **Memory** | what is using the RAM, and the means to free it |
 | **Palette** | F1 finds any command, favorite or tab in a few letters |
+| **Toolbars** | pin commands from the palette (Ctrl+D): colored icons at the top, between the panels or at their foot |
 
 ## Install
 
@@ -176,7 +177,8 @@ card (`t` again to go back), `h` for the bytes.
 |---|---|
 | Ctrl+Tab, Ctrl+Shift+Tab | next, previous tab |
 | Ctrl+Shift+← → | switch panel |
-| Ctrl+Shift+T, Ctrl+Shift+W | new terminal, close this one |
+| Ctrl+Shift+T, Ctrl+Shift+W | new terminal in the same tab, close this one |
+| Ctrl+Shift+↓ ↑ | next, previous terminal in the tab |
 | Ctrl+Shift+R, or double-click on the tab | rename (empty: automatic title) |
 | Ctrl+C | interrupt |
 | Super+C | copy the selection |
@@ -184,6 +186,14 @@ card (`t` again to go back), `h` for the bytes.
 | Ctrl+Shift+C, Ctrl+Shift+V | copy, paste; selecting with the mouse copies too |
 | F1, Ctrl+Shift+P | palette (Ctrl+P goes to the program) |
 | Shift+Page Up / Down | scroll through the history |
+
+### Several terminals in one tab
+
+From two terminals on, a second row shows them all: a click displays one, `+` adds one, and the others
+keep running. The tab carries the project name (the git repository of the first one; double-click to
+choose another), how many there are, and the icon of the most urgent Claude. Its cross closes the whole group.
+`t` from a folder still opens a separate tab. The Terminal menu and the palette also merge a tab with the
+neighboring terminal tab, or move a terminal to its own tab.
 
 When Claude is running, the icon becomes its own, and its color tells whether to go there:
 
@@ -352,7 +362,7 @@ plugged in or removed appears or disappears on its own. No file command acts her
 
 All tabs have the same width, reduced only when space runs out; the cross appears on hover. Double-click: favorite folders, or rename for a terminal. When they no longer fit, they scroll: `‹` `›` arrows on the right (hold to continue) or the wheel over the bar. The active tab always comes back into view.
 
-Dragging a tab moves it, within its row or to the other panel: the others make way and a dotted outline shows where it will land. Dropped on the list of the other panel, it goes to the end. Esc, or dropping it on its own panel, puts it back. A terminal keeps running. The only tab of a panel leaves its folder there.
+Dragging a tab moves it, within its row or to the other panel: the others make way and a dotted outline shows where it will land. Dropped on the list of the other panel, it goes to the end; a terminal dropped on another terminal, or on the middle of its tab, joins that tab. A terminal of a group is dragged the same way: within its row to reorder it, to a row of tabs to give it its own tab, or to another terminal. Esc, or dropping it on its own panel, puts it back. A terminal keeps running. The only tab of a panel leaves its folder there.
 
 ## Multi-rename (Ctrl+M)
 

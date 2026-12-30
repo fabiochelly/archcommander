@@ -158,12 +158,16 @@ pub struct Shell {
     pub id: String,
     /// Nom donné à la main ; il remplace le titre automatique.
     pub name: Option<String>,
+    /// Son dossier, quand on l'a vu pour la dernière fois.
+    pub dir: PathBuf,
     size: (usize, usize),
     /// Le programme au premier plan croit avoir la main.
     focused: bool,
     wheel: f32,
     /// Dernier point signalé à un programme qui suit la souris.
     mouse: Option<(Point, u8)>,
+    /// Le bouton tenu a été enfoncé ailleurs : ce geste n'est pas pour le programme.
+    foreign: bool,
     /// Caractères à la largeur d'une case dans la police : ils s'écrivent en ligne.
     plain: FxHashMap<char, bool>,
     metrics: Option<(f32, f32, Metrics)>,
@@ -215,7 +219,7 @@ impl Shell {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros());
         let id = format!("{:x}-{now:x}-{}", std::process::id(), N.fetch_add(1, Relaxed));
         let (pty, pid) = spawn(dir)?;
-        let s = Self::start(ctx, id.clone(), pty, pid, (80, 24), history, th, vec![], None)?;
+        let mut s = Self::start(ctx, id.clone(), pty, pid, (80, 24), history, th, vec![], None)?;
         // Confié au gardien à côté : la frappe n'attend pas.
         let sh = s.sh.clone();
         std::thread::Builder::new().stack_size(96 << 10).spawn(move || {
@@ -225,6 +229,7 @@ impl Shell {
             }
             *sh.link.lock().unwrap() = l;
         })?;
+        s.dir = dir.into();
         Ok(s)
     }
 
@@ -241,6 +246,7 @@ impl Shell {
         }
         let mut s = Self::start(ctx, id.into(), k.pty, k.pid, size, history, th, k.screen, Some((k.agent, k.unseen))).map_err(|_| false)?;
         s.size = (0, 0);
+        s.dir = s.cwd().unwrap_or_else(crate::util::home);
         *s.sh.link.lock().unwrap() = Some(k.link);
         Ok(s)
     }
@@ -283,7 +289,7 @@ impl Shell {
         let term = Arc::new(FairMutex::new(Term::new(conf, &Size(size.0, size.1), Proxy(sh.clone()))));
         let (t, s) = (term.clone(), sh.clone());
         let pump = std::thread::Builder::new().name("terminal".into()).stack_size(192 << 10).spawn(move || pump(&t, &s, screen))?;
-        Ok(Shell { term, sh, pump: Some(pump), id, name: None, size, focused: false, wheel: 0.0, mouse: None, plain: Default::default(), metrics: None, known: Default::default(), slots: Default::default(), full: 0.0, last: None, cjk: false, missing: vec![], typed: false, picking: false, told: None, since: None })
+        Ok(Shell { term, sh, pump: Some(pump), id, name: None, dir: PathBuf::new(), size, focused: false, wheel: 0.0, mouse: None, foreign: false, plain: Default::default(), metrics: None, known: Default::default(), slots: Default::default(), full: 0.0, last: None, cjk: false, missing: vec![], typed: false, picking: false, told: None, since: None })
     }
 
     /// L'application se ferme : le gardien prend la suite.
@@ -338,6 +344,12 @@ impl Shell {
     pub fn busy(&self) -> Option<String> {
         let f = rustix::termios::tcgetpgrp(&self.sh.file).ok()?.as_raw_nonzero().get();
         (f != self.sh.shell && !self.exited()).then(|| comm(f)).filter(|s| !s.is_empty())
+    }
+
+    /// Nom du shell, s'il attend une commande et n'a pas reçu de nom.
+    pub fn resting(&self) -> Option<String> {
+        let idle = self.name.is_none() && self.agent() == Agent::None && self.sh.front.load(Relaxed) == self.sh.shell;
+        idle.then(|| comm(self.sh.shell)).filter(|s| !s.is_empty())
     }
 
     pub fn title(&self, dir: &Path) -> String {
@@ -797,7 +809,10 @@ impl Shell {
         };
         if let Some(q) = pos {
             let (at, side) = spot(q);
-            let inside = re.contains_pointer();
+            if down {
+                self.foreign = !re.contains_pointer();
+            }
+            let inside = re.contains_pointer() && !(self.foreign && (held || up));
             if track {
                 let (r_down, r_up, m_down, m_up) = ui.input(|i| {
                     let b = &i.pointer;

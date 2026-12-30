@@ -7,6 +7,9 @@ macro_rules! cmds {
         pub enum Cmd { $($id),* }
         impl Cmd {
             pub const ALL: &[Cmd] = &[$(Cmd::$id),*];
+            /// Son nom, le même dans toutes les langues : pour l'enregistrer.
+            pub fn name(self) -> &'static str { match self { $(Cmd::$id => stringify!($id)),* } }
+            pub fn named(s: &str) -> Option<Cmd> { match s { $(stringify!($id) => Some(Cmd::$id),)* _ => None } }
             pub fn label(self) -> &'static str { match self { $(Cmd::$id => tr!($label)),* } }
             pub fn keys(self) -> &'static str { match self { $(Cmd::$id => tr!($keys)),* } }
         }
@@ -62,6 +65,11 @@ cmds! {
     Compare "Compare two items" "=",
     CompareHead "Compare with git, or merge a conflict" "Alt+=",
     Terminal "New terminal tab" "t",
+    TermHere "New terminal in this tab" "Ctrl+Shift+T",
+    NextTerm "Next terminal in the tab" "Ctrl+Shift+↓",
+    PrevTerm "Previous terminal in the tab" "Ctrl+Shift+↑",
+    TermJoin "Merge into the neighboring terminal tab" "",
+    TermSplit "Move this terminal to its own tab" "",
     TerminalWindow "Terminal in a window" "",
     RenameTab "Rename the terminal tab…" "Ctrl+Shift+R · double-click the tab",
     Shell "Command in a terminal…" ":",
@@ -81,6 +89,8 @@ cmds! {
     Map "Disk map" "Q",
     Hidden "Hidden files" ".",
     Bars "Size bars" "",
+    Toolbar "Toolbar" "",
+    Arrange "Arrange the toolbars…" "",
     Refresh "Refresh" "Ctrl+R",
     SortName "Sort by name" "Ctrl+F3 · o n",
     SortExt "Sort by extension, then name" "Ctrl+F4 · o e",
@@ -205,7 +215,7 @@ pub const MENUS: &[(&str, &[Option<Cmd>])] = &[
     (
         tr_noop!("Display"),
         &[
-            Some(Quick), Some(Map), Some(Hidden), Some(Bars), None,
+            Some(Quick), Some(Map), Some(Hidden), Some(Bars), Some(Toolbar), Some(Arrange), None,
             Some(Refresh),
         ],
     ),
@@ -220,7 +230,8 @@ pub const MENUS: &[(&str, &[Option<Cmd>])] = &[
     (
         tr_noop!("Terminal"),
         &[
-            Some(Terminal), Some(RenameTab), Some(TerminalWindow), None,
+            Some(Terminal), Some(TermHere), Some(RenameTab), Some(TerminalWindow), None,
+            Some(NextTerm), Some(PrevTerm), Some(TermJoin), Some(TermSplit), None,
             Some(Shell), Some(ShellBg),
         ],
     ),
@@ -263,89 +274,67 @@ pub const CONTEXT_IMAGE: &[Option<Cmd>] = &[
 /// Clic droit dans « Ordinateur ».
 pub const CONTEXT_PLACES: &[Option<Cmd>] = &[Some(Open), Some(Eject), None, Some(SshNew), Some(SshEdit), None, Some(Network), Some(Refresh)];
 
+/// Ce que fait une commande au fond ; sa couleur le dit avant son nom.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum Family {
+    /// Aller quelque part, ouvrir, regarder.
+    Go,
+    /// Faire apparaître, ou revenir.
+    Create,
+    /// Porter ailleurs, sans rien abîmer.
+    Carry,
+    /// Modifier ce qui existe.
+    Change,
+    /// Retirer, écraser, fermer.
+    Remove,
+    /// Chercher, choisir, comparer.
+    Find,
+    /// Terminaux, disques, réseau, tâches.
+    System,
+    /// Seulement la présentation : rien ne change sur le disque.
+    Show,
+}
+
+impl Family {
+    /// Prises au thème, pour rester dans ses tons.
+    pub fn color(self, th: &crate::theme::Theme) -> egui::Color32 {
+        match self {
+            Family::Go => th.accent,
+            Family::Create => th.green,
+            Family::Carry => th.cyan,
+            Family::Change => th.yellow,
+            Family::Remove => th.red,
+            Family::Find => th.magenta,
+            Family::System => th.orange,
+            Family::Show => crate::theme::mix(th.accent, th.text, 0.7),
+        }
+    }
+}
+
 impl Cmd {
-    /// Icône Codicon (celles de VS Code), prise dans une police Nerd.
-    pub fn icon(self) -> Option<char> {
-        Some(match self {
-            Open | Enter => '\u{eaf7}',
-            OpenWith => '\u{eb14}',
-            View => '\u{ea70}',
-            Edit => '\u{ea73}',
-            EditTerm | Terminal | TerminalWindow => '\u{ea85}',
-            Copy | OpenOther => '\u{eb56}',
-            Move => '\u{eae0}',
-            Duplicate => '\u{eaf0}',
-            Mkdir => '\u{ea80}',
-            Create => '\u{ea7f}',
-            Trash | GoTrash | EmptyTrash => '\u{ea81}',
-            Delete => '\u{ea87}',
-            Rename | RenameTab => '\u{ea93}',
-            MultiRename => '\u{eb3c}',
-            Undo | Restore => '\u{eae2}',
-            RotateLeft => '\u{f0e2}',
-            RotateRight => '\u{f01e}',
-            Pack => '\u{eaef}',
-            Unpack | UnpackHere | UnpackAll => '\u{ea98}',
-            Link | FollowLink => '\u{eb15}',
-            Props | About => '\u{ea74}',
-            Quit => '\u{ea6e}',
-            SelectAll => '\u{eab3}',
-            SelectNone => '\u{eabf}',
-            Invert => '\u{eac6}',
-            SelectMask | UnselectMask => '\u{eb38}',
-            SelectExt => '\u{ea66}',
-            CompareDirs | Compare | CompareHead => '\u{eae1}',
-            ClipCopy | CopyPath | CopyDir | CopyName | CopyStem => '\u{ebcc}',
-            ClipCut => '\u{f0c4}',
-            ClipPaste | ClipPasteForce => '\u{eac0}',
-            Find | FindName => '\u{ea6d}',
-            FindText => '\u{ea94}',
-            Seek => '\u{ebf8}',
-            Filter => '\u{eaf1}',
-            Shell | ShellBg => '\u{ea86}',
-            Sync => '\u{ea77}',
-            Volumes | Eject => '\u{eace}',
-            SshNew => '\u{ea60}',
-            SshEdit => '\u{ea73}',
-            Network => '\u{ebaa}',
-            AdminOff => '\u{ea75}',
-            Memory => '\u{f035b}',
-            Jobs => '\u{eb31}',
-            SortSize | Bars => '\u{eb03}',
-            Settings => '\u{eb51}',
-            EditConfig => '\u{eaf8}',
-            Quick => '\u{eb28}',
-            Map => '\u{ec05}',
-            Hidden => '\u{eae7}',
-            Refresh => '\u{eb37}',
-            SortName => '\u{eab1}',
-            SortExt => '\u{eb69}',
-            SortKind => '\u{eb63}',
-            SortCount => '\u{eb16}',
-            SortDate => '\u{ea82}',
-            SortBtime => '\u{eab0}',
-            NewTab => '\u{ea60}',
-            CloseTab => '\u{eab8}',
-            NextTab | Forward => '\u{ea9c}',
-            PrevTab | Back => '\u{ea9b}',
-            Swap => '\u{ebcb}',
-            SameDir | EvenSplit => '\u{eb23}',
-            Up => '\u{eaa1}',
-            GoPath => '\u{eb20}',
-            GoHome => '\u{eb06}',
-            GoRoot => '\u{eb50}',
-            Zoxide => '\u{eb44}',
-            Bookmarks | BookmarkHere | BookmarkAdd | BookmarkDel => '\u{eaa5}',
-            BookmarkEdit => '\u{eb51}',
-            Palette => '\u{ea6d}',
-            Help => '\u{ea65}',
-        })
+    /// Sans cas général : une nouvelle commande doit choisir sa famille.
+    pub fn family(self) -> Family {
+        match self {
+            Open | OpenWith | View | Up | Enter | Back | Forward | GoPath | GoHome | GoRoot | GoTrash | FollowLink | Zoxide | Bookmarks | NextTab | PrevTab | NextTerm | PrevTerm | SameDir | OpenOther => Family::Go,
+            Mkdir | Create | Duplicate | Link | Undo | Restore | NewTab | BookmarkHere | BookmarkAdd | SshNew => Family::Create,
+            Copy | Move | ClipCopy | ClipCut | ClipPaste | CopyPath | CopyDir | CopyName | CopyStem | Pack | UnpackHere | Unpack | UnpackAll | Sync => Family::Carry,
+            Edit | EditTerm | Rename | MultiRename | RotateLeft | RotateRight | RenameTab | SshEdit | BookmarkEdit | EditConfig => Family::Change,
+            Trash | Delete | EmptyTrash | ClipPasteForce | CloseTab | BookmarkDel | Quit => Family::Remove,
+            Find | FindName | FindText | Seek | Filter | Compare | CompareDirs | CompareHead | SelectAll | SelectNone | Invert | SelectMask | UnselectMask | SelectExt => Family::Find,
+            Terminal | TermHere | TermJoin | TermSplit | TerminalWindow | Shell | ShellBg | Volumes | Eject | Network | AdminOff | Memory | Jobs => Family::System,
+            Props | Quick | Map | Hidden | Bars | Toolbar | Arrange | Refresh | SortName | SortExt | SortKind | SortCount | SortBtime | SortDate | SortSize | Swap | EvenSplit | Settings | Palette | Help | About => Family::Show,
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn noms() {
+        assert!(Cmd::ALL.iter().all(|c| Cmd::named(c.name()) == Some(*c)));
+    }
 
     /// Chaque commande est dans un menu et un seul, et aucun menu n'est trop long.
     #[test]

@@ -18,7 +18,7 @@ pub enum Source {
     /// Résultats de recherche envoyés au panneau : chemins relatifs à `dir`.
     List(String, Vec<PathBuf>),
     Archive(Archive),
-    Term(Box<crate::term::Shell>),
+    Term(Box<crate::group::Terms>),
     /// « Ordinateur », au-dessus de « / » : disques, montages, réseau.
     Places(Arc<Vec<crate::places::Place>>),
 }
@@ -181,10 +181,17 @@ impl Tab {
     }
 
     pub fn term(&self) -> Option<&crate::term::Shell> {
+        self.terms().map(|t| t.shown())
+    }
+    /// Tous les terminaux de l'onglet ; `term` est celui affiché.
+    pub fn terms(&self) -> Option<&crate::group::Terms> {
         if let Source::Term(s) = &self.src { Some(s) } else { None }
     }
-    pub fn term_mut(&mut self) -> Option<&mut crate::term::Shell> {
+    pub fn terms_mut(&mut self) -> Option<&mut crate::group::Terms> {
         if let Source::Term(s) = &mut self.src { Some(s) } else { None }
+    }
+    pub fn term_mut(&mut self) -> Option<&mut crate::term::Shell> {
+        self.terms_mut().map(|t| t.shown_mut())
     }
 
     /// Un vrai dossier où déposer des fichiers.
@@ -194,6 +201,17 @@ impl Tab {
 
     pub fn is_dir(&self) -> bool {
         matches!(self.src, Source::Dir)
+    }
+
+    /// Dossier à mettre en favori et son nom : celui d'un terminal est le
+    /// dossier où il se trouve, celui d'une recherche son point de départ.
+    /// « Ordinateur » et ses serveurs SSH ont une adresse à eux.
+    pub fn folder(&self) -> Option<(String, &Path)> {
+        match self.src {
+            Source::Archive(_) => None,
+            Source::Places(_) => Some((self.title(), self.view_path())),
+            _ => Some((crate::net::root_label(&self.dir).unwrap_or_else(|| name_of(&self.dir)), &self.dir)),
+        }
     }
 
     pub fn entry(&self, row: usize) -> Option<&Entry> {
@@ -418,6 +436,8 @@ pub struct Panel {
     pub list_rect: Rect,
     /// Hauteur masquée en bas par la barre de saisie.
     pub cover: f32,
+    /// Où dessiner la petite barre d'outils du pied, à cette image.
+    pub tools: Option<Rect>,
     /// Dernier appui sur une ligne, pour reconnaître le double-clic.
     pub last_press: Option<(std::time::Instant, egui::Pos2, usize)>,
     /// Double-clic déjà traité : ignorer la souris jusqu'au relâchement.
@@ -443,6 +463,12 @@ pub struct Panel {
     pub glide: Option<Glide>,
     /// Où tomberait l'onglet tenu à la souris, s'il était lâché ici.
     pub landing: Option<Landing>,
+    /// Sa place à l'écran parmi les terminaux du groupe affiché, s'il y irait.
+    pub joint: Option<Rect>,
+    /// Et son rang parmi eux.
+    pub joint_at: usize,
+    /// Onglet terminal qu'il rejoindrait, la souris étant au milieu de son nom.
+    pub onto: Option<usize>,
 }
 
 /// Onglet tenu à la souris, vu d'un panneau.
@@ -453,6 +479,14 @@ pub struct Pull {
     /// Il tomberait dans ce panneau ; la souris est sur la barre d'onglets.
     pub here: bool,
     pub band: bool,
+    /// Il rejoindrait les terminaux affichés dans ce panneau, au lieu de sa rangée.
+    pub join: bool,
+    /// C'est un terminal : il peut en rejoindre d'autres.
+    pub term: bool,
+    /// Ce n'est pas un onglet, mais ce terminal du groupe affiché ici.
+    pub sub: Option<usize>,
+    /// Lâché, il resterait dans sa rangée ; vrai si la souris y est, pour le ranger.
+    pub row: Option<bool>,
     pub pos: egui::Pos2,
     /// Endroit où il est tenu, de 0 (bord gauche) à 1.
     pub grab: f32,
@@ -512,11 +546,114 @@ fn nearest_gap(ws: &[f32], x: f32) -> usize {
     best.1
 }
 
+/// Un terminal tenu en `x`, sur des onglets larges de `ws` entre lesquels une
+/// place large de `w` est ouverte au rang `at`. Rend le rang de la place, et
+/// l'onglet à rejoindre : le milieu d'un terminal (`joins`) réunit, son bout
+/// opposé à la place la fait passer de l'autre côté. Rien ne bouge entre les
+/// deux : l'onglet visé ne fuit pas sous la souris.
+fn aim(ws: &[f32], joins: &[bool], w: f32, mut at: usize, x: f32) -> (usize, Option<usize>) {
+    at = at.min(ws.len());
+    let edge = |at: usize| ws[..at].iter().sum::<f32>();
+    let right = x > edge(at) + w;
+    loop {
+        // L'onglet voisin de la place, du côté de la souris, et jusqu'où elle y entre.
+        let (k, into) = if right { (at, x - edge(at) - w) } else { (at.wrapping_sub(1), edge(at) - x) };
+        let Some(&wide) = ws.get(k).filter(|_| into > 0.0) else { return (at, None) };
+        let f = into / wide;
+        if f < if joins[k] { 0.75 } else { 0.5 } {
+            return (at, (joins[k] && f >= 0.2).then_some(k));
+        }
+        at = if right { at + 1 } else { at - 1 };
+    }
+}
+
+/// Le même choix pour un terminal venu de l'autre panneau : d'après les onglets
+/// tels qu'ils sont sans lui. Celui visé revient à sa place, sous la souris.
+fn aim_from_afar(ws: &[f32], joins: &[bool], x: f32) -> (usize, Option<usize>) {
+    let mut left = 0.0;
+    for (k, w) in ws.iter().enumerate() {
+        let f = (x - left) / w;
+        if f < if joins[k] { 0.25 } else { 0.5 } {
+            return (k, None);
+        }
+        if joins[k] && f < 0.75 {
+            return (k + 1, Some(k));
+        }
+        if f < 1.0 {
+            return (k + 1, None);
+        }
+        left += w;
+    }
+    (ws.len(), None)
+}
+
 /// Hauteur de la barre d'onglets.
 pub const TABS_H: f32 = 42.0;
 
 /// Largeur de tous les onglets quand la place ne manque pas, et celle sous
 /// laquelle un nom long n'est plus abrégé : la barre défile.
+/// Seconde rangée : les terminaux d'un groupe.
+pub const GROUP_H: f32 = 30.0;
+
+/// Police d'un onglet : celle des terminaux pour eux, un peu plus petite, car
+/// ses lettres sont plus larges.
+fn tab_font(t: &Tab, size: f32) -> FontId {
+    if t.term().is_some() { term_font(size) } else { FontId::proportional(size) }
+}
+fn term_font(size: f32) -> FontId {
+    FontId::monospace(size - 1.5)
+}
+
+/// Nombre de terminaux du groupe, s'il y en a plusieurs.
+fn count(t: &Tab) -> Option<String> {
+    t.terms().filter(|g| g.many()).map(|g| g.shells().len().to_string())
+}
+/// Place du nombre à droite de l'onglet, marge comprise.
+const COUNT_W: f32 = 22.0;
+/// `cross` : de 0, le nombre, à 1, la croix qui le remplace dans la même pastille.
+/// `hot` : la souris est sur la croix. Rend la pastille, où cliquer pour fermer.
+#[allow(clippy::too_many_arguments)]
+fn paint_count(p: &Painter, tab: Rect, n: Option<&str>, size: f32, th: &Theme, on: bool, cross: f32, hot: impl FnOnce(Rect) -> bool) -> Rect {
+    let ink = if on { th.text } else { th.dim };
+    let g = n.map(|n| p.layout_no_wrap(n.into(), crate::flair::semi(size - 2.5), Color32::PLACEHOLDER));
+    // Sur des pixels entiers, pour des bords nets.
+    let ppp = p.pixels_per_point();
+    let px = |v: f32| (v * ppp).round() / ppp;
+    let side = 16.0;
+    let w = px(g.as_ref().map_or(side, |g| (g.mesh_bounds.width() + 9.0).max(side)));
+    let r = Rect::from_min_size(pos2(px(tab.right() - 10.0 - w), px(tab.center().y - side / 2.0)), vec2(w, side));
+    let hot = hot(r);
+    let back = if hot { 0.2 } else if g.is_none() { 0.0 } else if on { 0.13 } else { 0.07 };
+    p.rect_filled(r, 5.0, alpha(th.text, back));
+    if let Some(g) = g.filter(|_| cross < 1.0) {
+        // Centré sur le chiffre lui-même : la ligne garde de la place dessous.
+        p.galley(r.center() - g.mesh_bounds.center().to_vec2(), g, alpha(ink, 1.0 - cross));
+    }
+    if cross > 0.0 {
+        let st = Stroke::new(1.3, alpha(if hot { th.bright } else { ink }, cross));
+        let (o, d) = (r.center(), 3.0);
+        p.line_segment([o - vec2(d, d), o + vec2(d, d)], st);
+        p.line_segment([o + vec2(-d, d), o + vec2(d, -d)], st);
+    }
+    r
+}
+
+/// Largeurs dans `room` : les plus longues cèdent d'abord, toutes restent visibles.
+fn fit(want: &[f32], room: f32) -> Vec<f32> {
+    let mut v = want.to_vec();
+    v.sort_by(f32::total_cmp);
+    let (mut left, mut n, mut cap) = (room.max(0.0), v.len(), f32::INFINITY);
+    for w in v {
+        if w > left / n as f32 {
+            cap = left / n as f32;
+            break;
+        }
+        left -= w;
+        n -= 1;
+    }
+    want.iter().map(|w| w.min(cap)).collect()
+}
+
 const TAB_MAX: f32 = 170.0;
 const TAB_MIN: f32 = 92.0;
 
@@ -631,22 +768,28 @@ fn landing_mark(p: &Painter, tr: Rect, th: &Theme) {
     p.extend(egui::Shape::dashed_line(&tab_shape(r, R), Stroke::new(1.25, alpha(th.glow, 0.6)), 4.0, 4.0));
 }
 
-/// L'onglet tenu, tel quel, qui coulisse dans la rangée : `r` est sa place à l'écran.
-pub fn held_tab(p: &Painter, r: Rect, t: &Tab, size: f32, th: &Theme) {
+/// L'onglet tenu, tel quel, qui coulisse dans la rangée : `r` est sa place à
+/// l'écran. Avec `sub`, ce seul terminal de son groupe.
+pub fn held_tab(p: &Painter, r: Rect, t: &Tab, sub: Option<usize>, size: f32, th: &Theme) {
     p.rect_filled(r, egui::CornerRadius { nw: 8, ne: 8, sw: 0, se: 0 }, th.bg);
     let edge = Rect::from_min_max(r.min + vec2(0.75, 0.75), pos2(r.right() - 0.75, r.bottom()));
     p.line(tab_shape(edge, 7.5), Stroke::new(1.25, th.glow));
     // Même hauteur que les libellés voisins : la forme s'arrête 1 px plus haut.
     let mid = r.center().y + 0.5;
     let at = pos2(r.left() + 16.0, mid);
-    let title = t.title();
-    if let Some(s) = t.term() {
-        let (i, c) = term_icon(s, th, true);
+    let one = t.terms().zip(sub).filter(|(g, j)| *j < g.shells().len());
+    let title = one.map_or_else(|| t.title(), |(g, j)| g.label(j));
+    if let Some(s) = t.terms() {
+        let (i, c) = term_icon(one.map_or(s.urgent(), |(g, j)| &g.shells()[j]), th, true);
         crate::icons::tinted_paint(p, at, i, th, c);
     } else {
         tab_icon(p, at, t, &title, th, 1.0);
     }
-    let g = elide(p, &title, FontId::proportional(size), th.bright, r.width() - 38.0);
+    let n = count(t).filter(|_| one.is_none());
+    let g = elide(p, &title, tab_font(t, size), th.bright, r.width() - 38.0 - n.as_ref().map_or(0.0, |_| COUNT_W));
+    if let Some(n) = n {
+        paint_count(p, r.translate(vec2(0.0, 0.5)), Some(&n), size, th, true, 0.0, |_| false);
+    }
     p.galley(pos2(r.left() + 29.0, mid - g.size().y / 2.0), g, th.bright);
 }
 
@@ -684,6 +827,10 @@ impl Panel {
 pub enum Act {
     /// Renommer un onglet terminal.
     NameTab(usize),
+    /// Terminaux du groupe affiché, par leur rang.
+    SelectTerm(usize),
+    CloseTerm(usize),
+    NameTerm(usize),
     Focus,
     /// Petit message en bas de la fenêtre.
     Say(String),
@@ -701,6 +848,8 @@ pub enum Act {
     /// Appui sur un onglet, qu'on va peut-être déplacer : rang, endroit tenu
     /// (0 à 1), largeur à l'écran et largeur du texte.
     HoldTab(usize, f32, f32, f32),
+    /// De même pour un terminal du groupe affiché.
+    HoldTerm(usize, f32, f32, f32),
     /// Double-clic sur l'onglet d'un dossier : liste des favoris.
     Favorites,
     Sort(Sort),
@@ -726,6 +875,10 @@ pub struct Look<'a> {
     pub dragging: bool,
     /// Onglet en cours de déplacement.
     pub pull: Option<Pull>,
+    /// Largeur que voudrait la petite barre d'outils.
+    pub tools: f32,
+    /// Elle a des icônes : même un terminal lui fait alors une place.
+    pub foot: bool,
     /// Noms coupés dans le dossier de ce panneau.
     pub cut: Option<&'a FxHashSet<std::ffi::OsString>>,
     /// Terminal : taille du texte, opacité du fond ; fenêtre au premier plan.
@@ -889,6 +1042,155 @@ fn term_icon(s: &crate::term::Shell, th: &Theme, on: bool) -> (crate::icons::Ico
     (crate::icons::Icon::Claude, c)
 }
 
+/// Le terminal affiché : un trait fin sur le bas de la rangée `r`, qui s'efface
+/// vers `x.min` et `x.max`, sous un halo à peine visible, comme les onglets de
+/// Tenet. Gris si le panneau est inactif.
+fn underline(p: &Painter, r: Rect, x: egui::Rangef, th: &Theme, focused: bool) {
+    const N: u32 = 32;
+    // Du bas vers le haut : la lumière décroît vite.
+    const ROWS: [(f32, f32); 4] = [(0.0, 1.0), (0.3, 0.45), (0.65, 0.12), (1.0, 0.0)];
+    let c = if focused { th.glow } else { mix(th.line, th.text, 0.45) };
+    let half = x.span() / 2.0;
+    let (mut halo, mut bar) = (egui::Mesh::default(), egui::Mesh::default());
+    for k in 0..=N {
+        let t = k as f32 / N as f32 * 2.0 - 1.0;
+        let round = 1.0 - t * t;
+        for (up, a) in ROWS {
+            halo.colored_vertex(pos2(x.center() + t * half * 0.76, r.bottom() - 13.0 * round.sqrt() * up), alpha(c, 0.11 * a * round));
+        }
+        // Plein au milieu, il s'éteint sur le quart de chaque bout.
+        let ink = alpha(c, ((1.0 - t.abs()) * 2.0).min(1.0));
+        for y in [r.bottom() - 1.5, r.bottom()] {
+            bar.colored_vertex(pos2(x.center() + t * half, y), ink);
+        }
+    }
+    for (m, rows) in [(&mut halo, ROWS.len() as u32), (&mut bar, 2)] {
+        for (k, j) in (0..N).flat_map(|k| (0..rows - 1).map(move |j| (k, j))) {
+            let (a, b) = (k * rows + j, (k + 1) * rows + j);
+            m.add_triangle(a, a + 1, b);
+            m.add_triangle(b, a + 1, b + 1);
+        }
+    }
+    p.add(halo);
+    p.add(bar);
+}
+
+/// Les terminaux d'un groupe, côte à côte, et « + » pour en ajouter un. Rend la
+/// place réservée à l'onglet ou au terminal tenu, s'il viendrait ici, et son rang.
+fn group_row(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, g: &crate::group::Terms, lk: &Look, acts: &mut Vec<Act>) -> Option<(usize, Rect)> {
+    let th = lk.th;
+    let font = term_font(lk.size);
+    let names: Vec<String> = (0..g.shells().len()).map(|i| g.label(i)).collect();
+    let text: Vec<f32> = names.iter().map(|s| p.layout_no_wrap(s.clone(), font.clone(), th.text).size().x.ceil() + 41.0).collect();
+    // Le terminal tenu quitte la rangée ; une place s'y ouvre s'il y revient.
+    let sub = lk.pull.and_then(|d| d.sub);
+    let rest: Vec<usize> = (0..names.len()).filter(|i| Some(*i) != sub).collect();
+    let guest = lk.pull.and_then(|d| if d.join { Some(d.text) } else { d.row.and(sub).map(|j| text[j]) });
+    let want: Vec<f32> = rest.iter().map(|&i| text[i]).chain(guest).collect();
+    let mut ws = fit(&want, r.width() - 46.0);
+    let mut x = r.left() + 7.0;
+    let guest = guest.and_then(|_| ws.pop()).zip(lk.pull).map(|(w, d)| {
+        let at = match d.row {
+            Some(true) => nearest_gap(&ws, d.pos.x - d.grab * w - x),
+            Some(false) => sub.unwrap_or(0),
+            None => ws.len(),
+        };
+        (at, w)
+    });
+    // Le trait glisse d'un terminal à l'autre. C'est son rang qui est animé : il
+    // reste sous le nom quand la largeur du panneau change.
+    let at = ui.ctx().animate_value_with_time(id.with(("trait du groupe", &g.shells()[0].id)), g.on() as f32, 0.16);
+    // Celui qu'on tient a déjà son propre contour.
+    if sub.is_none() {
+        let at = at.clamp(0.0, (ws.len() - 1) as f32);
+        let edges = |i: usize| {
+            let a = x + ws[..i].iter().sum::<f32>();
+            [a + 4.0, a + ws[i] - 6.0]
+        };
+        let ([a0, a1], [b0, b1]) = (edges(at.floor() as usize), edges(at.ceil() as usize));
+        underline(p, r, egui::Rangef::new(egui::lerp(a0..=b0, at.fract()), egui::lerp(a1..=b1, at.fract())), th, lk.focused);
+    }
+    let mut joint = None;
+    let mut open = |k: usize, x: &mut f32| {
+        if let Some((at, w)) = guest.filter(|g| g.0 == k) {
+            let j = Rect::from_min_size(pos2(*x, r.top() + 3.0), vec2(w, r.height() - 4.0));
+            landing_mark(p, j, th);
+            joint = Some((at, j));
+            *x += w;
+        }
+    };
+    for (k, w) in ws.into_iter().enumerate() {
+        open(k, &mut x);
+        let i = rest[k];
+        let (s, on) = (&g.shells()[i], i == g.on());
+        // Les autres s'écartent en glissant, le temps d'un déplacement.
+        let slid = ui.ctx().animate_value_with_time(id.with(("place du terminal", &s.id)), x - r.left(), if sub.is_some() { 0.12 } else { 0.0 });
+        let b = Rect::from_min_size(pos2(r.left() + slid, r.top() + 4.0), vec2(w - 2.0, r.height() - 8.0));
+        x += w;
+        let re = ui.interact(b, id.with(("terminal du groupe", &s.id)), Sense::click());
+        let hover = lk.pull.is_none() && ui.rect_contains_pointer(b);
+        let (icon, c) = term_icon(s, th, on);
+        if w > 24.0 {
+            crate::icons::tinted_paint(p, pos2(b.left() + 14.0, b.center().y), icon, th, c);
+        }
+        let ink = if on && lk.focused { th.bright } else if on { th.text } else if hover { mix(th.dim, th.bright, 0.6) } else { th.dim };
+        // La croix, au survol, prend sa place sur le nom.
+        let cross = hover && w > 60.0;
+        let room = b.width() - if cross { 48.0 } else { 34.0 };
+        if room > 14.0 {
+            let t = elide(p, &names[i], font.clone(), ink, room);
+            p.galley(pos2(b.left() + 27.0, b.center().y - t.size().y / 2.0), t, ink);
+        }
+        let close = Rect::from_center_size(pos2(b.right() - 13.0, b.center().y), vec2(17.0, 17.0));
+        let mut gone = re.middle_clicked();
+        if cross {
+            let cr = ui.interact(close, id.with(("fermer du groupe", &s.id)), Sense::click());
+            if cr.hovered() {
+                p.rect_filled(close, 4.0, alpha(th.text, 0.14));
+            }
+            let st = Stroke::new(1.3, if cr.hovered() { th.bright } else { th.dim });
+            let (o, d) = (close.center(), 3.3);
+            p.line_segment([o - vec2(d, d), o + vec2(d, d)], st);
+            p.line_segment([o + vec2(-d, d), o + vec2(d, -d)], st);
+            gone |= cr.clicked();
+        }
+        if gone {
+            acts.push(Act::CloseTerm(i));
+            continue;
+        }
+        if lk.pull.is_some() {
+            continue;
+        }
+        let on_cross = cross && ui.input(|i| i.pointer.interact_pos()).is_some_and(|q| close.contains(q));
+        let re = re.on_hover_ui(|ui| {
+            let status = s.status().map_or(String::new(), |s| s + "\n");
+            ui.label(tr!("{status}{}\nDouble-click: {}", crate::util::tilde(&s.dir), tr!("rename")));
+        });
+        if re.double_clicked() {
+            acts.push(Act::NameTerm(i));
+        } else if down(&re) && !on_cross {
+            acts.push(Act::SelectTerm(i));
+            if let Some(q) = ui.input(|i| i.pointer.latest_pos()) {
+                acts.push(Act::HoldTerm(i, ((q.x - b.left()) / w).clamp(0.0, 1.0), w, text[i].clamp(TAB_MIN, TAB_MAX)));
+            }
+        }
+    }
+    open(rest.len(), &mut x);
+    let b = Rect::from_center_size(pos2(x + 13.0, r.center().y), vec2(22.0, 22.0));
+    let re = ui.interact(b, id.with("terminal de plus"), Sense::click()).on_hover_text(format!("{}  ({})", crate::cmd::Cmd::TermHere.label(), crate::cmd::Cmd::TermHere.keys()));
+    if re.hovered() {
+        p.rect_filled(b, 5.0, alpha(th.text, 0.1));
+    }
+    let (o, st) = (b.center(), Stroke::new(1.3, if re.hovered() { th.bright } else { th.dim }));
+    p.line_segment([o - vec2(4.5, 0.0), o + vec2(4.5, 0.0)], st);
+    p.line_segment([o - vec2(0.0, 4.5), o + vec2(0.0, 4.5)], st);
+    if down(&re) {
+        acts.push(Act::Focus);
+        acts.push(Act::Cmd(crate::cmd::Cmd::TermHere));
+    }
+    joint
+}
+
 /// La barre d'onglets, percée à la forme de l'onglet `x` : on voit au travers.
 fn pierced(r: Rect, x: egui::Rangef, c: Color32) -> egui::Shape {
     const R: f32 = 7.5;
@@ -1012,7 +1314,7 @@ impl Panel {
             let n = self.tabs.len();
             // Icône et marges comprises. La croix, au survol seulement, prend sa
             // place sur le texte.
-            let text: Vec<f32> = self.tabs.iter().map(|t| (p.layout_no_wrap(t.title(), font.clone(), th.text).size().x.ceil() + 39.0).clamp(TAB_MIN, TAB_MAX)).collect();
+            let text: Vec<f32> = self.tabs.iter().map(|t| (p.layout_no_wrap(t.title(), tab_font(t, lk.size), th.text).size().x.ceil() + 39.0 + count(t).map_or(0.0, |_| COUNT_W)).clamp(TAB_MIN, TAB_MAX)).collect();
             // L'onglet tenu quitte la rangée ; une place s'ouvre là où il irait.
             // Seul de son panneau, il y reste : un panneau n'est jamais vide.
             let pull = lk.pull;
@@ -1021,11 +1323,25 @@ impl Panel {
             let rest: Vec<usize> = (0..n).filter(|i| Some(*i) != out).collect();
             let want: Vec<f32> = rest.iter().map(|&i| text[i]).chain(here.map(|d| d.text)).collect();
             let (mut ws, over) = tab_widths(&want, r.width() - 48.0);
+            let mut onto = None;
             let gap = here.map(|d| {
                 let w = ws.pop().unwrap_or(TAB_MIN);
                 let x = d.pos.x - d.grab * w - self.tab_view.min + self.tab_off;
-                (if d.band { nearest_gap(&ws, x) } else { d.own.unwrap_or(rest.len()) }, w)
+                let home = d.own.unwrap_or(rest.len());
+                if d.band && d.term {
+                    // Un terminal ne rejoint pas l'onglet dont il sort.
+                    let joins: Vec<bool> = rest.iter().map(|&i| self.tabs[i].term().is_some() && !(d.sub.is_some() && i == self.active)).collect();
+                    let x = d.pos.x - self.tab_view.min + self.tab_off;
+                    let (at, k) = match d.own {
+                        Some(_) => aim(&ws, &joins, w, self.landing.map_or(home, |l| l.at), x),
+                        None => aim_from_afar(&ws, &joins, x),
+                    };
+                    onto = k.map(|k| rest[k]);
+                    return (at, w);
+                }
+                (if d.band { nearest_gap(&ws, x) } else { home }, w)
             });
+            self.onto = onto;
             // Bords gauches, puis le bout de la rangée.
             let (mut xs, mut goal, mut slot) = (vec![0.0f32], vec![[0.0f32; 2]; n], None);
             for k in 0..=rest.len() {
@@ -1126,7 +1442,7 @@ impl Panel {
             if let Some(q) = ui.input(|i| i.pointer.hover_pos()) {
                 self.light = q;
             }
-            if let Some([x, w]) = slot {
+            if let Some([x, w]) = slot.filter(|_| onto.is_none()) {
                 let tr = Rect::from_min_size(pos2(view.left() + x - off, r.top() + 5.0), vec2(w, r.height() - 5.0));
                 landing_mark(&p, tr, th);
             }
@@ -1156,35 +1472,42 @@ impl Panel {
                 } else if pull.is_none() && i + 1 != self.active && i + 1 < self.tabs.len() {
                     p.vline(tr.right(), (tr.top() + 11.0)..=(tr.bottom() - 11.0), Stroke::new(1.0, th.line));
                 }
-                let under = if on { th.bg } else { th.deep };
+                if onto == Some(i) {
+                    p.rect_filled(tr, top, alpha(th.glow, 0.14));
+                    p.line(tab_shape(Rect::from_min_max(tr.min + vec2(0.75, 0.75), pos2(tr.right() - 0.75, tr.bottom())), 7.5), Stroke::new(1.25, th.glow));
+                }
                 let title = t.title();
                 let o = pos2(tr.left() + 16.0, tr.center().y);
-                if let Some(s) = t.term() {
-                    let (i, c) = term_icon(s, th, on);
+                if let Some(s) = t.terms() {
+                    let (i, c) = term_icon(s.urgent(), th, on);
                     crate::icons::tinted_paint(&p, o, i, th, c);
                 } else {
                     tab_icon(&p, o, t, &title, th, if on { 1.0 } else { 0.7 });
                 }
                 let c = if on && lk.focused { th.bright } else if on { th.text } else { mix(th.dim, th.bright, 0.6 * lift) };
                 let alone = n == 1 && t.term().is_none();
-                let end = if hover && !alone { 50.0 } else { 38.0 };
-                let g = elide(&p, &title, font.clone(), c, w - end);
+                // Au survol, le nombre devient la croix, sans que rien d'autre ne bouge.
+                let many = count(t);
+                let cross = !alone && hover && (!over || tr.right() <= view.right() + 4.0);
+                let end = if many.is_some() { 38.0 + COUNT_W } else if cross { 58.0 } else { 38.0 };
+                let g = elide(&p, &title, tab_font(t, lk.size), c, w - end);
                 // Trois points à peine : autant ne rien écrire.
                 if w - end > 14.0 {
                     p.galley(pos2(tr.left() + 29.0, tr.center().y - g.size().y / 2.0), g, c);
                 }
-                let close = Rect::from_center_size(pos2(tr.right() - 14.0, tr.center().y), vec2(18.0, 18.0));
-                let cross = !alone && hover && (!over || tr.right() <= view.right() + 4.0);
-                if cross {
-                    let cr = ui.interact(close, id.with(("fermer", i)), Sense::click());
-                    if cr.hovered() {
-                        p.rect_filled(close, 4.0, mix(under, th.text, 0.14));
-                    }
-                    let c = if cr.hovered() { th.bright } else { th.dim };
-                    let (o, d) = (close.center(), 3.5);
-                    p.line_segment([o - vec2(d, d), o + vec2(d, d)], Stroke::new(1.3, c));
-                    p.line_segment([o + vec2(-d, d), o + vec2(d, -d)], Stroke::new(1.3, c));
-                    if cr.clicked() || re.middle_clicked() {
+                let shown = ui.ctx().animate_bool_with_time(id.with(("croix", i)), cross, 0.12);
+                let mut close = Rect::NOTHING;
+                if many.is_some() || shown > 0.0 {
+                    let mut gone = cross && re.middle_clicked();
+                    close = paint_count(&p, tr, many.as_deref(), lk.size, th, on, shown, |r| {
+                        if !cross {
+                            return false;
+                        }
+                        let cr = ui.interact(r.expand(2.0), id.with(("fermer", i)), Sense::click());
+                        gone |= cr.clicked();
+                        cr.hovered()
+                    }).expand(2.0);
+                    if gone {
                         acts.push(Act::CloseTab(i));
                         continue;
                     }
@@ -1192,9 +1515,9 @@ impl Panel {
                 if pull.is_some() {
                     continue;
                 }
-                let twice = if t.term().is_some() { "renommer" } else { tr!("favorite folders  (g)") };
+                let twice = if t.term().is_some() { tr!("rename") } else { tr!("favorite folders  (g)") };
                 let re = re.on_hover_ui(|ui| {
-                    let status = t.term().and_then(|s| s.status()).map_or(String::new(), |s| s + "\n");
+                    let status = t.terms().and_then(|s| s.status()).map_or(String::new(), |s| s + "\n");
                     ui.label(tr!("{status}{}\nDouble-click: {twice}", crate::util::tilde(&t.dir)));
                 });
                 if re.double_clicked() {
@@ -1248,9 +1571,29 @@ impl Panel {
             }
         }
 
-        // Terminal : toute la place, sans barre de chemin.
-        if let Some(s) = self.tabs[self.active].term_mut() {
-            let area = Rect::from_min_max(pos2(rect.left(), y), rect.max);
+        self.joint = None;
+        // Terminal : toute la place, sans barre de chemin ; un pied seulement s'il a des icônes.
+        if let Some(g) = self.tabs[self.active].terms_mut() {
+            let mut area = Rect::from_min_max(pos2(rect.left(), y), rect.max);
+            if g.many() {
+                let r = strip(&mut y, GROUP_H);
+                // Pas de trait dessous : une fente dans la plaque de verre, par où
+                // le bureau se voit mieux.
+                let slit = r.bottom() - 1.0;
+                p.rect_filled(r.with_max_y(slit), 0.0, alpha(th.bg, lk.glass));
+                p.rect_filled(r.with_min_y(slit), 0.0, alpha(th.bg, lk.glass * 0.4));
+                area.min.y = r.bottom();
+                let j = group_row(ui, &p, r, id, g, lk, acts);
+                (self.joint, self.joint_at) = (j.map(|j| j.1), j.map_or(0, |j| j.0));
+            }
+            let s = g.shown_mut();
+            if lk.foot {
+                area.max.y -= FOOT_H;
+                let foot = rect.with_min_y(area.bottom());
+                p.rect_filled(foot, 0.0, th.deep);
+                p.hline(rect.x_range(), foot.top() + 0.5, Stroke::new(1.0, th.line));
+                self.tools = Some(tools_at(foot, foot.right() - 12.0, lk.tools));
+            }
             self.list_rect = area;
             p.rect_filled(area, 0.0, alpha(th.bg, lk.glass));
             if s.ui(ui, area, id.with("terminal"), th, lk.term, lk.focused && lk.window) && !lk.focused {
@@ -1258,6 +1601,13 @@ impl Panel {
             }
             if let Some(t) = s.told.take() {
                 acts.push(Act::Say(t));
+            }
+            // Encore seul : la rangée à venir se pose par-dessus, sans que le
+            // terminal change de taille tant que rien n'est lâché.
+            if !g.many() && lk.pull.is_some_and(|d| d.join) {
+                let r = area.with_max_y(area.top() + GROUP_H);
+                p.rect_filled(r, 0.0, th.bg);
+                self.joint = group_row(ui, &p, r, id, g, lk, acts).map(|j| j.1);
             }
             return;
         }
@@ -1435,7 +1785,7 @@ impl Panel {
         p.hline((rect.left() + PAD)..=(rect.right() - PAD), y - 0.5, Stroke::new(1.0, th.line));
 
         // -------------------------------------------------------- liste
-        let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - 30.0), rect.max);
+        let foot = Rect::from_min_max(pos2(rect.left(), rect.bottom() - FOOT_H), rect.max);
         let area = Rect::from_min_max(pos2(rect.left(), y), pos2(rect.right(), foot.top()));
         self.list_rect = area;
         let rh = lk.row;
@@ -1808,6 +2158,7 @@ impl Panel {
         if places.is_some() {
             let s = tab.place().map_or("", |p| if p.at.is_none() && p.actions().is_some_and(|a| a.3 == crate::cmd::Cmd::Enter) { tr!("Enter: mount or connect") } else { tr!("Enter: open") });
             p.text(pos2(foot.left() + 14.0, cy), Align2::LEFT_CENTER, s, small, th.dim);
+            self.tools = lk.foot.then(|| tools_at(foot, foot.right() - 12.0, lk.tools));
             return;
         }
         let plus = if tab.partial { "+" } else { "" };
@@ -1835,6 +2186,12 @@ impl Panel {
         });
         if !tab.marks.is_empty() {
             count(format!("{}  ·  {}{plus}", thousands(tab.marks.len() as u64), human(tab.marked_size)), th.yellow, &|c, _| crate::theme::check(&p, c, true, th.yellow));
+        }
+        // La petite barre d'outils, avant les compteurs.
+        let w = lk.tools.min(x - foot.left() - 20.0);
+        if w > 20.0 {
+            self.tools = Some(tools_at(foot, x, w));
+            x -= w + 12.0;
         }
         let limit = x;
         // À gauche : le filtre, sinon l'occupation du disque.
@@ -1870,6 +2227,14 @@ impl Panel {
     }
 }
 
+/// Hauteur du pied d'un panneau.
+pub const FOOT_H: f32 = 30.0;
+
+/// La petite barre d'outils, dans le pied `foot`, jusqu'à `x`.
+pub fn tools_at(foot: Rect, x: f32, w: f32) -> Rect {
+    Rect::from_min_max(pos2((x - w).max(foot.left() + 12.0), foot.center().y - 12.0), pos2(x, foot.center().y + 12.0))
+}
+
 /// Sélectionne les caractères [a, b[ d'un champ, au premier affichage.
 pub fn select_text(ctx: &egui::Context, id: egui::Id, a: usize, b: usize) {
     use egui::text::CCursor;
@@ -1890,8 +2255,6 @@ pub fn menu_items(
     const ROW: f32 = 30.0;
     let font = egui::TextStyle::Body.resolve(ui.style());
     let small = FontId::proportional(font.size - 1.5);
-    let glyphs = FontId::new(font.size + 2.5, egui::FontFamily::Name("icones".into()));
-    let with_icons = ui.ctx().fonts_mut(|f| f.has_glyph(&glyphs, '\u{ea73}'));
     let left = 38.0;
     let mut w = 240.0f32;
     for c in items.iter().flatten() {
@@ -1948,13 +2311,11 @@ pub fn menu_items(
         let p = ui.painter();
         let cy = r.center().y;
         let tick = checked(*c) == Some(true);
-        if with_icons {
-            let g = if tick { Some('\u{eab2}') } else { c.icon() };
-            if let Some(g) = g {
-                p.text(pos2(r.left() + 20.0, cy), Align2::CENTER_CENTER, g, glyphs.clone(), if tick && !hot { th.accent } else { soft });
-            }
-        } else if tick {
-            p.text(pos2(r.left() + 20.0, cy), Align2::CENTER_CENTER, "✔", font.clone(), main);
+        let at = pos2(r.left() + 20.0, cy);
+        if tick {
+            p.line(vec![at + vec2(-5.0, 0.3), at + vec2(-1.6, 3.7), at + vec2(5.0, -3.7)], Stroke::new(1.8, if hot { main } else { th.accent }));
+        } else {
+            crate::art::paint(p, at, 19.0, crate::art::of(*c), th, if hot { th.cur } else { th.bg }, if hot { th.on_cur } else { th.text }, if on { 1.0 } else { 0.4 });
         }
         p.text(pos2(r.left() + left, cy), Align2::LEFT_CENTER, c.label(), font.clone(), main);
         p.text(pos2(r.right() - 14.0, cy), Align2::RIGHT_CENTER, c.keys(), small.clone(), soft);
@@ -2006,12 +2367,37 @@ mod tests {
         assert_eq!(reveal_tab(250.0, 100.0, 200.0, 350.0), 100.0);
     }
     #[test]
+    fn groupe_toujours_entier() {
+        assert_eq!(fit(&[80.0, 200.0], 300.0), [80.0, 200.0]);
+        // Les longs cèdent d'abord, à égalité.
+        assert_eq!(fit(&[200.0, 60.0, 150.0], 260.0), [100.0, 60.0, 100.0]);
+        assert_eq!(fit(&[90.0; 4], 200.0), [50.0; 4]);
+    }
+    #[test]
     fn place_la_plus_proche() {
         let ws = [100.0, 60.0, 100.0];
         for (x, k) in [(-50.0, 0), (49.0, 0), (51.0, 1), (129.0, 1), (131.0, 2), (209.0, 2), (900.0, 3)] {
             assert_eq!(nearest_gap(&ws, x), k, "{x}");
         }
         assert_eq!(nearest_gap(&[], 40.0), 0);
+    }
+
+    #[test]
+    fn viser_un_onglet() {
+        // Un dossier et deux terminaux ; place de 100 ouverte au bout.
+        let (ws, joins) = ([100.0; 3], [false, true, true]);
+        let go = |at, x| aim(&ws, &joins, 100.0, at, x);
+        assert_eq!((go(3, 350.0), go(3, 290.0), go(3, 250.0)), ((3, None), (3, None), (3, Some(2))));
+        // Le bout opposé : la place passe de l'autre côté, sous la souris.
+        assert_eq!((go(3, 210.0), go(2, 210.0)), ((2, None), (2, None)));
+        assert_eq!((go(3, 150.0), go(3, 60.0), go(3, 40.0)), ((2, Some(1)), (1, None), (0, None)));
+        // Vers la droite, depuis sa propre place.
+        assert_eq!((go(1, 150.0), go(1, 210.0), go(1, 250.0), go(1, 280.0)), ((1, None), (1, None), (1, Some(1)), (2, None)));
+        assert_eq!((go(0, 900.0), go(3, -50.0)), ((3, None), (0, None)));
+        assert_eq!(aim(&[], &[], 100.0, 0, 500.0), (0, None));
+        let far = |x| aim_from_afar(&ws, &joins, x);
+        assert_eq!((far(-9.0), far(40.0), far(60.0), far(110.0)), ((0, None), (0, None), (1, None), (1, None)));
+        assert_eq!((far(150.0), far(190.0), far(250.0), far(900.0)), ((2, Some(1)), (2, None), (3, Some(2)), (3, None)));
     }
     #[test]
     fn largeur_des_onglets() {

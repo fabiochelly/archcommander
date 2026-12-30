@@ -209,6 +209,15 @@ impl Config {
     }
 }
 
+/// Un terminal d'un groupe.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
+pub struct TermState {
+    pub id: String,
+    pub dir: PathBuf,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone)]
 pub struct TabState {
     pub dir: PathBuf,
@@ -219,6 +228,11 @@ pub struct TabState {
     pub term: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    /// Groupe : son nom, et tous ses terminaux ; `term` est celui affiché.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terms: Vec<TermState>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -246,6 +260,13 @@ pub struct State {
     pub level: u8,
     /// Dernières commandes choisies dans la palette.
     pub recent: Vec<String>,
+    /// Barre d'outils : commandes épinglées, dans l'ordre, et « - » pour un trait.
+    pub pins: Vec<String>,
+    /// Les mêmes, en petit, au pied de chaque panneau.
+    pub feet: [Vec<String>; 2],
+    /// Et entre les panneaux, de haut en bas.
+    pub middle: Vec<String>,
+    pub toolbar: bool,
     /// Derniers modèles de nom du renommage multiple.
     pub renames: Vec<String>,
     pub size: [f32; 2],
@@ -265,6 +286,10 @@ impl Default for State {
             bars: true,
             level: 2,
             recent: vec![],
+            pins: vec![],
+            feet: Default::default(),
+            middle: vec![],
+            toolbar: true,
             renames: vec![],
             size: [1280.0, 800.0],
             scale: 1.0,
@@ -399,7 +424,7 @@ mod tests {
         assert_eq!(b[1].path, PathBuf::from("/"));
         let mut s = State { bookmarks: b, ..Default::default() };
         s.slots.insert("1".into(), "/tmp".into());
-        s.sides = vec![SideState { active: 0, tabs: vec![TabState { dir: "/".into(), sort: Sort::Size, rev: true, term: None, name: None }] }];
+        s.sides = vec![SideState { active: 0, tabs: vec![TabState { dir: "/".into(), sort: Sort::Size, rev: true, term: None, name: None, group: Some("g".into()), terms: vec![TermState { id: "a".into(), dir: "/".into(), name: None }] }] }];
         let t = toml::to_string(&s).unwrap();
         let r: State = toml::from_str(&t).unwrap();
         assert_eq!((r.bookmarks, r.sides[0].tabs[0].sort), (s.bookmarks, Sort::Size));

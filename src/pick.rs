@@ -88,7 +88,7 @@ impl App {
     }
 
     pub fn pick_here(&mut self, to: Target, what: What, start: &Path) {
-        let marks = self.st.bookmarks.iter().map(|b| (b.name.clone(), b.path.clone())).collect();
+        let marks = self.st.bookmarks.iter().filter(|b| crate::places::view_of(&b.path).is_none()).map(|b| (b.name.clone(), b.path.clone())).collect();
         self.picker = Some((to, Box::new(Picker::new(what, start, marks))));
     }
 

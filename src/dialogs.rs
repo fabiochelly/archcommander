@@ -30,6 +30,7 @@ pub enum PromptKind {
     Zoxide,
     Bookmark,
     TabName,
+    GroupName,
     Seek,
     Filter,
 }
@@ -188,7 +189,8 @@ pub enum Dialog {
     Jobs,
     Quit,
     /// Fermer un terminal où un programme tourne : session, programme.
-    CloseTerm(String, String),
+    /// Terminaux à fermer, et ce qui y tourne encore.
+    CloseTerm(Vec<String>, String),
 }
 
 /// Cadre commun. Rend `true` s'il faut fermer (Échap, clic au-dehors).
@@ -349,7 +351,7 @@ impl App {
                     if !p.hint.is_empty() {
                         ui.label(RichText::new(&p.hint).color(th.dim).small());
                     }
-                    let (a, b) = buttons(ui, &th, tr!("OK"), !p.text.trim().is_empty() || p.kind == PromptKind::TabName, false);
+                    let (a, b) = buttons(ui, &th, tr!("OK"), !p.text.trim().is_empty() || matches!(p.kind, PromptKind::TabName | PromptKind::GroupName), false);
                     (ok, no) = (a || enter(ui), b);
                 });
                 if ok {
@@ -518,15 +520,17 @@ impl App {
                 })
             }
             Dialog::Settings(p) => self.prefs_ui(&ctx, &th, p),
-            Dialog::CloseTerm(id, what) => {
+            Dialog::CloseTerm(ids, what) => {
                 let (mut ok, mut no) = (false, false);
-                let close = modal(&ctx, &th, 420.0, tr!("Close this terminal?"), |ui| {
-                    ui.label(tr!("“{what}” is still running in it and will be stopped."));
+                let n = ids.len();
+                let title = if n == 1 { tr!("Close this terminal?").into() } else { tr!("Close these {n} terminals?") };
+                let close = modal(&ctx, &th, 420.0, &title, |ui| {
+                    ui.label(if n == 1 { tr!("“{what}” is still running in it and will be stopped.") } else { tr!("Still running, and will be stopped: {what}.") });
                     let (a, b) = buttons(ui, &th, tr!("Close"), true, true);
                     (ok, no) = (a || ui.input(|i| i.key_pressed(Key::Enter)), b);
                 });
                 if ok {
-                    self.end_term(id);
+                    ids.iter().for_each(|id| self.end_term(id));
                 }
                 !(ok || no || close)
             }
