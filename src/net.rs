@@ -461,21 +461,46 @@ pub fn unmount(s: &Share) -> Result<(), String> {
 
 // -------------------------------------------------------------- trousseau
 const APP: [&str; 3] = ["application", "archcommander", "serveur"];
+const ONE_LINE: &str = "v2:";
+
+/// Le secret tient sur une seule ligne, en ASCII : un trousseau sans mot de passe est un fichier texte
+/// que gnome-keyring écrit sans protéger les retours à la ligne. Un seul secret sur deux lignes, et il
+/// refuse le fichier entier au démarrage suivant : tous les mots de passe de la session disparaissent.
+fn seal(l: &Login) -> String {
+    let mut pass = escape(&l.pass);
+    let s = format!("{ONE_LINE}{}:{pass}", escape(&l.user));
+    wipe(&mut pass);
+    s
+}
+
+/// Relit un secret ; vrai s'il est à l'ancienne forme, sur deux lignes, à réécrire. L'ancienne d'abord :
+/// un nom peut commencer par « v2: », mais la nouvelle forme n'a jamais de retour à la ligne.
+fn unseal(s: &str) -> Option<(Login, bool)> {
+    if let Some((u, p)) = s.split_once('\n') {
+        return Some((Login { user: u.into(), pass: p.into() }, true));
+    }
+    let (u, p) = s.strip_prefix(ONE_LINE)?.split_once(':')?;
+    Some((Login { user: decode(u), pass: decode(p) }, false))
+}
 
 /// Identifiants gardés pour ce serveur.
 pub fn recall(server: &str) -> Option<Login> {
     let o = Command::new("secret-tool").arg("lookup").args(APP).arg(server.to_lowercase()).stdin(Stdio::null()).stderr(Stdio::null()).output().ok()?;
     let mut s = String::from_utf8(o.stdout).ok()?;
-    let l = s.split_once('\n').map(|(u, p)| Login { user: u.into(), pass: p.into() });
+    let l = unseal(&s);
     wipe(&mut s);
-    l
+    let (l, old) = l?;
+    if old {
+        store(server, &l);
+    }
+    Some(l)
 }
 
 pub fn store(server: &str, l: &Login) -> bool {
     let c = Command::new("secret-tool").arg("store").arg(format!("--label=ArchCommander : {server}")).args(APP).arg(server.to_lowercase()).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
     let Ok(mut c) = c else { return false };
     if let Some(mut i) = c.stdin.take() {
-        let mut s = format!("{}\n{}", l.user, l.pass);
+        let mut s = seal(l);
         let _ = i.write_all(s.as_bytes());
         wipe(&mut s);
     }
@@ -1021,6 +1046,22 @@ fn announce(l: &str) -> Option<Announce> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn secret_sur_une_ligne() {
+        for (u, p) in [("", "abcd"), ("fabio", "été: 100%\\n\t x"), ("a:b", "deux\nlignes\r\n"), ("v2:x", ""), ("%41", "v2:a:b")] {
+            let s = seal(&Login { user: u.into(), pass: p.into() });
+            assert!(s.bytes().all(|b| b.is_ascii_graphic() && b != b'\\'), "{s}");
+            let (l, old) = unseal(&s).unwrap();
+            assert_eq!((l.user.as_str(), l.pass.as_str(), old), (u, p, false));
+        }
+        // Gardés par une version d'avant : lus, et signalés à réécrire.
+        for (s, u, p) in [("fabio\nabcd", "fabio", "abcd"), ("\nabcd", "", "abcd"), ("v2:a:b\nc", "v2:a:b", "c")] {
+            let (l, old) = unseal(s).unwrap();
+            assert_eq!((l.user.as_str(), l.pass.as_str(), old), (u, p, true));
+        }
+        assert!(unseal("").is_none() && unseal("abcd").is_none());
+    }
 
     #[test]
     fn chemins_des_partages() {
