@@ -966,6 +966,7 @@ fn special(ui: &Ui, p: &Painter, r: Rect, id: egui::Id, tab: &Tab, lk: &Look, ac
         if tab.in_servers() {
             v.push((Icon::Add, tr!("New…").into(), tr!("Adds a connection to ~/.ssh/config (F7)"), th.accent, true, Cmd::SshNew));
             v.push((Icon::Pencil, tr!("Edit…").into(), tr!("Name, address, user, port, key and password of this connection (F4)"), th.accent, true, Cmd::SshEdit));
+            v.push((Icon::CopyTo, tr!("Clone…").into(), tr!("Creates a connection from this one, with all its options (Shift+F5)"), th.accent, true, Cmd::SshClone));
             v.push((Icon::EmptyTrash, tr!("Delete…").into(), tr!("Removes this connection from ~/.ssh/config, after confirmation (Del)"), th.red, true, Cmd::Trash));
         } else {
             v.push((Icon::Network, tr!("Network…").into(), tr!("Nearby devices and shares, or an address to type"), th.accent, true, Cmd::Network));

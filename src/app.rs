@@ -1781,9 +1781,10 @@ impl App {
             if c == Eject {
                 return self.eject_place();
             }
-            if self.tab().in_servers() && matches!(c, Edit | Mkdir | Create | Trash | Delete) {
+            if self.tab().in_servers() && matches!(c, Edit | Duplicate | Mkdir | Create | Trash | Delete) {
                 return match c {
                     Edit => self.ssh_edit(),
+                    Duplicate => self.ssh_clone(),
                     Trash | Delete => self.ssh_delete(),
                     _ => self.ssh_new(),
                 };
@@ -2104,6 +2105,7 @@ impl App {
             Network => self.network(None),
             SshNew => self.ssh_new(),
             SshEdit => self.ssh_edit(),
+            SshClone => self.ssh_clone(),
             AdminOff => {
                 if crate::admin::live().is_none() {
                     return self.say(tr!("No administrator rights in use"));

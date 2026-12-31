@@ -294,7 +294,7 @@ trousseau du bureau si « Se souvenir » est coché. Un clic sur un appareil cop
   « Ordinateur », sous « Serveurs SSH ». Entrée ouvre le dossier personnel du serveur, puis tout s'y fait comme ailleurs. `ssh` fait la connexion : clés, agent, ports et
   rebonds de la configuration s'appliquent. Une empreinte inconnue est montrée avant d'être acceptée ; une empreinte qui a changé est refusée.
   `sftp://nom@serveur:port/dossier` s'écrit aussi dans Ctrl+L. gvfs n'y crée pas de liens symboliques.
-- Dans « Serveurs SSH », F7 crée une connexion, F4 modifie celle du curseur (nom, adresse, port, utilisateur, clé, mot de passe) et Suppr
+- Dans « Serveurs SSH », F7 crée une connexion, F4 modifie celle du curseur (nom, adresse, port, utilisateur, clé, mot de passe), Maj+F5 la clone avec toutes ses options et son mot de passe, et Suppr
   la retire, après avoir montré les lignes qui partent. Tout va dans `~/.ssh/config`, donc `ssh` en profite aussi ; le reste du fichier n'est pas touché, et `ssh` le relit avant qu'il soit remplacé.
 - Pas besoin de clé : un mot de passe convient, s'il est accepté par le serveur. Il va au trousseau du bureau, jamais dans `~/.ssh/config`, que
   `ssh` interdit d'ailleurs pour cela : dans un terminal, `ssh` le demandera donc encore.

@@ -79,6 +79,7 @@ cmds! {
     Network "Network: shares and devices…" "Ctrl+Shift+N",
     SshNew "New SSH connection…" "",
     SshEdit "Edit the SSH connection…" "",
+    SshClone "Clone the SSH connection…" "",
     AdminOff "Give up administrator rights" "",
     Memory "System memory…" "Ctrl+Shift+M",
     Jobs "Running tasks" "W",
@@ -194,7 +195,7 @@ pub const MENUS: &[(&str, &[Option<Cmd>])] = &[
         tr_noop!("Go"),
         &[
             Some(Up), Some(Enter), Some(Back), Some(Forward), None,
-            Some(GoPath), Some(GoHome), Some(GoRoot), Some(FollowLink), Some(Zoxide),
+            Some(GoPath), Some(GoHome), Some(GoRoot), Some(Volumes), Some(FollowLink), Some(Zoxide),
         ],
     ),
     (
@@ -238,8 +239,8 @@ pub const MENUS: &[(&str, &[Option<Cmd>])] = &[
     (
         tr_noop!("Tools"),
         &[
-            Some(Network), Some(Volumes), Some(Eject), None,
-            Some(SshNew), Some(SshEdit), None,
+            Some(Network), Some(Eject), None,
+            Some(SshNew), Some(SshEdit), Some(SshClone), None,
             Some(Memory), Some(Jobs), Some(AdminOff), None,
             Some(Settings), Some(EditConfig),
         ],
@@ -272,7 +273,7 @@ pub const CONTEXT_IMAGE: &[Option<Cmd>] = &[
 ];
 
 /// Clic droit dans « Ordinateur ».
-pub const CONTEXT_PLACES: &[Option<Cmd>] = &[Some(Open), Some(Eject), None, Some(SshNew), Some(SshEdit), None, Some(Network), Some(Refresh)];
+pub const CONTEXT_PLACES: &[Option<Cmd>] = &[Some(Open), Some(Eject), None, Some(SshNew), Some(SshEdit), Some(SshClone), None, Some(Network), Some(Refresh)];
 
 /// Ce que fait une commande au fond ; sa couleur le dit avant son nom.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -316,7 +317,7 @@ impl Cmd {
     pub fn family(self) -> Family {
         match self {
             Open | OpenWith | View | Up | Enter | Back | Forward | GoPath | GoHome | GoRoot | GoTrash | FollowLink | Zoxide | Bookmarks | NextTab | PrevTab | NextTerm | PrevTerm | SameDir | OpenOther => Family::Go,
-            Mkdir | Create | Duplicate | Link | Undo | Restore | NewTab | BookmarkHere | BookmarkAdd | SshNew => Family::Create,
+            Mkdir | Create | Duplicate | Link | Undo | Restore | NewTab | BookmarkHere | BookmarkAdd | SshNew | SshClone => Family::Create,
             Copy | Move | ClipCopy | ClipCut | ClipPaste | CopyPath | CopyDir | CopyName | CopyStem | Pack | UnpackHere | Unpack | UnpackAll | Sync => Family::Carry,
             Edit | EditTerm | Rename | MultiRename | RotateLeft | RotateRight | RenameTab | SshEdit | BookmarkEdit | EditConfig => Family::Change,
             Trash | Delete | EmptyTrash | ClipPasteForce | CloseTab | BookmarkDel | Quit => Family::Remove,

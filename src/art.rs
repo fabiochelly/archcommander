@@ -148,6 +148,7 @@ pub fn of(c: Cmd) -> Art {
         Cmd::BookmarkHere => (Star, Some((Plus, Create))),
         Cmd::BookmarkAdd => (Star, Some((Key, Find))),
         Cmd::SshNew => (Server, Some((Plus, Create))),
+        Cmd::SshClone => (Server, Some((Equal, Create))),
 
         // La copie garde l'original ; le déplacement le retire d'ici.
         Cmd::Copy => (Sheets, Some((Right, Carry))),

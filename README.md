@@ -293,7 +293,7 @@ desktop keyring if “Remember” is ticked. A click on a device copies its addr
   “Computer”, under “SSH servers”. Enter opens the server's home folder, then everything works as elsewhere. `ssh` makes the connection: the keys, agent, ports and
   jumps of the configuration apply. An unknown fingerprint is shown before it is accepted; a fingerprint that has changed is refused.
   `sftp://name@server:port/folder` can also be typed in Ctrl+L. gvfs does not create symbolic links there.
-- In “SSH servers”, F7 creates a connection, F4 changes the one under the cursor (name, address, port, user, key, password) and Del
+- In “SSH servers”, F7 creates a connection, F4 changes the one under the cursor (name, address, port, user, key, password), Shift+F5 clones it with all its options and its password, and Del
   removes it, after showing the lines that will go. Everything goes to `~/.ssh/config`, so `ssh` benefits too; the rest of the file is not touched, and `ssh` checks it before it is replaced.
 - No key needed: a password will do, if the server accepts it. It goes to the desktop keyring, never to `~/.ssh/config`, where
   `ssh` does not allow it anyway: in a terminal, `ssh` will therefore still ask for it.

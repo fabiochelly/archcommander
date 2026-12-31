@@ -293,7 +293,7 @@ llavero del escritorio si «Recordar» está marcado. Un clic en un dispositivo 
   «Equipo», bajo «Servidores SSH». Intro abre la carpeta personal del servidor, y todo funciona como en otro sitio. `ssh` hace la conexión: se aplican las claves, el agente, los puertos y
   los saltos de la configuración. Una huella desconocida se muestra antes de aceptarla; una huella que ha cambiado se rechaza.
   `sftp://nombre@servidor:puerto/carpeta` también se escribe en Ctrl+L. gvfs no crea enlaces simbólicos ahí.
-- En «Servidores SSH», F7 crea una conexión, F4 modifica la del cursor (nombre, dirección, puerto, usuario, clave, contraseña) y Supr
+- En «Servidores SSH», F7 crea una conexión, F4 modifica la del cursor (nombre, dirección, puerto, usuario, clave, contraseña), Mayús+F5 la clona con todas sus opciones y su contraseña, y Supr
   la quita, tras mostrar las líneas que se van. Todo va a `~/.ssh/config`, así que `ssh` también lo aprovecha; el resto del archivo no se toca, y `ssh` lo relee antes de sustituirlo.
 - No hace falta clave: basta una contraseña, si el servidor la acepta. Va al llavero del escritorio, nunca a `~/.ssh/config`, donde
   `ssh` no la permite: en un terminal, `ssh` la seguirá pidiendo.

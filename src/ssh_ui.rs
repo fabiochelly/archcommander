@@ -145,6 +145,32 @@ fn written(text: &str, old: Option<&str>, f: &Fields) -> Result<String, String> 
     Ok(lines.join("\n") + "\n")
 }
 
+/// Le fichier avec, sous le bloc de `from`, sa copie au nom de `alias` : les
+/// options que la fenêtre ne montre pas suivent aussi.
+fn cloned(text: &str, from: &str, alias: &str) -> Result<String, String> {
+    let mut lines: Vec<String> = text.lines().map(Into::into).collect();
+    if block(&lines, alias).is_some() {
+        return Err(tr!("“{}” already exists", alias));
+    }
+    let (at, end) = block(&lines, from).ok_or_else(|| tr!("“{old}” is no longer in this file", old = from))?;
+    // Les commentaires de la fin parlent du bloc suivant.
+    let to = (at..end).rev().find(|&i| !key_of(&lines[i]).is_empty()).map_or(at + 1, |i| i + 1);
+    let pad: String = lines[at].chars().take_while(|c| c.is_whitespace()).collect();
+    let mut new = vec![String::new(), format!("{pad}Host {alias}")];
+    new.extend_from_slice(&lines[at + 1..to]);
+    if lines.get(to).is_some_and(|l| !l.trim().is_empty()) {
+        new.push(String::new());
+    }
+    lines.splice(to..to, new);
+    Ok(lines.join("\n") + "\n")
+}
+
+/// Premier nom libre : « web-2 », « web-3 »… En minuscules, comme gvfs les veut.
+fn free_name(alias: &str, taken: &[Server]) -> String {
+    let a = alias.to_lowercase();
+    (2..).map(|n| format!("{a}-{n}")).find(|n| !taken.iter().any(|s| s.alias == *n)).unwrap_or_default()
+}
+
 /// Le fichier sans cette connexion, et les lignes qui en partent. `None` : elle
 /// n'y est pas.
 fn removed(text: &str, alias: &str) -> Option<(String, Vec<String>)> {
@@ -270,6 +296,10 @@ enum Did {
 pub struct Form {
     /// Alias modifié ; aucun : nouvelle connexion.
     old: Option<String>,
+    /// Alias cloné, dans le même fichier.
+    from: Option<String>,
+    /// Compte du trousseau dont le clone reprend le mot de passe.
+    copy: Option<String>,
     file: PathBuf,
     v: Fields,
     /// Va au trousseau du bureau, jamais dans le fichier. Vide : rien ne change.
@@ -288,7 +318,7 @@ impl Form {
     }
 
     fn new(v: Fields) -> Form {
-        Form { old: None, file: ssh::dir().join("config"), v, pass: Secret::default(), also: vec![], unlock: None, fresh: true, note: String::new() }
+        Form { old: None, from: None, copy: None, file: ssh::dir().join("config"), v, pass: Secret::default(), also: vec![], unlock: None, fresh: true, note: String::new() }
     }
 
     fn edit(s: &Server) -> Result<Form, String> {
@@ -297,6 +327,16 @@ impl Form {
         let also = text.lines().map(words).find(|w| w.len() > 1 && w[0].eq_ignore_ascii_case("host") && w[1..].contains(&s.alias)).map_or(vec![], |w| w[1..].iter().filter(|h| **h != s.alias).cloned().collect());
         let unlock = (s.command && !unlocked(&read(&ssh::dir().join("config"))?)).then_some(true);
         Ok(Form { old: Some(s.alias.clone()), file: s.file.clone(), also, unlock, ..Form::new(v) })
+    }
+
+    fn clone_of(s: &Server, all: &[Server]) -> Result<Form, String> {
+        let mut f = Form::edit(s)?;
+        // La même machine que l'original, même s'il la tire de son nom.
+        f.v.host = if f.v.host.is_empty() { s.alias.clone() } else { f.v.host.replace("%h", &s.alias) };
+        f.v.alias = free_name(&s.alias, all);
+        f.from = f.old.take();
+        f.also.clear();
+        Ok(f)
     }
 
     fn apply(&self) -> Result<String, String> {
@@ -315,7 +355,11 @@ impl Form {
             return Err(tr!("“{}” already exists", v.alias));
         }
         // Relu maintenant : il a pu changer depuis l'ouverture.
-        let mut text = written(&read(&self.file)?, self.old.as_deref(), &v)?;
+        let text = read(&self.file)?;
+        let mut text = match &self.from {
+            Some(from) => written(&cloned(&text, from, &v.alias)?, Some(&v.alias), &v)?,
+            None => written(&text, self.old.as_deref(), &v)?,
+        };
         let open = self.unlock == Some(true);
         if open && self.file == main && !unlocked(&text) {
             text = unlock(&text);
@@ -385,7 +429,8 @@ impl App {
     }
 
     /// Range le mot de passe au trousseau, ou y suit un changement de nom.
-    fn ssh_secret(&self, old: Option<String>, alias: &str, pass: String) {
+    /// Avec `keep`, `old` garde le sien : c'est une copie.
+    fn ssh_secret(&self, old: Option<String>, keep: bool, alias: &str, pass: String) {
         let Some(new) = ssh::configured(&ssh::dir()).iter().find(|s| s.alias == alias).map(|s| s.share().account()) else { return };
         let old = old.filter(|o| *o != new);
         if pass.is_empty() && old.is_none() {
@@ -396,7 +441,7 @@ impl App {
             let l = if pass.is_empty() { old.as_deref().and_then(net::recall) } else { Some(Login { user: String::new(), pass }) };
             let Some(l) = l else { return };
             if net::store(&new, &l) {
-                old.iter().for_each(|o| net::forget(o));
+                old.iter().filter(|_| !keep).for_each(|o| net::forget(o));
             } else {
                 let _ = tx.send(Msg::Toast(tr!("The password could not be kept (keyring locked, or package libsecret missing)").into(), true));
                 ctx.request_repaint();
@@ -406,14 +451,28 @@ impl App {
 
     /// Modifie le serveur sous le curseur, ou celui du dossier affiché.
     pub fn ssh_edit(&mut self) {
+        self.ssh_form(false);
+    }
+
+    /// Nouvelle connexion, à partir de ce même serveur.
+    pub fn ssh_clone(&mut self) {
+        self.ssh_form(true);
+    }
+
+    fn ssh_form(&mut self, clone: bool) {
         let Some(s) = self.ssh_here() else { return self.warn(tr!("Move to an SSH server first")) };
-        let f = match ssh::configured(&ssh::dir()).iter().find(|x| x.share().same(&s)) {
+        let all = ssh::configured(&ssh::dir());
+        let f = match all.iter().find(|x| x.share().same(&s)) {
+            Some(x) if clone => Form::clone_of(x, &all),
             Some(x) => Form::edit(x),
             // Ouvert par son adresse : de quoi lui donner un nom.
             None => Ok(Form::new(Fields { alias: s.server.clone(), host: s.server.clone(), user: s.user.clone().unwrap_or_default(), port: s.port.map_or(String::new(), |p| p.to_string()), key: String::new() })),
         };
         match f {
-            Ok(f) => self.dialog = Some(Dialog::Ssh(Box::new(f))),
+            Ok(mut f) => {
+                f.copy = clone.then(|| s.account());
+                self.dialog = Some(Dialog::Ssh(Box::new(f)));
+            }
             Err(e) => self.warn(e),
         }
     }
@@ -426,7 +485,7 @@ impl App {
                 let was = f.old.as_ref().and_then(|o| ssh::configured(&ssh::dir()).iter().find(|s| s.alias == *o).map(|s| s.share().account()));
                 match f.apply() {
                     Ok(n) => {
-                        self.ssh_secret(was, &n, std::mem::take(&mut f.pass.0));
+                        self.ssh_secret(was.or(f.copy.take()), f.old.is_none(), &n, std::mem::take(&mut f.pass.0));
                         self.say(tr!("{n}: connection saved"));
                         self.reload_places();
                         false
@@ -479,8 +538,12 @@ fn confirm(ui: &mut Ui, th: &Theme, g: &Gone) -> (bool, bool) {
 }
 
 fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> Did {
-    let title = f.old.as_deref().unwrap_or(tr!("New SSH connection"));
-    flair::hero(ui, th, Icon::Server, th.accent, title, &tr!("In {}", crate::util::tilde(&f.file)));
+    let title = match (&f.old, &f.from) {
+        (Some(old), _) => old.clone(),
+        (_, Some(from)) => tr!("Clone of {}", from),
+        _ => tr!("New SSH connection").into(),
+    };
+    flair::hero(ui, th, Icon::Server, th.accent, &title, &tr!("In {}", crate::util::tilde(&f.file)));
     let w = ui.available_width();
     let fresh = std::mem::take(&mut f.fresh).then(|| (0, f.v.alias.chars().count()));
     ui.spacing_mut().item_spacing.y = 8.0;
@@ -492,7 +555,7 @@ fn form(ui: &mut Ui, th: &Theme, f: &mut Form) -> Did {
     });
     flair::input(ui, th, w, "ssh-utilisateur", Icon::Person, tr!("USER"), &mut f.v.user, tr!("same as here"), None, th.accent);
     let look = flair::path(ui, th, w, "ssh-cle", Icon::Lock, tr!("PRIVATE KEY"), &mut f.v.key, tr!("the usual keys in ~/.ssh"), None, th.accent);
-    let hint = if f.old.is_some() { tr!("empty: unchanged; otherwise, kept in the desktop keyring") } else { tr!("empty: asked if one is needed; otherwise, kept in the keyring") };
+    let hint = if f.copy.is_some() { tr!("empty: same as the original; otherwise, kept in the keyring") } else if f.old.is_some() { tr!("empty: unchanged; otherwise, kept in the desktop keyring") } else { tr!("empty: asked if one is needed; otherwise, kept in the keyring") };
     flair::secret(ui, th, w, PASS, Icon::Lock, tr!("PASSWORD, OR KEY PASSPHRASE"), &mut f.pass.0, hint, th.accent);
     if let Some(on) = &mut f.unlock {
         ui.add_space(4.0);
@@ -561,6 +624,22 @@ mod tests {
         assert_eq!(gone("Host a\n  Port 1\n\n# b\nHost b\n  Port 2\n", "a").0, "# b\nHost b\n  Port 2\n");
         assert_eq!(gone("Host a\n", "a").0, "");
         assert!(removed(T, "absent").is_none() && removed(T, "Host").is_none());
+    }
+
+    #[test]
+    fn cloner() {
+        let b = "\nHost web-2\n  HostName=10.0.0.2\n  # garder\n  User bob\n  RemoteCommand cd /srv && exec $SHELL -l\n";
+        let t = cloned(T, "web", "web-2").unwrap();
+        // L'original et ses autres noms ne bougent pas.
+        assert_eq!(t, T.replace("\nHost nas", &format!("{b}\nHost nas")));
+        let t = written(&t, Some("web-2"), &f("web-2", "10.0.0.3", "bob", "", "")).unwrap();
+        assert_eq!((load(&t, "web").unwrap().host, load(&t, "web-2").unwrap().host), ("10.0.0.2".into(), "10.0.0.3".into()));
+        // Le commentaire du suivant reste avec lui.
+        assert_eq!(cloned("Host a\n  Port 1\n# b\nHost b\n", "a", "c").unwrap(), "Host a\n  Port 1\n\nHost c\n  Port 1\n\n# b\nHost b\n");
+        assert_eq!(cloned("Host a\n", "a", "c").unwrap(), "Host a\n\nHost c\n");
+        assert!(cloned(T, "web", "nas").is_err() && cloned(T, "absent", "x").is_err());
+        let s = |a: &str| Server { alias: a.into(), ..Default::default() };
+        assert_eq!((free_name("Web", &[s("Web")]), free_name("web", &[s("web"), s("web-2")])), ("web-2".into(), "web-3".into()));
     }
 
     #[test]
